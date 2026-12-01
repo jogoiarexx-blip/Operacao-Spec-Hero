@@ -1,4 +1,4 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS } from './world.js';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy } from './world.js?v=economy01';
 
 const RADIUS = .36;
 const EYE = 1.55;
@@ -15,8 +15,28 @@ const direction = (yaw, pitch = 0) => ({
   x: -Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(yaw) * Math.cos(pitch)
 });
 
+const award=(p,amount)=>{p.credits=Math.min(ECONOMY.cap,p.credits+amount);};
+export function buyWeapon(s,id,weaponId,request=0){
+  const p=s.players.find(a=>a.id===id);
+  if(!p||!Number.isSafeInteger(request)||request<0||request>0&&request<=p.buySeq)return false;
+  if(request>0)p.buySeq=request;
+  const reject=reason=>{p.buyResult=reason;return false;};
+  if(!canBuy(s,p))return reject('Compras encerradas');
+  if(!Object.hasOwn(WEAPONS,weaponId))return reject('Arma inválida');
+  if(p.weaponId===weaponId)return reject('Arma já equipada');
+  const w=WEAPONS[weaponId];
+  if(p.credits<w.price)return reject('Créditos insuficientes');
+  p.credits-=w.price;p.weaponId=weaponId;p.ammo=w.ammo;p.reloadLeft=0;p.fireLeft=0;p.burst=0;
+  p.buyResult='Adquirida: '+w.name;return true;
+}
+function botPurchase(s,p){
+  const preferred={duna:'fragment',risco:'carbine',iris:'arc'}[p.hero];
+  if(p.weaponId===preferred)return;
+  const id=p.credits>=WEAPONS[preferred].price?preferred:p.weaponId==='service'&&p.credits>=WEAPONS.arc.price?'arc':null;
+  if(id)buyWeapon(s,p.id,id);
+}
 function livingHero(s, p, hero) {
-  Object.assign(p, { hero, hp: HEROES[hero].hp, ammo: HEROES[hero].ammo, cd1: 0, cd2: 0,
+  Object.assign(p, { hero, hp: HEROES[hero].hp, ammo: weaponOf(p).ammo, cd1: 0, cd2: 0,
     reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
     yaw: p.team === s.attackTeam ? 0 : Math.PI, pressed: {}, pingLeft: 0,
     contributors: {}, shotTick: -1000, hitTick: -1000, critTick: -1000, damageTick: -1000, route: null, respawnLeft: 0 });
@@ -65,7 +85,7 @@ function advanceGate(s,order,commands,dt) {
 function prepare(s) {
   s.attackTeam = s.round <= 3 ? 0 : 1;
   s.phase = 'prep';
-  s.timeLeft = s.training ? 3 : 15;
+  s.timeLeft = s.training ? 20 : 15;
   s.message = 'Preparação';
   s.gate={open:false,remaining:0,progress:0,operator:null};
   s.interact = null;
@@ -75,7 +95,7 @@ function prepare(s) {
     s.control = { index: 0, rotationLeft: 60, occupancy: 'empty', fractions: [0, 0] };
   }
   if (s.mode === 'extracao') s.capsule = newCapsule();
-  for (const p of s.players) { p.charge=40; p.ultimateUsed=false; spawn(s,p); }
+  for (const p of s.players) { p.charge=40; p.ultimateUsed=false; spawn(s,p); if(p.bot)botPurchase(s,p); }
 }
 
 function newCapsule() {
@@ -105,7 +125,7 @@ export function createMatch(roster, { training = false, mode = 'ruptura', teamSi
     const hero = available.includes(seat.hero) ? seat.hero : available[0];
     if (!hero) continue;
     s.players.push({ id: seat.id, team: seat.team, name: seat.name, hero, bot: training && !!seat.bot,
-      connected: true, kills: 0, deaths: 0, assists: 0, plants: 0, defuses: 0,
+      connected: true, credits:ECONOMY.start,weaponId:'service',buySeq:0,buyResult:'', kills: 0, deaths: 0, assists: 0, plants: 0, defuses: 0,
       hits: 0, shots: 0, crits: 0, dealt: 0, healed: 0, deliveries: 0, controlSeconds: 0, lastSeq: -1 });
   }
   prepare(s);
@@ -297,11 +317,11 @@ function move(s, p, i, dt) {
 
 // Traces one trigger pull from any origin. Operators take critical damage above HEAD_HEIGHT.
 function shoot(s, p, eye, yaw, pitch, damages, extra = {}) {
-  const cfg = HEROES[p.hero], solids = obstacles(s);
+  const cfg = extra.echo ? WEAPONS.carbine : weaponOf(p), solids = obstacles(s);
   const targets = [...s.players.filter(a => a.alive && a.team !== p.team),
     ...s.effects.filter(e => e.kind === 'hologram' && e.team !== p.team)];
-  const spread = p.hero === 'duna' ? [[0,0],[.022,0],[-.022,0],[0,.022],[0,-.022]] : [[0,0]];
-  const range = p.hero === 'duna' ? 16 : 65;
+  const spread = cfg.pellets>1 ? [[0,0],[.022,0],[-.022,0],[0,.022],[0,-.022]] : [[0,0]];
+  const range = cfg.range;
   let confirmed = false, critical = false;
   for (const [dy, dp] of spread) {
     const dir = direction(yaw + dy, pitch + dp), hit = coverRay(eye, dir, range, solids);
@@ -360,7 +380,8 @@ function applyDamage(s, damages) {
     }
   }
   for (const [p, { killer, crit }] of killedBy) {
-    p.alive = false; p.deaths++; killer.kills++;
+    p.alive = false; p.deaths++; killer.kills++; award(killer,ECONOMY.kill);
+    if(s.mode==='ruptura')p.weaponId='service';
     s.feed = [...s.feed.slice(-5), { id: ++s.feedSeq, tick: s.tick, killer: killer.id, victim: p.id, crit }];
     for (const a of s.players) {
       if (a !== killer && a.team !== p.team && s.tick - (p.contributors[a.id] ?? -Infinity) <= 600) a.assists++;
@@ -374,6 +395,7 @@ function applyDamage(s, damages) {
 
 function endRound(s, team, reason) {
   s.score[team]++;
+  for(const p of s.players)award(p,p.team===team?ECONOMY.win:ECONOMY.loss);
   s.lastWinner = team;
   s.reason = reason;
   s.message = reason;
@@ -434,7 +456,7 @@ function resolveExtraction(s, order, commands, dt) {
   item.x = p.x; item.z = p.z;
   const base = DELIVERY_BASES[p.team];
   if (distance(p, base) > base.radius + EPS) return;
-  p.deliveries++;
+  p.deliveries++; award(p,ECONOMY.objective);
   s.score[p.team]++;
   const continuing = s.score[p.team] < MODE_LIMITS.extracao && s.timeLeft > 0;
   Object.assign(item, { status: 'waiting', carrier: null, x: null, z: null, returnLeft: continuing ? 8 : 0 });
@@ -474,11 +496,11 @@ function resolveObjective(s, order, commands, dt) {
     if (s.interact.progress >= 1 - EPS) {
       s.interact = null;
       if (kind === 'plant') {
-        who.plants++; s.phase = 'armed'; s.core = { ...location, carrier: null, site: location.id };
+        who.plants++; award(who,ECONOMY.objective); s.phase = 'armed'; s.core = { ...location, carrier: null, site: location.id };
         s.timeLeft = 35; s.message = 'Núcleo ativo no reator ' + location.id;
         return;
       }
-      who.defuses++;
+      who.defuses++; award(who,ECONOMY.objective);
       return endRound(s, other(s.attackTeam), 'Núcleo neutralizado');
     }
   }
@@ -592,6 +614,7 @@ function botInput(s, p) {
 export function step(s, inputs = {}, dt = 1 / 60) {
   if (s.phase === 'finished' || !finite(dt) || dt <= 0) return;
   s.tick++;
+  for(const p of s.players){const i=Object.hasOwn(inputs,p.id)?inputs[p.id]:null;if(i?.buy && i.buy.round===s.round && Number.isSafeInteger(i.buy.seq)&&i.buy.seq>0)buyWeapon(s,p.id,i.buy.id,i.buy.seq);}
   s.timeLeft = down(s.timeLeft, dt);
   for (const e of s.effects) e.ttl = down(e.ttl, dt);
   s.effects = s.effects.filter(e => e.ttl > 0);
@@ -612,6 +635,7 @@ export function step(s, inputs = {}, dt = 1 / 60) {
     String(a.id).localeCompare(String(b.id)));
   for (const p of order) {
     if (!p.alive && p.connected && p.respawnLeft > 0) {
+      if(p.bot&&s.mode!=='ruptura')botPurchase(s,p);
       p.respawnLeft = down(p.respawnLeft, dt);
       if (!p.respawnLeft) spawn(s, p);
     }
@@ -626,14 +650,14 @@ export function step(s, inputs = {}, dt = 1 / 60) {
     p.fireLeft = down(p.fireLeft,dt); p.pingLeft = down(p.pingLeft,dt);
     if (p.reloadLeft > 0) {
       p.reloadLeft = down(p.reloadLeft,dt);
-      if (!p.reloadLeft) p.ammo = HEROES[p.hero].ammo;
+      if (!p.reloadLeft) p.ammo = weaponOf(p).ammo;
     }
     move(s,p,i,dt);
     if (i.skill1 && !p.pressed.skill1) ability(s,p,1,i);
     if (i.skill2 && !p.pressed.skill2) ability(s,p,2,i);
     if(i.ultimate && !p.pressed.ultimate)ultimate(s,p);
-    if (i.reload && !p.reloadLeft && !p.burst && p.ammo < HEROES[p.hero].ammo)
-      p.reloadLeft = HEROES[p.hero].reload;
+    if (i.reload && !p.reloadLeft && !p.burst && p.ammo < weaponOf(p).ammo)
+      p.reloadLeft = weaponOf(p).reload;
     if (i.ping && !p.pressed.ping && !p.pingLeft) {
       const dir = direction(p.yaw,p.pitch), eye = { ...p, y: p.y + EYE };
       const floor = dir.y < -EPS ? -eye.y / dir.y : 22;
@@ -647,9 +671,9 @@ export function step(s, inputs = {}, dt = 1 / 60) {
   const damages = [];
   for (const [p,i] of commands) {
     if (p.reloadLeft || p.fireLeft || !p.ammo || !(i.fire || p.burst)) continue;
-    if (p.hero === 'risco' && !p.burst) p.burst = Math.min(3,p.ammo);
+    if (weaponOf(p).burst>1 && !p.burst) p.burst = Math.min(weaponOf(p).burst,p.ammo);
     fire(s,p,damages); p.burst = Math.max(0,p.burst-1);
-    p.fireLeft = p.burst ? .08 : HEROES[p.hero].cadence;
+    p.fireLeft = p.burst ? .08 : weaponOf(p).cadence;
   }
   echo(s,damages,dt);
   applyDamage(s,damages);
