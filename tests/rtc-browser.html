@@ -1,0 +1,97 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Teste WebRTC · Controle de Setor</title>
+<style>body{max-width:850px;margin:3rem auto;background:#111822;color:#e7f0f6;font:17px system-ui}h1{font-size:28px}#status{color:#7ee8d6;font-weight:650}li{margin:.3rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}small{color:#adc1d3}</style>
+<h1>Teste WebRTC de seis participantes</h1>
+<p id="status" role="status">Iniciando…</p><small>Seis clientes no mesmo navegador. Sinalização pelo servidor local e dois canais WebRTC por convidado. A simulação avança em relógio acelerado.</small><ol id="events"></ol><pre id="result"></pre>
+<script type="module">
+import {RoomNet} from '/net.js';
+import {createMatch,step,publicState} from '/sim.js';
+
+const status=document.querySelector('#status'), events=document.querySelector('#events'), result=document.querySelector('#result');
+const marks=[],clients=[],reports=[],matchIds=[];
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function mark(message){const li=document.createElement('li');li.textContent=message;events.append(li);marks.push(message);}
+function check(condition,message){if(!condition)throw new Error(message);}
+async function until(label,condition,timeout=28000) {
+  const end=performance.now()+timeout;status.textContent=label;
+  while(!condition()) {if(performance.now()>end)throw new Error('Tempo esgotado: '+label);await pause(60);}
+}
+async function route(link) {
+  const stats=await link.pc.getStats();
+  const transport=[...stats.values()].find(s=>s.type==='transport' && s.selectedCandidatePairId);
+  const pair=stats.get(transport?.selectedCandidatePairId) || [...stats.values()].find(s=>s.type==='candidate-pair' && s.state==='succeeded' && s.nominated);
+  if(!pair)return 'rota sem estatística';
+  const local=stats.get(pair.localCandidateId),remote=stats.get(pair.remoteCandidateId);
+  return [local?.candidateType,remote?.candidateType].join(' ↔ ')+' ('+(local?.protocol || '?')+')';
+}
+async function run(){
+  for(let i=0;i<6;i++){
+    const report={starts:[],snapshots:[],inputs:new Map(),results:[],messages:[]};reports.push(report);
+    clients.push(new RoomNet({
+      onStart:()=>report.starts.push(clients[i].matchId),
+      onInput:(id,input)=>report.inputs.set(id,input),
+      onState:s=>report.snapshots.push(s),
+      onResult:r=>report.results.push(r),
+      onStatus:s=>report.messages.push(s),onEnd:s=>report.messages.push(s)
+    }));
+  }
+  const [host,...guests]=clients;
+  await host.create({teamSize:3,mode:'controle',name:'QA anfitrião',hero:'risco'});
+  for(const [i,g] of guests.entries()){
+    // Same document would otherwise reconnect to the previous seat's session.
+    sessionStorage.removeItem('limiar.room.v1.'+host.code);
+    await g.join(host.code,{name:'QA convidado '+(i+1),hero:'duna'});
+  }
+  check(new Set(clients.map(c=>c.id)).size===6,'Identidades duplicadas');
+  mark('Seis credenciais de sala distintas.');
+  await until('Negociando os cinco vínculos WebRTC…',()=>host.connectedPlayers.size===6 && guests.every(g=>g.connectedPlayers.has(host.id)),50000);
+  const routes=await Promise.all([...host.links.values()].map(route));
+  mark('Cinco vínculos WebRTC; rotas: '+routes.join(', ')+'.');
+  for(let game=1;game<=10;game++){
+    reports.forEach(r=>{r.snapshots.length=0;r.inputs.clear();});
+    for(const client of clients)await client.ready(true);
+    await until('Aguardando prontidão · '+game+'/10',()=>host.room.players.length===6 && host.room.players.every(p=>p.ready));
+    await host.start();const matchId=host.matchId;matchIds.push(matchId);
+    await until('Sincronizando o início · '+game+'/10',()=>clients.every(c=>c.matchId===matchId));
+    const sim=createMatch(host.room.players,host.room);
+    // Send at 20 Hz until snapshots and inputs have crossed every real data channel.
+    const deadline=performance.now()+8000;
+    while(reports[0].inputs.size<5 || reports.slice(1).some(r=>!r.snapshots.length)){
+      check(performance.now()<deadline,'Entrada ou snapshot ausente na partida '+game);
+      for(let k=0;k<3;k++)step(sim,{});
+      host.broadcast(team=>publicState(sim,team));
+      for(const guest of guests)guest.sendInput({seq:sim.tick,marker:guest.id});
+      await pause(50);
+    }
+    for(const guest of guests)check(reports[0].inputs.get(guest.id)?.marker===guest.id,'Identidade da entrada divergente');
+    // Run the real rules to completion. Participants stand still; the sector match ends on time.
+    while(sim.phase!=='finished' && sim.tick<60000){
+      for(let k=0;k<900 && sim.phase!=='finished';k++)step(sim,{});
+      host.broadcast(team=>publicState(sim,team));
+      await pause(0);
+    }
+    check(sim.phase==='finished','O simulador não concluiu as rodadas');
+    await until('Recebendo último estado · '+game+'/10',()=>reports.slice(1).every(r=>r.snapshots.at(-1)?.phase==='finished'));
+    const decision=await host.finish({score:sim.score,reason:sim.message});
+    await until('Confirmando o placar nos seis clientes · '+game+'/10',()=>reports.every(r=>r.results.at(-1)?.matchId===matchId));
+    for(const r of reports) {
+      check(r.starts.filter(id=>id===matchId).length===1,'Início duplicado');
+      check(JSON.stringify(r.results.at(-1))===JSON.stringify(decision),'Resultado divergente');
+    }
+    mark('Partida '+game+' · '+decision.score.join(' × ')+' · seis resultados idênticos.');
+    await host.rematch();
+    await until('Voltando à sala · '+game+'/10',()=>clients.every(c=>!c.matchId));
+  }
+  check(new Set(matchIds).size===10,'IDs de partida repetidos');
+  status.textContent='APROVADO · 10 partidas, 6 clientes, 5 vínculos WebRTC';
+  document.body.dataset.outcome='passed';
+  result.textContent=JSON.stringify({jogos:10,clientes:6,vinculos:5,rotas:routes,navegador:navigator.userAgent},null,2);
+}
+try{await run();}
+catch(error){
+  status.textContent='FALHOU · '+error.message;document.body.dataset.outcome='failed';
+  result.textContent=JSON.stringify({erro:error.message,clientes:clients.map((c,i)=>({host:c.isHost,inicios:reports[i].starts.length,
+    resultados:reports[i].results.length,conexoes:[...c.links.values()].map(l=>[l.pc.connectionState,l.pc.iceConnectionState,l.pc.signalingState,(l.pc.localDescription?.sdp.match(/a=candidate:/g)||[]).length]),
+    estado:reports[i].snapshots.at(-1)?.phase,mensagens:reports[i].messages.slice(-3)}))},null,2);
+}
+finally{clients.forEach(c=>c.close());}
+</script></html>

@@ -1,0 +1,530 @@
+import { Arena } from './arena.js';
+import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer } from './sim.js';
+import { HEROES, SITES, TERMINAL } from './world.js';
+
+const STEP = 1 / 60;
+const SEND_RATE = 1 / 30;
+const SNAPSHOT_RATE = 1 / 20;
+const HERO_KEYS = Object.keys(HEROES);
+const MODE_NAMES = { ruptura: 'Ruptura', controle: 'Controle de Setor', extracao: 'Extração' };
+const DIRECTIONS = ['↑','↗','→','↘','↓','↙','←','↖'];
+export const DEFAULT_BINDINGS = Object.freeze({
+  forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space',
+  fire: 'Mouse0', reload: 'KeyR', interact: 'KeyE', skill1: 'ShiftLeft', skill2: 'KeyQ', ultimate:'KeyX', ping: 'Mouse1'
+});
+const ACTIONS = ['fire', 'reload', 'interact', 'skill1', 'skill2', 'ultimate', 'ping', 'jump'];
+const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
+const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[c]);
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+function bearing(from, to, yaw) {
+  const dx = to.x - from.x, dz = to.z - from.z;
+  const angle = Math.atan2(dx * Math.cos(yaw) - dz * Math.sin(yaw), -dx * Math.sin(yaw) - dz * Math.cos(yaw));
+  return DIRECTIONS[(Math.round(angle / (Math.PI / 4)) + 8) % 8] + ' ' + Math.round(distance(from, to)) + ' m';
+}
+const clock = seconds => {
+  const total = Math.max(0, Math.ceil(seconds));
+  return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0');
+};
+function keyName(code) {
+  const names = { Space:'Espaço', ShiftLeft:'Shift', ShiftRight:'Shift D', Mouse0:'Mouse 1', Mouse1:'Mouse 3', Mouse2:'Mouse 2', ControlLeft:'Ctrl', ArrowUp:'↑', ArrowDown:'↓', ArrowLeft:'←', ArrowRight:'→' };
+  return escape(names[code] || String(code).replace(/^(Key|Digit)/,''));
+}
+const tones = {
+  duna:[147,44,.13,'sawtooth'], risco:[360,95,.065,'square'], iris:[680,160,.11,'triangle'],
+  hit:[950,1410,.075,'sine'], harm:[160,68,.14,'triangle'], reload:[440,700,.1,'triangle'],
+  skill:[320,970,.19,'sine'], ping:[840,1200,.13,'sine'], round:[380,690,.28,'triangle'],
+  armed:[640,930,.11,'square'], distant:[155,65,.045,'triangle']
+};
+
+export class Game {
+  constructor({ onMenu, onFinish, onNotice, settings = () => ({}), onPause } = {}) {
+    Object.assign(this, {onMenu, onFinish, onNotice, settings, onPause});
+    this.ui = Object.fromEntries(['game','arena','score','status','cross','interaction','brief','vitals','loadout','pauseBtn'].map(id => [id,document.getElementById(id)]));
+    this.running = false;
+    this.paused = false;
+    this.keys = new Set();
+    this.taps = new Set();
+    this.peers = new Map();
+    this.hud = new Map();
+    this.seq = 0;
+  }
+
+  training(hero = 'risco', name = 'Operador', options = {}) {
+    this.start([{id:'local',team:0,hero,name}], null, 'local', options);
+  }
+
+  online(roster, net, localId = net.id) {
+    this.start(roster, net, localId, net.room);
+  }
+
+  start(roster, net, localId, options) {
+    this.stop();
+    this.net = net;
+    this.localId = localId;
+    this.host = !net || net.isHost;
+    this.state = createMatch(roster, {training:!net, mode:options?.mode, teamSize:options?.teamSize});
+    this.ui.arena.setAttribute('aria-label', 'Estação Maré Alta · '+(MODE_NAMES[this.state.mode] || MODE_NAMES.ruptura));
+    this.running = true;
+    this.gotSnapshot = this.host;
+    this.paused = false;
+    this.finished = false;
+    this.finishing = false;
+    this.retryFinishAt = 0;
+    this.round = 0;
+    this.wasAlive = false;
+    this.seq = 0;
+    this.phase = '';
+    this.feedback = {};
+    this.peers.clear();
+    this.hud.clear();
+    this.ui.game.hidden = false;
+    this.events = new AbortController();
+    this.bindEvents();
+    this.refreshSettings();
+    this.syncRound();
+    this.unlockSound();
+    this.accum = 0;
+    this.sendAccum = SEND_RATE;
+    this.snapAccum = SNAPSHOT_RATE;
+    this.beginAt = performance.now();
+    this.ui.arena.focus({preventScroll:true});
+    try {
+      this.renderer = new Arena(this.ui.arena);
+      this.draw(0);
+    } catch (error) {
+      this.stop();
+      this.onNotice?.('Falha ao abrir a arena neste navegador.');
+      throw error;
+    }
+    this.lastPulse = this.lastFrame = performance.now();
+    this.timer = setInterval(() => this.pulse(), 1000 / 60);
+    const animate = now => {
+      if (!this.running) return;
+      const elapsed = clamp((now-this.lastFrame)/1000, 0, .1);
+      this.lastFrame = now;
+      if (!this.paused || this.net) this.draw(elapsed);
+      this.frame = requestAnimationFrame(animate);
+    };
+    this.frame = requestAnimationFrame(animate);
+  }
+
+  refreshSettings() {
+    const config = this.settings?.() || {};
+    this.bindings = {...DEFAULT_BINDINGS,...config.bindings};
+    this.bindingKeys = new Set(Object.values(this.bindings));
+    this.sensitivity = clamp(Number(config.sensitivity) || 1, .1, 5);
+    this.reduceMotion = !!config.reduceMotion;
+  }
+
+  bindEvents() {
+    const on = (target, name, fn, options) => target.addEventListener(name, fn, {...options,signal:this.events.signal});
+    const canvas = this.ui.arena;
+    on(this.ui.pauseBtn,'click',() => this.pause());
+    on(window,'keydown', e => {
+      if (this.paused || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.code === 'Escape') {e.preventDefault(); this.pause(); return;}
+      const pick = /^Digit([1-9])$/.exec(e.code);
+      if (pick && HERO_KEYS[Number(pick[1])-1] && this.state.phase === 'prep') {e.preventDefault(); if (!e.repeat) this.chooseHero(HERO_KEYS[Number(pick[1])-1]); return;}
+      if (!this.bindingKeys.has(e.code) && !['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Enter','KeyG','ShiftRight'].includes(e.code)) return;
+      e.preventDefault();
+      this.press(e.code);
+      this.unlockSound();
+    });
+    on(window,'keyup', e => this.keys.delete(e.code));
+    on(canvas,'pointerdown', e => {
+      if (this.paused) return;
+      e.preventDefault(); canvas.focus({preventScroll:true}); this.unlockSound();
+      this.press('Mouse'+e.button);
+      if (e.button === 0 || e.button === 2) {
+        this.drag = true;
+        this.lastPointer = {x:e.clientX,y:e.clientY};
+        if (!document.pointerLockElement && e.pointerType !== 'touch') this.lockPointer();
+        if (!document.pointerLockElement) {
+          try {canvas.setPointerCapture(e.pointerId);} catch {}
+        }
+      }
+    });
+    on(window,'pointermove', e => {
+      if (this.paused || (!this.locked && !this.drag)) return;
+      const dx = this.locked ? e.movementX : this.lastPointer ? e.clientX-this.lastPointer.x : 0;
+      const dy = this.locked ? e.movementY : this.lastPointer ? e.clientY-this.lastPointer.y : 0;
+      this.lastPointer = {x:e.clientX,y:e.clientY};
+      this.aim(-dx*.0022*this.sensitivity, -dy*.0022*this.sensitivity);
+    });
+    on(window,'pointerup', e => {
+      this.keys.delete('Mouse'+e.button);
+      if (!e.buttons) {this.drag = false; this.lastPointer = null;}
+    });
+    on(window,'pointercancel', () => this.clearInput());
+    on(canvas,'contextmenu', e => e.preventDefault());
+    on(canvas,'auxclick',e => e.preventDefault());
+    on(document,'pointerlockchange',() => {
+      const previous = this.locked;
+      this.locked = document.pointerLockElement === canvas;
+      if (previous && !this.locked && !this.paused && !this.finished) this.pause();
+    });
+    on(window,'blur',() => {this.clearInput(); if (!this.net) this.pause();});
+    on(document,'visibilitychange',() => {if (document.hidden) {this.clearInput(); if (!this.net) this.pause();}});
+  }
+
+  lockPointer() {
+    if (!this.running || this.paused || !this.ui.arena.requestPointerLock || document.pointerLockElement) return;
+    try { this.ui.arena.requestPointerLock()?.catch?.(() => {}); } catch {}
+  }
+
+  aim(yaw, pitch) {
+    if (!Number.isFinite(yaw) || !Number.isFinite(pitch)) return;
+    this.yaw = (this.yaw+yaw) % (2*Math.PI);
+    this.pitch = clamp(this.pitch+pitch,-1.48,1.48);
+  }
+
+  press(code) {
+    if (!this.keys.has(code)) this.taps.add(code);
+    this.keys.add(code);
+  }
+
+  clearInput() {
+    this.keys.clear(); this.taps.clear();
+    this.drag = false; this.lastPointer = null;
+  }
+
+  pause() {
+    if (!this.running || this.paused) return;
+    this.paused = true;
+    this.clearInput();
+    if (this.net && !this.host) this.net.sendInput(this.input());
+    if (document.pointerLockElement === this.ui.arena) document.exitPointerLock?.();
+    (this.onPause || this.onMenu)?.();
+  }
+
+  resume() {
+    if (!this.running || !this.paused) return;
+    this.clearInput(); this.refreshSettings(); this.paused = false;
+    this.lastPulse = performance.now(); this.accum = 0;
+    this.ui.arena.focus({preventScroll:true});
+    this.unlockSound(); this.lockPointer();
+  }
+
+  stop() {
+    this.running = false;
+    this.events?.abort();
+    clearInterval(this.timer);
+    cancelAnimationFrame(this.frame);
+    if (document.pointerLockElement === this.ui.arena) document.exitPointerLock?.();
+    this.locked = false; this.paused = false;
+    this.clearInput();
+    this.renderer?.dispose();
+    this.renderer = null;
+    this.ui.game.hidden = true;
+    this.ui.game.querySelector('.game-ui').style.boxShadow = '';
+    this.ui.cross.classList.remove('hit');
+    this.net = null;
+    this.pendingHero = null;
+    this.previousSnapshot = null;
+  }
+
+  unlockSound() {
+    if (this.settings()?.muted) return;
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return;
+    try {
+      this.audio ||= new Audio();
+      if (this.audio.state === 'suspended' && navigator.userActivation?.isActive) this.audio.resume().catch(()=>{});
+    } catch {}
+  }
+
+  tone(name, volume=.055) {
+    if (!this.audio || this.audio.state !== 'running' || this.settings()?.muted) return;
+    const [from,to,length,wave] = tones[name];
+    const ctx = this.audio, t = ctx.currentTime;
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.type = wave; osc.frequency.setValueAtTime(from,t);
+    osc.frequency.exponentialRampToValueAtTime(to,t+length);
+    gain.gain.setValueAtTime(.001,t);
+    gain.gain.exponentialRampToValueAtTime(volume,t+.008);
+    gain.gain.exponentialRampToValueAtTime(.001,t+length);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.onended = () => {osc.disconnect(); gain.disconnect();};
+    osc.start(t); osc.stop(t+length+.01);
+  }
+
+  input() {
+    const held = action => this.keys.has(this.bindings[action]);
+    const used = code => this.keys.has(code) || this.taps.has(code);
+    const data = {seq:++this.seq, yaw:this.yaw, pitch:this.pitch, moveX:+held('right')-held('left'), moveZ:+held('forward')-held('back')};
+    for (const action of ACTIONS) data[action] = used(this.bindings[action]);
+    data.fire ||= used('Enter');
+    data.ping ||= used('KeyG') && !this.bindingKeys.has('KeyG');
+    data.skill1 ||= this.bindings.skill1 === 'ShiftLeft' && used('ShiftRight');
+    if (this.pendingHero) data.hero = this.pendingHero;
+    this.taps.clear();
+    return data;
+  }
+
+  syncRound() {
+    if (!this.state) return;
+    const p = this.state.players.find(p=>p.id===this.localId);
+    const respawned = p?.alive && !this.wasAlive;
+    this.wasAlive = !!p?.alive;
+    if (this.round === this.state.round && !this.needsAim) {
+      if (respawned) {
+        this.yaw = p.yaw; this.pitch = p.pitch;
+        this.clearInput();
+      }
+      return;
+    }
+    this.round = this.state.round;
+    this.yaw = p?.yaw || 0; this.pitch = p?.pitch || 0;
+    this.needsAim = false;
+    this.pendingHero = null;
+    this.clearInput(); this.peers.clear();
+    this.feedback = {};
+  }
+
+  chooseHero(hero) {
+    if (!this.running || !Object.hasOwn(HEROES,hero)) return false;
+    const state = this.state, me = state.players.find(p=>p.id===this.localId);
+    if (state.phase !== 'prep' || !me?.connected) {
+      this.onNotice?.('Troque de operador durante a preparação.'); return false;
+    }
+    if (state.players.some(p=>p.id!==me.id && p.team===me.team && p.hero===hero)) {
+      this.onNotice?.('Seu aliado está usando este operador.'); return false;
+    }
+    if (me.hero===hero) {this.pendingHero=null;return true;}
+    if (this.host) return selectHero(state,me.id,hero);
+    this.pendingHero=hero;
+    this.net.sendInput(this.input());
+    return true;
+  }
+
+  receiveInput(id, input) {
+    if (!this.running || !this.host || !input || id===this.localId) return;
+    const p = this.state.players.find(p=>p.id===id);
+    if (!p?.connected) return;
+    if (input.hero && this.state.phase==='prep' && p.hero!==input.hero) selectHero(this.state,id,input.hero);
+    this.peers.set(id,{input,at:performance.now()});
+  }
+
+  receiveState(state) {
+    if (!this.running || this.host || !state?.players?.some(p=>p.id===this.localId)) return;
+    if (this.gotSnapshot && state.tick<=this.state.tick) return;
+    this.needsAim = !this.gotSnapshot;
+    this.previousSnapshot = this.gotSnapshot && this.state.round===state.round && this.state.phase===state.phase ? this.state : null;
+    this.snapshotAt = performance.now();
+    this.state = state; this.gotSnapshot=true;
+    this.syncRound();
+    const me = state.players.find(p=>p.id===this.localId);
+    if (state.phase!=='prep' || me.hero===this.pendingHero) this.pendingHero=null;
+    if (this.pendingHero && state.players.some(p=>p.team===me.team && p.id!==me.id && p.hero===this.pendingHero)) {
+      this.pendingHero=null;
+      this.onNotice?.('Seu aliado selecionou este operador.');
+    }
+  }
+
+  disconnect(id) {
+    if (this.running && this.host) { this.peers.delete(id); return dropPlayer(this.state,id); }
+    return false;
+  }
+
+  rejoin(id) {
+    if (this.running && this.host) { this.peers.delete(id); return restorePlayer(this.state,id); }
+    return false;
+  }
+
+  pulse() {
+    if (!this.running) return;
+    const now = performance.now(), dt = clamp((now-this.lastPulse)/1000,0,2);
+    this.lastPulse = now;
+    if (this.paused && !this.net) return;
+    if (!this.paused) {
+      this.aim((+this.keys.has('ArrowLeft')-this.keys.has('ArrowRight'))*dt*1.75*this.sensitivity,
+        (+this.keys.has('ArrowUp')-this.keys.has('ArrowDown'))*dt*1.45*this.sensitivity);
+    }
+    if (this.state.phase==='finished') {this.finish(now); return;}
+    if (this.host) {
+      this.accum += dt;
+      while (this.accum+1e-8>=STEP && this.state.phase!=='finished') {
+        const inputs = Object.create(null);
+        for (const [id,packet] of this.peers) {
+          if (now-packet.at>400) this.peers.delete(id);
+          else inputs[id]=packet.input;
+        }
+        inputs[this.localId]=this.input();
+        step(this.state,inputs,STEP);
+        this.accum=Math.max(0,this.accum-STEP);
+        this.syncRound();
+      }
+      if (this.net) {
+        this.snapAccum+=dt;
+        const phase=this.state.round+'-'+this.state.phase;
+        if (this.snapAccum>=SNAPSHOT_RATE || this.lastSentPhase!==phase) {
+          this.snapAccum%=SNAPSHOT_RATE; this.lastSentPhase=phase;
+          this.net.broadcast(team => publicState(this.state,team));
+        }
+      }
+    } else if (this.gotSnapshot) {
+      this.sendAccum+=dt;
+      if (this.sendAccum>=SEND_RATE) {this.sendAccum%=SEND_RATE; this.net.sendInput(this.input());}
+    }
+    if (this.state.phase==='finished') this.finish(now);
+  }
+
+  finish(now) {
+    if (!this.finished) {
+      this.finished=true;
+      this.clearInput();
+      if (document.pointerLockElement===this.ui.arena) document.exitPointerLock?.();
+      if (!this.net) {this.onFinish?.(this.state); return;}
+    }
+    if (!this.net || !this.host || this.finishing || now<this.retryFinishAt) return;
+    const net=this.net;
+    const result={score:[...this.state.score],reason:this.state.message};
+    this.finishing=true;
+    Promise.resolve().then(()=>net.finish(result)).catch(()=>{
+      if (this.net!==net || !this.running) return;
+      this.finishing=false; this.retryFinishAt=performance.now()+2200;
+      this.onNotice?.('Reconectando para confirmar o resultado…');
+    });
+  }
+
+  renderState(me) {
+    const state = this.host ? publicState(this.state,me.team) : this.state;
+    const previous = this.previousSnapshot;
+    if (!previous || this.host) return state;
+    const factor=clamp((performance.now()-this.snapshotAt)/50,0,1);
+    if (factor>=1) return state;
+    return {...state, players:state.players.map(p=>{
+      const old=previous.players.find(q=>q.id===p.id);
+      if (!old || old.alive!==p.alive || distance(p,old)>2) return p;
+      return {...p,x:old.x+(p.x-old.x)*factor,y:old.y+(p.y-old.y)*factor,z:old.z+(p.z-old.z)*factor};
+    })};
+  }
+
+  draw(dt) {
+    const state=this.state, me=state.players.find(p=>p.id===this.localId);
+    if (!me) return;
+    const viewState=this.renderState(me);
+    this.renderer.render(viewState,this.localId,{yaw:this.yaw,pitch:this.pitch,reduceMotion:this.reduceMotion},dt);
+    const local=viewState.players.find(p=>p.id===me.id);
+    this.effects(viewState,local);
+    this.drawHud(viewState,local);
+  }
+
+  effects(s,p) {
+    const f=this.feedback;
+    if (f.hero!==p.hero || f.round!==s.round) {
+      Object.assign(f,{hero:p.hero,round:s.round,shot:p.shotTick,hit:p.hitTick,harm:p.damageTick,reload:p.reloadLeft,cd1:p.cd1,cd2:p.cd2,effect:s.effects.at(-1)?.id??0});
+    }
+    if (!this.paused) {
+      if(s.gate?.remaining>0 && Math.ceil(s.gate.remaining)!==f.gateSecond)this.tone('armed',.035);
+      f.gateSecond=Math.ceil(s.gate?.remaining||0);
+      if (p.shotTick>f.shot) this.tone(p.hero);
+      if (p.hitTick>f.hit) this.tone('hit');
+      if (p.damageTick>f.harm) this.tone('harm');
+      if (p.reloadLeft>f.reload+.1) this.tone('reload');
+      if (p.cd1>f.cd1+.1 || p.cd2>f.cd2+.1) this.tone('skill');
+      if (this.phase!==s.phase && ['live','roundEnd'].includes(s.phase)) this.tone('round');
+      if (s.phase==='armed' && f.second!==Math.ceil(s.timeLeft)) this.tone('armed',.025);
+      for (const e of s.effects) {
+        if (e.id<=f.effect) continue;
+        if (e.kind==='ping') this.tone('ping',.035);
+        if (e.kind==='shot' && e.owner!==p.id && distance(e,p)<19) this.tone('distant',.02);
+      }
+    }
+    Object.assign(f,{shot:p.shotTick,hit:p.hitTick,harm:p.damageTick,reload:p.reloadLeft,cd1:p.cd1,cd2:p.cd2,second:Math.ceil(s.timeLeft),effect:Math.max(f.effect,s.effects.at(-1)?.id??0)});
+    this.phase=s.phase;
+    this.ui.cross.classList.toggle('hit',p.alive && s.tick-p.hitTick<9);
+    const hurt=p.alive && s.tick-p.damageTick<14;
+    if (this.hud.get('hurt')!==hurt) {
+      this.ui.game.querySelector('.game-ui').style.boxShadow=hurt?'inset 0 0 0 4px #ff8064a8, inset 0 0 38px #ff6b4040':'';
+      this.hud.set('hurt',hurt);
+    }
+  }
+
+  write(id,html) {
+    if (this.hud.get(id)===html) return;
+    this.hud.set(id,html); this.ui[id].innerHTML=html;
+  }
+
+  drawHud(s,me) {
+    const attack=me.team===s.attackTeam, role=attack?'ATAQUE':'DEFESA', enemy=1-me.team;
+    const mode=s.mode || 'ruptura', rupture=mode==='ruptura';
+    const living=team=>s.players.filter(p=>p.team===team && p.alive).length;
+    this.write('score','ALIADOS <b>'+s.score[me.team]+'</b> · <b>'+s.score[enemy]+'</b> RIVAIS');
+    const format=(s.teamSize || s.players.filter(p=>p.team===me.team).length)+'v'+(s.teamSize || s.players.filter(p=>p.team===enemy).length);
+    const matchInfo = rupture ? 'RODADA '+s.round+'/6 · '+role : mode==='controle' ? '120 PONTOS' : '3 ENTREGAS';
+    this.write('status',MODE_NAMES[mode].toUpperCase()+' '+format+' · '+matchInfo+' &nbsp; / &nbsp; <strong>'+clock(s.timeLeft)+'</strong> &nbsp; / &nbsp; '+living(me.team)+' × '+living(enemy)+' VIVOS');
+    const mate=s.players.find(p=>p.id!==me.id && p.team===me.team && p.alive);
+    const p=!me.alive && mate ? mate : me, hero=HEROES[p.hero];
+    const key=action=>keyName(this.bindings[action]);
+    const hp=Math.ceil(p.hp);
+    this.write('vitals',(p.id!==me.id?'OBSERVANDO · '+escape(p.name)+'<br>':'')+'<strong>'+hero.name.toUpperCase()+'</strong> &nbsp; '+hp+' / '+hero.hp+' PV<span class="life" style="width:'+clamp(hp/hero.hp*100,0,100)+'%"></span>');
+    const cooldown = (i,skill) => '<strong>'+key('skill'+i)+'</strong> '+skill+(p['cd'+i]>0?' ('+Math.ceil(p['cd'+i])+'s)':'');
+    const magazine = p.reloadLeft>0 ? 'Recarregando '+p.reloadLeft.toFixed(1)+' s' : '<strong>'+p.ammo+'</strong> / '+hero.ammo;
+    this.write('loadout',hero.weapon+' &nbsp; '+magazine+'<br>'+cooldown(1,hero.skills[0])+' &nbsp; · &nbsp; '+cooldown(2,hero.skills[1])+(p.hero==='duna'?'<br><strong>'+key('ultimate')+'</strong> Corredor de cobertura · '+(p.ultimateUsed?'Usado nesta rodada':p.charge>=100?'PRONTO':Math.floor(p.charge)+'%'):''));
+    const use='<kbd>'+key('interact')+'</kbd>';
+    const site=SITES.find(site=>distance(site,me)<=2);
+    const phase=s.phase;
+    let interaction='',brief='';
+    if (!this.gotSnapshot) interaction='Conectando à arena…';
+    else if (phase==='finished') interaction=this.net?'Confirmando resultado da partida…':escape(s.message);
+    else if (phase==='roundEnd') interaction='<strong>'+(s.lastWinner===me.team?'RODADA VENCIDA':'RODADA PERDIDA')+'</strong><br>'+escape(s.reason);
+    else if (!me.alive) interaction=rupture?'ELIMINADO · Aguarde a próxima rodada':'RETORNO À BASE · '+Math.ceil(me.respawnLeft || 0)+' s';
+    else if (phase==='prep') {
+      const mission=mode==='controle'?'Ocupe a zona ativa':mode==='extracao'?'Traga a cápsula à sua base':attack?'Instale o Núcleo em A ou B':'Defenda os reatores A e B';
+      interaction='<strong>PREPARAÇÃO</strong> · '+mission;
+      const available=HERO_KEYS.map((hero,i)=>s.players.some(a=>a.id!==me.id && a.team===me.team && a.hero===hero)?null:(i+1)+' '+HEROES[hero].name).filter(Boolean);
+      if (available.length>1) brief='Trocar operador · '+available.join(' · ');
+    } else if (mode==='controle') {
+      const zone=s.control;
+      const owner=zone.occupancy==='contested'?'EM DISPUTA':zone.occupancy===me.team?'SOB CONTROLE ALIADO':zone.occupancy===enemy?'SOB CONTROLE RIVAL':'LIVRE';
+      interaction='<strong>SETOR '+escape(zone.zone.toUpperCase())+'</strong> · '+owner;
+      if (s.objective) brief='Ocupe o setor · '+bearing(me,s.objective,this.yaw);
+      if (zone.next && zone.rotationLeft<=10) brief+=' · Próximo setor '+escape(zone.next)+' em '+Math.ceil(zone.rotationLeft)+' s';
+    } else if (mode==='extracao') {
+      const capsule=s.capsule;
+      if (capsule.status==='waiting') interaction='NOVA CÁPSULA EM '+Math.ceil(capsule.returnLeft)+' s';
+      else if (capsule.status==='carried') {
+        if (capsule.carrier===me.id) interaction='<strong>CÁPSULA COM VOCÊ</strong> · Entregue na sua base';
+        else if (capsule.carrier) interaction='Proteja '+escape(s.players.find(p=>p.id===capsule.carrier)?.name || 'o portador');
+        else interaction='Cápsula com os rivais · Intercepte a entrega';
+        if (capsule.carrier && s.base) brief='Base aliada · '+bearing(me,s.base,this.yaw);
+      } else {
+        const near=distance(me,capsule)<=2;
+        interaction=near?use+' Recolher cápsula':'CÁPSULA LIVRE · '+bearing(me,capsule,this.yaw);
+        if (capsule.status==='dropped') brief='Retorno ao terminal em '+Math.ceil(capsule.returnLeft)+' s';
+      }
+    } else if (s.interact?.id===me.id) {
+      interaction=use+' '+(s.interact.kind==='plant'?'Instalando':'Neutralizando')+' · '+Math.round(s.interact.progress*100)+'%';
+    } else if (phase==='armed') {
+      interaction=(!attack && distance(me,s.core)<=2)?'Segure '+use+' para neutralizar':'NÚCLEO ATIVO · REATOR '+escape(s.core.site);
+    } else if (attack && s.core.carrier===me.id) {
+      interaction=site?'Segure '+use+' para instalar no reator '+site.id:'<strong>NÚCLEO COM VOCÊ</strong> · Alcance A ou B';
+    } else if (attack && !s.core.carrier && distance(me,s.core)<=2) interaction=use+' Recolher Núcleo';
+    if (rupture && !brief && phase==='live' && me.alive) {
+      if (!attack) brief='Defenda os reatores A e B.';
+      else if (s.core.carrier && s.core.carrier!==me.id) brief='Seu aliado leva o Núcleo. Acompanhe-o até A ou B.';
+      else if (!s.core.carrier) brief='Núcleo livre · '+Math.round(distance(me,s.core))+' m';
+    }
+    if(rupture && me.alive && ['live','armed'].includes(phase)){
+      const gate=s.gate;
+      if(gate?.remaining)brief='ALARME · Comporta abrindo em '+Math.ceil(gate.remaining)+' s';
+      else if(gate && !gate.open && distance(me,TERMINAL)<=1.85)
+        interaction='Segure '+use+' para abrir a comporta · '+Math.floor(gate.progress*50)+'%';
+    }
+    if (me.alive && !p.ammo && !p.reloadLeft && ['live','armed'].includes(phase)) {
+      const reloadHint='<kbd>'+key('reload')+'</kbd> Recarregar';
+      if (!interaction) interaction=reloadHint;
+      else brief+=(brief?' · ':'')+reloadHint;
+    }
+    const intro=performance.now()-this.beginAt<18000 && s.round===1;
+    if (intro && me.alive && !['finished','roundEnd'].includes(phase)) {
+      const movement=['forward','left','back','right'].map(key).join('');
+      const aim=this.locked?'Mouse para mirar':'Clique para mirar · Arraste ou use as setas';
+      brief+=(brief?'<br>':'')+movement+' move · '+aim+' · Esc menu';
+    }
+    this.write('brief',brief);
+    this.write('interaction',interaction);
+    this.ui.cross.hidden=!me.alive || phase==='roundEnd' || phase==='finished';
+  }
+}

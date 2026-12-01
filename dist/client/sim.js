@@ -1,0 +1,652 @@
+import { BLOCKS, GATE, TERMINAL, BOUNDS, CAPSULE_SPAWN, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS } from './world.js';
+
+const RADIUS = .36;
+const EYE = 1.55;
+const EPS = 1e-7;
+const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+const finite = n => typeof n === 'number' && Number.isFinite(n);
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const toward = (a, b) => -Math.atan2(b.x - a.x, a.z - b.z);
+const other = team => 1 - team;
+const down = (n, dt) => n <= dt + EPS ? 0 : n - dt;
+const siteOf = p => SITES.find(s => distance(s, p) <= 2 + EPS);
+const active = s => s.phase === 'live' || s.phase === 'armed';
+const direction = (yaw, pitch = 0) => ({
+  x: -Math.sin(yaw) * Math.cos(pitch), y: Math.sin(pitch), z: -Math.cos(yaw) * Math.cos(pitch)
+});
+
+function livingHero(s, p, hero) {
+  Object.assign(p, { hero, hp: HEROES[hero].hp, ammo: HEROES[hero].ammo, cd1: 0, cd2: 0,
+    reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
+    yaw: p.team === s.attackTeam ? 0 : Math.PI, pressed: {}, pingLeft: 0,
+    contributors: {}, shotTick: -1000, hitTick: -1000, damageTick: -1000, route: null, respawnLeft: 0 });
+}
+function spawn(s, p) {
+  const side = p.team === s.attackTeam ? 0 : 1;
+  const slot = s.players.filter(a => a.team === p.team).indexOf(p);
+  livingHero(s, p, p.hero);
+  Object.assign(p, SPAWNS[side][slot]);
+}
+export function selectHero(s, id, hero) {
+  const p = s.players.find(p => p.id === id);
+  if (!p?.connected || s.phase !== 'prep' || !Object.hasOwn(HEROES, hero) ||
+      s.players.some(a => a !== p && a.team === p.team && a.hero === hero)) return false;
+  const alive = p.alive;
+  livingHero(s, p, hero);
+  p.alive = alive;
+  return true;
+}
+
+const CLOSED_MAP = [...BLOCKS,GATE];
+function advanceGate(s,order,commands,dt) {
+  const gate=s.gate;
+  if(gate.open)return;
+  if(gate.remaining>0){
+    gate.remaining=down(gate.remaining,dt);
+    gate.open=gate.remaining===0;
+    return;
+  }
+  const eligible=order.filter(p=>{
+    const input=commands.get(p);
+    return p.alive && p.connected && distance(p,TERMINAL)<=1.85 && input?.interact &&
+      !input.fire && !input.skill1 && !input.skill2 && p.shotTick!==s.tick;
+  });
+  const operator=eligible.find(p=>p.id===gate.operator) || eligible[0];
+  if(gate.operator!==operator?.id)gate.progress=0;
+  gate.operator=operator?.id;
+  if(!operator)return;
+  gate.progress+=dt;
+  if(gate.progress>=2-EPS){
+    gate.remaining=2;
+    gate.progress=0;
+    gate.operator=null;
+  }
+}
+function prepare(s) {
+  s.attackTeam = s.round <= 3 ? 0 : 1;
+  s.phase = 'prep';
+  s.timeLeft = s.training ? 3 : 15;
+  s.message = 'Preparação';
+  s.gate={open:false,remaining:0,progress:0,operator:null};
+  s.interact = null;
+  s.effects = [];
+  if (s.mode === 'ruptura') s.core = { x: 0, z: 23, carrier: null, site: null };
+  if (s.mode === 'controle') {
+    s.control = { index: 0, rotationLeft: 60, occupancy: 'empty', fractions: [0, 0] };
+  }
+  if (s.mode === 'extracao') s.capsule = newCapsule();
+  for (const p of s.players) { p.charge=40; p.ultimateUsed=false; spawn(s,p); }
+}
+
+function newCapsule() {
+  return { ...CAPSULE_SPAWN, status: 'free', carrier: null, returnLeft: 0, changedTick: -1 };
+}
+
+export function createMatch(roster, { training = false, mode = 'ruptura', teamSize } = {}) {
+  if (!Object.hasOwn(MODE_LIMITS, mode)) throw new Error('Modo de jogo inválido');
+  const size = teamSize ?? (roster.some(p => roster.filter(a => a.team === p.team).length >= 3) ? 3 : 2);
+  if (size !== 2 && size !== 3) throw new Error('Formato de equipe inválido');
+  const s = { tick: 0, training, mode, teamSize: size, round: 1, attackTeam: 0, score: [0, 0], phase: '', timeLeft: 0,
+    players: [], core: null, effects: [], interact: null, message: '', reason: '', winner: null,
+    lastWinner: null, effectSeq: 0 };
+  const seats = roster.map(p => ({ ...p }));
+  if (training) {
+    const names = [['Lume', 'Gaia', 'Sol'], ['Cobalto', 'Vega', 'Lira']];
+    for (const team of [0, 1]) {
+      for (let i = seats.filter(p => p.team === team).length; i < size; i++) {
+        seats.push({ id: 'treino-' + team + '-' + i, team, name: names[team][i],
+          hero: team === 0 ? ['risco', 'iris', 'duna'][i] : ['duna', 'risco', 'iris'][i], bot: true });
+      }
+    }
+  }
+  for (const seat of seats) {
+    if (![0, 1].includes(seat.team) || s.players.filter(p => p.team === seat.team).length >= size) continue;
+    const available = Object.keys(HEROES).filter(h => !s.players.some(p => p.team === seat.team && p.hero === h));
+    const hero = available.includes(seat.hero) ? seat.hero : available[0];
+    if (!hero) continue;
+    s.players.push({ id: seat.id, team: seat.team, name: seat.name, hero, bot: training && !!seat.bot,
+      connected: true, kills: 0, deaths: 0, assists: 0, plants: 0, defuses: 0,
+      hits: 0, shots: 0, deliveries: 0, controlSeconds: 0, lastSeq: -1 });
+  }
+  prepare(s);
+  return s;
+}
+
+function effect(s, kind, p, ttl, extra = {}) {
+  const e = { id: ++s.effectSeq, kind, owner: p.id, team: p.team, x: p.x, y: p.y || 0,
+    z: p.z, ttl, ...extra };
+  s.effects.push(e);
+  return e;
+}
+function obstacles(s) {
+  return [...(s.gate.open ? BLOCKS : CLOSED_MAP), ...s.effects.filter(e => e.kind === 'shield' && e.hp > 0)];
+}
+function inside(x, z, b, r = RADIUS) {
+  return Math.abs(x - b.x) < b.w / 2 + r && Math.abs(z - b.z) < b.d / 2 + r;
+}
+function open(x, z, solids, r = RADIUS) {
+  return Math.abs(x) <= BOUNDS.x - r && Math.abs(z) <= BOUNDS.z - r &&
+    !solids.some(b => inside(x, z, b, r));
+}
+function slide(p, dx, dz, solids) {
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / .25));
+  for (let i = 0; i < steps; i++) {
+    if (open(p.x + dx / steps, p.z, solids)) p.x += dx / steps;
+    if (open(p.x, p.z + dz / steps, solids)) p.z += dz / steps;
+  }
+}
+function drop(s, p) {
+  const item = s.mode === 'extracao' ? s.capsule : s.core;
+  if (item?.carrier !== p.id) return;
+  const home = s.mode === 'extracao' ? CAPSULE_SPAWN : { x: 0, z: 23 };
+  let { x, z } = p;
+  let atHome = !finite(x) || !finite(z) || Math.abs(x) > BOUNDS.x || Math.abs(z) > BOUNDS.z;
+  if (!atHome && !open(x, z, obstacles(s), .1)) {
+    let found = false;
+    for (let r = .25; r <= 30 && !found; r += .25) {
+      for (let i = 0; i < 32; i++) {
+        const tx = p.x + r * Math.cos(i * Math.PI / 16);
+        const tz = p.z + r * Math.sin(i * Math.PI / 16);
+        if (open(tx, tz, obstacles(s), .1)) { x = tx; z = tz; found = true; break; }
+      }
+    }
+    atHome = !found;
+  }
+  if (atHome) ({ x, z } = home);
+  Object.assign(item, { x, z, carrier: null });
+  if (s.capsule) Object.assign(item, { status: atHome ? 'free' : 'dropped', returnLeft: atHome ? 0 : 12, changedTick: s.tick });
+}
+export function disconnect(s, id) {
+  const p = s.players.find(p => p.id === id);
+  if (!p || !p.connected) return false;
+  drop(s, p);
+  p.connected = false; p.alive = false; p.hp = 0;
+  p.respawnLeft = 0;
+  if (s.interact?.id === id) s.interact = null;
+  return true;
+}
+export function rejoin(s, id) {
+  const p = s.players.find(p => p.id === id);
+  if (!p || p.connected) return false;
+  p.connected = true;
+  p.lastSeq = -1;
+  if (s.phase === 'prep') spawn(s, p);
+  else if (s.mode !== 'ruptura' && s.phase === 'live') p.respawnLeft = 5;
+  return true;
+}
+
+// Slab intersection against one finite volume. Each ray selects its nearest positive hit.
+function rayBox(origin, dir, x, z, w, d, bottom, top) {
+  let first = 0, last = Infinity;
+  const axes = [[origin.x, dir.x, x - w / 2, x + w / 2],
+    [origin.y, dir.y, bottom, top], [origin.z, dir.z, z - d / 2, z + d / 2]];
+  for (const [start, slope, lo, hi] of axes) {
+    if (Math.abs(slope) < EPS) {
+      if (start < lo || start > hi) return Infinity;
+    } else {
+      const a = (lo - start) / slope, b = (hi - start) / slope;
+      first = Math.max(first, Math.min(a, b)); last = Math.min(last, Math.max(a, b));
+      if (last < first) return Infinity;
+    }
+  }
+  return first;
+}
+function coverRay(a, d, limit, solids) {
+  let target = null, range = limit;
+  for (const b of solids) {
+    const t = rayBox(a, d, b.x, b.z, b.w, b.d, b.y || 0, (b.y || 0) + b.h);
+    if (t < range) { range = t; target = b; }
+  }
+  return { target, range };
+}
+function visible(a, b, solids) {
+  const eyeY = a.y + EYE, destY = (b.y || 0) + 1.2;
+  const len = Math.hypot(b.x - a.x, destY - eyeY, b.z - a.z);
+  if (!len) return true;
+  const dir = { x: (b.x - a.x) / len, y: (destY - eyeY) / len, z: (b.z - a.z) / len };
+  return !coverRay({ ...a, y: eyeY }, dir, len, solids).target;
+}
+function coverCorridor(s,p) {
+  if(p.hero!=='duna' || p.charge<100 || p.ultimateUsed)return;
+  const dir=direction(p.yaw);
+  const alongZ=Math.abs(dir.z)>=Math.abs(dir.x);
+  const plates=[-1,1].map(side=>({
+    x:p.x+(alongZ?side*1.55:Math.sign(dir.x)*1.8),
+    z:p.z+(alongZ?Math.sign(dir.z)*1.8:side*1.55),
+    w:alongZ?.42:4, d:alongZ?4:.42, h:2, y:0, hp:200
+  }));
+  const solids=obstacles(s);
+  if(plates.some(b=>Math.abs(b.x)+b.w/2>=BOUNDS.x || Math.abs(b.z)+b.d/2>=BOUNDS.z ||
+    solids.some(o=>Math.abs(o.x-b.x)<(o.w+b.w)/2 && Math.abs(o.z-b.z)<(o.d+b.d)/2) ||
+    s.players.some(a=>a.alive && inside(a.x,a.z,b))))return;
+  for(const plate of plates)effect(s,'shield',p,6,plate);
+  p.charge=0;
+  p.ultimateUsed=s.mode==='ruptura';
+}
+function ability(s, p, which, input) {
+  const cd = 'cd' + which;
+  if (p[cd] > 0) return;
+  const dir = direction(p.yaw), solids = obstacles(s);
+  if (p.hero === 'duna' && which === 1) {
+    const x = p.x + dir.x * 1.6, z = p.z + dir.z * 1.6;
+    const horizontal = Math.abs(dir.z) >= Math.abs(dir.x);
+    const b = { x, z, w: horizontal ? 2.7 : .42, d: horizontal ? .42 : 2.7, h: 2.0, y: 0, hp: 165 };
+    if (Math.abs(x) + b.w / 2 >= BOUNDS.x || Math.abs(z) + b.d / 2 >= BOUNDS.z ||
+        solids.some(o => Math.abs(o.x - x) < (o.w + b.w) / 2 && Math.abs(o.z - z) < (o.d + b.d) / 2) ||
+        s.players.some(a => a.alive && inside(a.x, a.z, b))) return;
+    effect(s, 'shield', p, 4, b);
+  } else if ((p.hero === 'duna' && which === 2) || (p.hero === 'risco' && which === 1)) {
+    let dx = dir.x, dz = dir.z;
+    if (p.hero === 'risco') {
+      const sign = input.moveX < 0 ? -1 : 1;
+      dx = Math.cos(p.yaw) * sign; dz = -Math.sin(p.yaw) * sign;
+    }
+    const startX = p.x, startZ = p.z;
+    slide(p, dx * 3.6, dz * 3.6, solids);
+    effect(s, 'dash', p, .32, { fromX: startX, fromZ: startZ });
+  } else if (p.hero === 'risco') {
+    const x = p.x + dir.x * 1.2, z = p.z + dir.z * 1.2;
+    effect(s, 'hologram', p, 3, { x: open(x, z, solids) ? x : p.x,
+      z: open(x, z, solids) ? z : p.z, hp: 55, yaw: p.yaw });
+  } else if (which === 1) {
+    const ally = s.players.filter(a => a !== p && a.alive && a.team === p.team && distance(p, a) <= 13 &&
+      visible(p, a, solids)).sort((a,b) => a.hp / HEROES[a.hero].hp - b.hp / HEROES[b.hero].hp)[0];
+    if (!ally) return;
+    effect(s, 'heal', p, 3, { target: ally.id });
+  } else {
+    effect(s, 'ring', p, 5, { radius: 4.4 });
+  }
+  p[cd] = HEROES[p.hero].cooldowns[which - 1];
+}
+
+function move(s, p, i, dt) {
+  if (finite(i.yaw)) p.yaw = i.yaw % (2 * Math.PI);
+  if (finite(i.pitch)) p.pitch = clamp(i.pitch, -1.48, 1.48);
+  const mx = finite(i.moveX) ? clamp(i.moveX, -1, 1) : 0;
+  const mz = finite(i.moveZ) ? clamp(i.moveZ, -1, 1) : 0;
+  const scale = Math.max(1, Math.hypot(mx, mz));
+  const fast = s.effects.some(e => e.kind === 'ring' && e.team === p.team && distance(e, p) < e.radius);
+  const speed = 5.5 * (fast ? 1.35 : 1) * dt / scale;
+  slide(p, (Math.cos(p.yaw) * mx - Math.sin(p.yaw) * mz) * speed,
+    (-Math.sin(p.yaw) * mx - Math.cos(p.yaw) * mz) * speed, obstacles(s));
+  if (i.jump && !p.pressed.jump && p.y <= EPS) p.vy = 5.6;
+  p.vy -= dt * 17;
+  p.y = Math.max(0, p.y + p.vy * dt);
+  if (p.y === 0) p.vy = 0;
+}
+
+function fire(s, p, damages) {
+  const cfg = HEROES[p.hero], solids = obstacles(s), eye = { x: p.x, y: p.y + EYE, z: p.z };
+  const targets = [...s.players.filter(a => a.alive && a.team !== p.team),
+    ...s.effects.filter(e => e.kind === 'hologram' && e.team !== p.team)];
+  const spread = p.hero === 'duna' ? [[0,0],[.022,0],[-.022,0],[0,.022],[0,-.022]] : [[0,0]];
+  const range = p.hero === 'duna' ? 16 : 65;
+  let confirmed = false;
+  for (const [dy, dp] of spread) {
+    const dir = direction(p.yaw + dy, p.pitch + dp), hit = coverRay(eye, dir, range, solids);
+    for (const a of targets) {
+      const t = rayBox(eye, dir, a.x, a.z, .77, .77, a.y, a.y + 1.8);
+      if (t < hit.range) { hit.range = t; hit.target = a; }
+    }
+    if (hit.target && typeof hit.target.hp === 'number') {
+      damages.push({ target: hit.target, from: p, amount: cfg.damage });
+      if (hit.target.alive) confirmed = true;
+    }
+    if (!dy && !dp) effect(s, 'shot', p, .16, { y: eye.y, toX: eye.x + dir.x * hit.range,
+      toY: eye.y + dir.y * hit.range, toZ: eye.z + dir.z * hit.range });
+  }
+  p.ammo--; p.shots++; p.shotTick = s.tick;
+  if (confirmed) { p.hits++; p.hitTick = s.tick; }
+}
+
+function applyDamage(s, damages) {
+  const killedBy = new Map();
+  for (const { target, from, amount } of damages) {
+    if (target.hp <= 0) continue;
+    if(target.alive && from.hero==='duna' && !from.ultimateUsed)from.charge=Math.min(100,from.charge+Math.min(target.hp,amount)/5);
+    target.hp = Math.max(0, target.hp - amount);
+    if (target.alive) {
+      target.damageTick = s.tick;
+      target.contributors[from.id] = s.tick;
+      if (!target.hp) killedBy.set(target, from);
+    }
+  }
+  for (const [p, killer] of killedBy) {
+    p.alive = false; p.deaths++; killer.kills++;
+    for (const a of s.players) {
+      if (a !== killer && a.team !== p.team && s.tick - (p.contributors[a.id] ?? -Infinity) <= 600) a.assists++;
+    }
+    drop(s, p);
+    if (s.mode !== 'ruptura') p.respawnLeft = 5;
+    if (s.interact?.id === p.id) s.interact = null;
+  }
+  s.effects = s.effects.filter(e => e.hp !== 0);
+}
+
+function endRound(s, team, reason) {
+  s.score[team]++;
+  s.lastWinner = team;
+  s.reason = reason;
+  s.message = reason;
+  s.phase = 'roundEnd';
+  s.timeLeft = 7;
+  s.interact = null;
+}
+function nextRound(s) {
+  if (Math.max(...s.score) >= MODE_LIMITS.ruptura || s.round >= 6) return finishMatch(s, s.reason);
+  s.round++; prepare(s);
+}
+function finishMatch(s, reason) {
+  s.phase = 'finished';
+  s.reason = reason;
+  s.winner = s.score[0] === s.score[1] ? null : s.score[0] > s.score[1] ? 0 : 1;
+  s.message = s.winner === null ? 'Empate' : 'Vitória da equipe ' + (s.winner + 1);
+}
+function occupants(s) {
+  const zone = CONTROL_ZONES[s.control.index];
+  const players = s.players.filter(p => p.alive && p.connected && distance(p, zone) <= zone.radius + EPS);
+  const teams = new Set(players.map(p => p.team));
+  return { players, occupancy: teams.size === 0 ? 'empty' : teams.size === 2 ? 'contested' : players[0].team };
+}
+function resolveControl(s, dt) {
+  const control = s.control;
+  const { players, occupancy } = occupants(s);
+  control.occupancy = occupancy;
+  if (typeof occupancy === 'number') {
+    for (const p of players) p.controlSeconds += dt;
+    control.fractions[occupancy] += dt;
+    const points = Math.floor(control.fractions[occupancy] + EPS);
+    if (points) {
+      s.score[occupancy] += points;
+      control.fractions[occupancy] = Math.max(0, control.fractions[occupancy] - points);
+    }
+  }
+  control.rotationLeft = down(control.rotationLeft, dt);
+  if (!control.rotationLeft && s.timeLeft > 0 && Math.max(...s.score) < MODE_LIMITS.controle) {
+    control.index = (control.index + 1) % CONTROL_ZONES.length;
+    control.rotationLeft = 60;
+    control.fractions = [0, 0];
+    control.occupancy = occupants(s).occupancy;
+  }
+}
+function resolveExtraction(s, order, commands, dt) {
+  const item = s.capsule;
+  if (item.returnLeft > 0 && item.changedTick !== s.tick) {
+    item.returnLeft = down(item.returnLeft, dt);
+    if (item.returnLeft === 0) Object.assign(item, newCapsule());
+  }
+  if (item.status === 'waiting') return;
+  if (!item.carrier) {
+    const picker = order.find(p => p.alive && commands.get(p)?.interact && distance(p, item) <= 2 + EPS);
+    if (!picker) return;
+    Object.assign(item, { carrier: picker.id, status: 'carried', returnLeft: 0 });
+  }
+  const p = s.players.find(p => p.id === item.carrier);
+  item.x = p.x; item.z = p.z;
+  const base = DELIVERY_BASES[p.team];
+  if (distance(p, base) > base.radius + EPS) return;
+  p.deliveries++;
+  s.score[p.team]++;
+  const continuing = s.score[p.team] < MODE_LIMITS.extracao && s.timeLeft > 0;
+  Object.assign(item, { status: 'waiting', carrier: null, x: null, z: null, returnLeft: continuing ? 8 : 0 });
+}
+function continuousResult(s) {
+  if (Math.max(...s.score) >= MODE_LIMITS[s.mode]) {
+    finishMatch(s, s.mode === 'extracao' ? 'Três cápsulas entregues' : '120 pontos de controle');
+  } else if (!s.timeLeft) finishMatch(s, 'Tempo de partida encerrado');
+}
+function resolveObjective(s, order, commands, dt) {
+  if (s.phase === 'live' && !s.players.some(p => p.alive && p.team === s.attackTeam)) {
+    return endRound(s, other(s.attackTeam), 'Ataque eliminado');
+  }
+  if (s.phase === 'live' && s.timeLeft === 0) return endRound(s, other(s.attackTeam), 'Tempo de ataque encerrado');
+  function eligible(p) {
+    const i = commands.get(p);
+    return p.alive && i?.interact && !i.fire && !i.skill1 && !i.skill2 && p.shotTick !== s.tick;
+  }
+  if (s.phase === 'live' && !s.core.carrier) {
+    const picker = order.find(p => p.team === s.attackTeam && eligible(p) && distance(p, s.core) <= 2 + EPS);
+    if (picker) s.core.carrier = picker.id;
+  }
+  const carrier = s.players.find(p => p.id === s.core.carrier);
+  if (carrier) { s.core.x = carrier.x; s.core.z = carrier.z; }
+  const location = carrier && siteOf(carrier);
+  const kind = s.phase === 'armed' ? 'defuse' : 'plant';
+  const candidates = order.filter(p => eligible(p) && (kind === 'plant' ? p === carrier && location :
+    p.team !== s.attackTeam && distance(p, s.core) <= 2 + EPS));
+  let who = candidates.find(p => s.interact?.id === p.id);
+  if (!who) who = candidates[0];
+  if (!who) s.interact = null;
+  else {
+    const site = kind === 'plant' ? location.id : s.core.site;
+    if (!s.interact || s.interact.id !== who.id || s.interact.site !== site || s.interact.kind !== kind)
+      s.interact = { id: who.id, kind, site, progress: 0 };
+    s.interact.progress = Math.min(1, s.interact.progress + dt / (kind === 'plant' ? 3 : 5));
+    if (s.interact.progress >= 1 - EPS) {
+      s.interact = null;
+      if (kind === 'plant') {
+        who.plants++; s.phase = 'armed'; s.core = { ...location, carrier: null, site: location.id };
+        s.timeLeft = 35; s.message = 'Núcleo ativo no reator ' + location.id;
+        return;
+      }
+      who.defuses++;
+      return endRound(s, other(s.attackTeam), 'Núcleo neutralizado');
+    }
+  }
+  if (s.phase === 'armed' && s.timeLeft === 0) endRound(s, s.attackTeam, 'Núcleo detonado');
+}
+
+// A two-metre navigation grid is built lazily, only by local training participants.
+const nav = new Map();
+function grid() {
+  if (!nav.size) {
+    for (let x = -18; x <= 18; x += 2) for (let z = -24; z <= 24; z += 2) {
+      if (open(x, z, CLOSED_MAP, .5)) nav.set(x + ',' + z, { x, z, adj: [] });
+    }
+    for (const node of nav.values()) {
+      for (const [dx,dz] of [[2,0],[-2,0],[0,2],[0,-2]]) {
+        const n = nav.get((node.x + dx) + ',' + (node.z + dz));
+        if (n && clearWalk(node, n, CLOSED_MAP)) node.adj.push(n);
+      }
+    }
+  }
+  return nav;
+}
+function clearWalk(a, b, solids) {
+  const n = Math.max(1, Math.ceil(distance(a,b) / .4));
+  for (let i = 1; i <= n; i++) {
+    if (!open(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n, solids, .4)) return false;
+  }
+  return true;
+}
+function nearestNav(pos) {
+  let best, len = Infinity;
+  for (const n of grid().values()) {
+    const d = distance(pos,n);
+    if (d < len && clearWalk(pos,n,CLOSED_MAP)) { len = d; best = n; }
+  }
+  return best;
+}
+function routeTo(a,b) {
+  const start = nearestNav(a), end = nearestNav(b);
+  if (!start || !end) return [];
+  const queue = [start], prev = new Map([[start,null]]);
+  for (let i = 0; i < queue.length && !prev.has(end); i++) {
+    for (const n of queue[i].adj) {
+      if (!prev.has(n)) { prev.set(n, queue[i]); queue.push(n); }
+    }
+  }
+  if (!prev.has(end)) return [];
+  const path = [];
+  for (let n = end; n; n = prev.get(n)) path.push({ x:n.x, z:n.z });
+  return path.reverse();
+}
+function waypoint(s, p, dest) {
+  if (clearWalk(p, dest, s.gate.open ? BLOCKS : CLOSED_MAP)) return dest;
+  if (!p.route || distance(p.route.dest, dest) > 2 || !p.route.path.length || s.tick >= p.route.until) {
+    p.route = { dest: { x:dest.x, z:dest.z }, until: s.tick + 180, path: routeTo(p,dest) };
+  }
+  while (p.route.path.length && distance(p, p.route.path[0]) < .45) p.route.path.shift();
+  return p.route.path[0] || dest;
+}
+function botInput(s, p) {
+  const attacking = p.team === s.attackTeam;
+  const slot = s.players.filter(a => a.team === p.team).indexOf(p);
+  const site = SITES[(s.round - 1) % 2], guard = SITES[slot % 2];
+  const carrier = s.players.find(a => a.id === (s.core || s.capsule)?.carrier);
+  const i = { yaw: p.yaw, pitch: 0, moveX: 0, moveZ: 0 };
+  let dest, canShoot = true;
+  if (s.mode === 'controle') {
+    const zone = CONTROL_ZONES[s.control.index];
+    dest = { x: zone.x + (slot - 1) * 1.1, z: zone.z + (p.team ? -.65 : .65) };
+  } else if (s.mode === 'extracao') {
+    if (carrier === p) dest = DELIVERY_BASES[p.team];
+    else if (carrier?.team === p.team) dest = carrier;
+    else if (!carrier && s.capsule.status !== 'waiting') {
+      dest = s.capsule;
+      i.interact = distance(p, dest) <= 1.85;
+    } else dest = CAPSULE_SPAWN;
+  } else if (s.phase === 'armed') {
+    if (!attacking) { dest = s.core; i.interact = distance(p,dest) <= 1.85; }
+    else dest = { x: s.core.x + (slot ? 2.8 : -2.8), z: s.core.z + 1.8 };
+  } else if (attacking && !carrier) {
+    dest = s.core;
+    const human = s.players.find(a => !a.bot && a.team === p.team && a.alive);
+    const waitForHuman = human && s.timeLeft > 99 && distance(human, s.core) < 4;
+    i.interact = !waitForHuman && distance(p,dest) <= 1.85;
+  } else if (carrier === p) {
+    dest = site; i.interact = distance(p,site) <= 1.85;
+  } else if (attacking) dest = { x: site.x + (slot ? 2.6 : -2.6), z: site.z + 2.4 };
+  else dest = { x:guard.x + (slot ? 1 : -1), z:guard.z - 3 };
+  if (i.interact) canShoot = false;
+  let heading = p.yaw;
+  if (!i.interact && distance(p,dest) > .55) {
+    heading = toward(p, waypoint(s,p,dest)); i.yaw = heading; i.moveZ = 1;
+  }
+  // Training opponents pause between volleys; a learner has time to move or return fire.
+  const targets = [...s.players.filter(a => a.alive), ...s.effects.filter(e => e.kind === 'hologram')];
+  const foe = targets.filter(a => a.team !== p.team && distance(p,a) < 20 &&
+    visible(p,a,obstacles(s))).sort((a,b) => distance(p,a)-distance(p,b))[0];
+  if (canShoot && foe && s.tick % 180 < 24 && (foe.bot || foe.kind === 'hologram' || s.tick % 320 < 48)) {
+    i.yaw = toward(p,foe);
+    i.pitch = Math.atan2(foe.y + 1.15 - p.y - EYE, Math.max(.01,distance(p,foe)));
+    if (i.moveZ) { i.moveZ = Math.cos(heading - i.yaw); i.moveX = -Math.sin(heading - i.yaw); }
+    i.fire = true;
+  }
+  if (!p.ammo) i.reload = true;
+  if(p.hero==='duna' && p.charge===100 && !i.interact && i.fire)i.ultimate=true;
+  if (p.hero === 'iris' && !i.interact && s.tick % 120 === 0) i.skill1 = true;
+  return i;
+}
+
+export function step(s, inputs = {}, dt = 1 / 60) {
+  if (s.phase === 'finished' || !finite(dt) || dt <= 0) return;
+  s.tick++;
+  s.timeLeft = down(s.timeLeft, dt);
+  for (const e of s.effects) e.ttl = down(e.ttl, dt);
+  s.effects = s.effects.filter(e => e.ttl > 0);
+  if (s.phase === 'roundEnd') { if (!s.timeLeft) nextRound(s); return; }
+  if (s.phase === 'prep') {
+    if (!s.timeLeft) {
+      s.phase = 'live';
+      s.timeLeft = s.mode === 'ruptura' ? 105 : 300;
+      s.message = s.mode === 'ruptura' ? 'Rodada em andamento' : 'Partida em andamento';
+    }
+    return;
+  }
+  if (!active(s)) return;
+  const commands = new Map();
+  // Object insertion order supplies host arrival order when multiple actors begin an interaction together.
+  const rank = new Map(Object.keys(inputs).map((k, i) => [k,i]));
+  const order = [...s.players].sort((a,b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity) ||
+    String(a.id).localeCompare(String(b.id)));
+  for (const p of order) {
+    if (!p.alive && p.connected && p.respawnLeft > 0) {
+      p.respawnLeft = down(p.respawnLeft, dt);
+      if (!p.respawnLeft) spawn(s, p);
+    }
+    if (!p.alive || !p.connected) continue;
+    let i = p.bot && s.training ? botInput(s,p) : (Object.hasOwn(inputs,p.id) && inputs[p.id]) || {};
+    if (finite(i.seq)) {
+      if (i.seq < p.lastSeq) i = {};
+      else p.lastSeq = i.seq;
+    }
+    commands.set(p,i);
+    p.cd1 = down(p.cd1,dt); p.cd2 = down(p.cd2,dt);
+    p.fireLeft = down(p.fireLeft,dt); p.pingLeft = down(p.pingLeft,dt);
+    if (p.reloadLeft > 0) {
+      p.reloadLeft = down(p.reloadLeft,dt);
+      if (!p.reloadLeft) p.ammo = HEROES[p.hero].ammo;
+    }
+    move(s,p,i,dt);
+    if (i.skill1 && !p.pressed.skill1) ability(s,p,1,i);
+    if (i.skill2 && !p.pressed.skill2) ability(s,p,2,i);
+    if(i.ultimate && !p.pressed.ultimate)coverCorridor(s,p);
+    if (i.reload && !p.reloadLeft && !p.burst && p.ammo < HEROES[p.hero].ammo)
+      p.reloadLeft = HEROES[p.hero].reload;
+    if (i.ping && !p.pressed.ping && !p.pingLeft) {
+      const dir = direction(p.yaw,p.pitch), eye = { ...p, y: p.y + EYE };
+      const floor = dir.y < -EPS ? -eye.y / dir.y : 22;
+      const hit = coverRay(eye,dir,Math.min(floor,22),obstacles(s));
+      effect(s,'ping',p,4,{ x:clamp(p.x+dir.x*hit.range,-BOUNDS.x,BOUNDS.x),
+        y:Math.max(.1,eye.y+dir.y*hit.range), z:clamp(p.z+dir.z*hit.range,-BOUNDS.z,BOUNDS.z) });
+      p.pingLeft = 1;
+    }
+    p.pressed = { ultimate:!!i.ultimate, jump:!!i.jump, skill1:!!i.skill1, skill2:!!i.skill2, ping:!!i.ping };
+  }
+  const damages = [];
+  for (const [p,i] of commands) {
+    if (p.reloadLeft || p.fireLeft || !p.ammo || !(i.fire || p.burst)) continue;
+    if (p.hero === 'risco' && !p.burst) p.burst = Math.min(3,p.ammo);
+    fire(s,p,damages); p.burst = Math.max(0,p.burst-1);
+    p.fireLeft = p.burst ? .08 : HEROES[p.hero].cadence;
+  }
+  applyDamage(s,damages);
+  for (const e of s.effects.filter(e => e.kind === 'heal')) {
+    const p = s.players.find(a => a.id === e.owner), a = s.players.find(a => a.id === e.target);
+    if (p?.alive && a?.alive && distance(p,a) <= 13 && visible(p,a,obstacles(s))) {
+      a.hp = Math.min(HEROES[a.hero].hp,a.hp + 22*dt);
+      e.x = p.x; e.y = p.y; e.z = p.z;
+    }
+  }
+  if (s.mode === 'ruptura') {
+    advanceGate(s,order,commands,dt);
+    resolveObjective(s,order,commands,dt);
+  }
+  else {
+    if (s.mode === 'controle') resolveControl(s,dt);
+    else resolveExtraction(s,order,commands,dt);
+    continuousResult(s);
+  }
+}
+
+export function publicState(s,team) {
+  const hidden = s.mode === 'ruptura' && team !== s.attackTeam && s.core.site === null;
+  const { effectSeq, control, capsule, ...view } = s;
+  const result = { ...view, score: [...s.score], objective: null,
+    core: hidden ? { x:null, z:null, carrier:null, site:null } : s.core && { ...s.core },
+    interact: s.interact && !(hidden && s.interact.kind === 'plant') ? { ...s.interact } : null,
+    effects:s.effects.filter(e => e.kind !== 'ping' || e.team === team).map(e => ({ ...e })),
+    players:s.players.map(({ route, pressed, contributors, burst, fireLeft, pingLeft, vy, ...p }) => ({ ...p })) };
+  if (control) {
+    const zone = CONTROL_ZONES[control.index];
+    const owner = control.occupancy;
+    result.objective = { ...zone, progress: typeof owner === 'number' ? control.fractions[owner] : 0 };
+    const next = s.timeLeft > control.rotationLeft + EPS || s.phase === 'prep'
+      ? CONTROL_ZONES[(control.index + 1) % CONTROL_ZONES.length].label : null;
+    result.control = { zone: zone.label, next, rotationLeft: control.rotationLeft, occupancy: owner };
+  } else if (capsule) {
+    const { changedTick, ...item } = capsule;
+    const carrier = s.players.find(p => p.id === item.carrier);
+    if (carrier && carrier.team !== team) Object.assign(item, { x: null, z: null, carrier: null });
+    result.capsule = item;
+    result.base = { ...DELIVERY_BASES[team] };
+    if (item.carrier) result.objective = { ...result.base };
+    else if (item.status === 'free' || item.status === 'dropped') {
+      result.objective = { x: item.x, z: item.z, radius: 2, label: 'Cápsula' };
+    }
+  } else if (!hidden && s.core) {
+    result.objective = { x: s.core.x, z: s.core.z, radius: 2, label: s.core.site ? 'Núcleo ativo' : 'Núcleo' };
+  }
+  return result;
+}

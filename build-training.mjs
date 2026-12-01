@@ -1,0 +1,38 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { extname, basename } from 'node:path';
+
+const output = process.argv[2];
+if (!output) throw new Error('Informe o caminho do HTML de treino.');
+const base = new URL('./dist/client/', import.meta.url);
+const read = (name, encoding) => readFile(new URL(name, base), encoding);
+const mime = {'.svg':'image/svg+xml','.webp':'image/webp','.ttf':'font/ttf','.js':'text/javascript'};
+function dataUri(name, bytes) {
+  return 'data:' + mime[extname(name)] + ';base64,' + Buffer.from(bytes).toString('base64');
+}
+
+const portraits = {};
+for (const hero of ['duna','risco','iris']) portraits[hero] = dataUri(hero+'.webp', await read(hero+'.webp'));
+
+const modules = {};
+for (const name of ['app','game','arena','world','sim','net']) {
+  let source = await read(name+'.js','utf8');
+  // Data-URL modules resolve their shared imports through the document import map.
+  source = source.replace(/from (['"])\.\/([a-z]+)\.js\1/g, "from 'spec-hero/$2'");
+  if (name === 'app') {
+    source = 'const portraits = '+JSON.stringify(portraits)+';\n' + source.replaceAll("'+id+'.webp", "'+portraits[id]+'");
+  }
+  modules['spec-hero/'+name] = dataUri(name+'.js',source);
+}
+
+let css = await read('style.css','utf8');
+for (const match of [...css.matchAll(/url\(([^)]+)\)/g)]) {
+  const path = match[1].replace(/['"]/g,'');
+  css = css.replace(match[0], 'url('+dataUri(path,await read(path))+')');
+}
+const html = (await read('index.html','utf8'))
+  .replace('href="icon.svg"', 'href="'+dataUri('icon.svg',await read('icon.svg'))+'"')
+  .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+css+'\n#online{display:none}</style>')
+  .replace('src="vendor/three.min.js"', 'src="'+dataUri('three.js',await read('vendor/three.min.js'))+'"')
+  .replace('<script type="module" src="app.js"></script>',()=>'<script type="importmap">'+JSON.stringify({imports:modules})+'</script><script type="module">import "spec-hero/app";</script>');
+await writeFile(output, html);
+console.log('Treino para abrir no navegador: '+basename(output));
