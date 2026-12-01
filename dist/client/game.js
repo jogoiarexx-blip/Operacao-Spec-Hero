@@ -1,4 +1,4 @@
-import { Arena } from './arena.js?v=vector02';
+import { Arena } from './arena.js?v=iris01';
 import { updateHudFX, clearHudFX } from './specfx.js?v=vector02';
 import { weaponArt } from './weapon-art.js';
 import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=economy01';

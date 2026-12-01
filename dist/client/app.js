@@ -1,4 +1,6 @@
-import { Game } from './game.js?v=vector02';
+import { Game } from './game.js?v=iris01';
+import { mountIrisPreview } from './iris-model.js?v=iris01';
+let closeIrisPreview=null;
 import { weaponArt } from './weapon-art.js';
 import { RoomNet } from './net.js';
 import { HEROES, WEAPONS } from './world.js?v=economy01';
@@ -84,12 +86,13 @@ function paintHead(){$('sound').innerHTML=icon(options.muted?'mute':'volume');$(
 function toggleSound(){options.muted=!options.muted;save('muted',options.muted);paintHead();notify(options.muted?'Áudio desativado.':'Áudio ativado.');}
 $('sound').onclick=toggleSound;
 function dialog(key,title,html){
+ closeIrisPreview?.();closeIrisPreview=null;
  const changing=key!==currentDialog;
  if(!currentDialog)lastFocus=document.activeElement;
  currentDialog=key;$('overlay').hidden=false;$('modalContent').innerHTML='<div class="kicker">OPERAÇÃO SPEC HERO</div><h2 id="modalTitle">'+title+'</h2>'+html;
  if(changing)$('closeDialog').focus({preventScroll:true});
 }
-function hide(){currentDialog='';$('overlay').hidden=true;if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});lastFocus=null;}
+function hide(){closeIrisPreview?.();closeIrisPreview=null;currentDialog='';$('overlay').hidden=true;if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});lastFocus=null;}
 function dismiss(){if(currentDialog==='result'){if(net?.isHost&&room?.result&&!room?.closed){run(()=>net.rematch());return;}if(net){leaveRoom();return;}}
  if(currentDialog==='pause'){hide();game.resume();return;}if(playing&&currentDialog==='controls'){pauseMenu();return;}
  if(currentDialog==='lobby'){leaveRoom();return;}hide();}
@@ -143,6 +146,12 @@ function profile(next=null){profileNext=next;dialog('profile','SEU INDICATIVO','
 $('profile').onclick=()=>profile();
 function ops(id=hero){
  const x=roles[id],h=HEROES[id];dialog('ops','OPERADORES','<div class="oph"><img src="'+id+'.webp" alt=""><div><div class="kicker">'+x.role+'</div><h2>'+h.name.toUpperCase()+'</h2><p>'+h.hp+' PV · Armamento selecionado na partida'+'</p></div></div><ul class="abilities">'+h.skills.map((sk,i)=>'<li><kbd>'+(i===0?'Shift':'Q')+'</kbd> <b>'+sk+'</b> · '+x.skills[i]+'</li>').join('')+'</ul><div class="btnrow">'+Object.keys(roles).map(k=>'<button class="quiet" data-op="'+k+'">'+HEROES[k].name+'</button>').join('')+'</div><div class="btnrow">'+btn('equip','Voltar',true)+'</div>');
+ if(id==='iris'){
+   const preview=document.createElement('section');preview.style.cssText='margin:14px 0;background:radial-gradient(ellipse at center,#34405c,#121b2a 70%);border:1px solid #566474;border-radius:8px;overflow:hidden;padding:10px;';
+   preview.innerHTML='<label for="irisMotion">Prévia 3D · animação</label><select id="irisMotion" style="width:100%;margin:5px 0"><option value="idle">Repouso</option><option value="walk">Caminhada</option><option value="run">Corrida</option><option value="jump">Salto</option><option value="fire">Disparo</option><option value="reload">Recarga</option><option value="heal">Elo vital</option><option value="ring">Anel de fluxo</option><option value="surge">Maré vital</option><option value="hit">Impacto</option><option value="death">Eliminação</option></select><canvas aria-label="Modelo 3D animado da Íris" style="display:block;width:100%;height:300px"></canvas><p class="smallnote" data-iris-status role="status">Carregando modelo 3D...</p>';
+   $('modalContent').querySelector('.oph').insertAdjacentElement('afterend',preview);
+   closeIrisPreview=mountIrisPreview(preview,{reduced:options.reduceMotion});
+ }
  $('modalContent').querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>ops(b.dataset.op));$('equip').onclick=hide;
 }
 const keyList=[['Mover','W A S D'],['Olhar','Mouse / setas'],['Disparar','Clique esquerdo'],['Mira de precisão','Segurar botão direito'],['Pular','Espaço'],['Recarregar','R'],['Comprar armas','B · preparação'],['Habilidades','Shift / Q'],['Ultimate','X'],['Interagir','E'],['Marcar posição','Clique central'],['Menu','Esc']];

@@ -3,6 +3,7 @@ import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNorma
 
 import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=vector02';
 import { WEAPON_ART } from './weapon-art.js';
+import { preloadIris, attachIris, tickIris, releaseIris } from './iris-model.js?v=iris01';
 
 const T = window.THREE;
 // Roughness, metalness, wear scale and wear strength for each paint.
@@ -617,6 +618,7 @@ export class Arena {
     gl.outputEncoding=T.sRGBEncoding;gl.autoClear=false;
     gl.toneMapping=T.ACESFilmicToneMapping;gl.toneMappingExposure=.82;
     gl.shadowMap.type=T.PCFSoftShadowMap;
+    preloadIris();
     this.scene=new T.Scene();this.scene.fog=new T.FogExp2(0xc5d5d2,.0056);
     this.camera=new T.PerspectiveCamera(71,1,.055,420);
     this.weaponScene=new T.Scene();this.weaponCamera=new T.PerspectiveCamera(53,1,.035,6);
@@ -764,14 +766,22 @@ export class Arena {
     }
     return this.actorCache.get(key);
   }
-  updatePlayers(state,local,dt){
+  updatePlayers(state,local,dt,reduced=false){
     const shown=new Set(), t=1-Math.exp(-24*dt);
     for(const p of state.players){
       if(p.id===local.id || p.connected===false)continue;
       const ally=p.team===local.team, o=this.actor(p,ally), was=this.seen.get(p.id);
       if(was?.alive && !p.alive)this.sparks.burst(was.x,1.1,was.z,ally?PALETTE.lime:PALETTE.coral,28,4.6);
       this.seen.set(p.id,{alive:p.alive,x:o.position.x,z:o.position.z});
-      if(!p.alive)continue;
+      if(!p.alive){
+        if(p.hero==='iris'&&o.userData.irisModel&&this.players.has(o)){
+          if(was?.alive)o.userData.deathLeft=.72;
+          o.userData.deathLeft=Math.max(0,(o.userData.deathLeft||0)-dt);
+          if(o.userData.deathLeft>0){o.userData.plate.visible=false;tickIris(o,p,state,dt,0,reduced,true);shown.add(o);}
+        }
+        continue;
+      }
+      o.userData.deathLeft=0;
       shown.add(o);
       const flash=Math.max(0,1-(state.tick-(p.damageTick??-1e9))/9)*.55;
       if(o.userData.flash!==flash){o.userData.flash=flash;for(const m of o.userData.mats)if(m.userData.flash)m.userData.flash.value=flash;}
@@ -790,6 +800,10 @@ export class Arena {
       const amplitude=Math.min(1,prev.distanceTo(o.position)/Math.max(dt,.001)/3);
       o.userData.legs.forEach((leg,i)=>{leg.rotation.x=Math.sin(walk.pace+i*Math.PI)*amplitude*.48;});
       o.userData.torso.position.y=Math.sin(walk.pace*2)*amplitude*.022;
+      if(p.hero==='iris'&&!o.userData.irisFailed){
+        if(!o.userData.irisModel)attachIris(o,ally);
+        if(o.userData.irisModel)tickIris(o,p,state,dt,snap?0:Math.min(7,prev.distanceTo(o.position)/Math.max(dt,.001)),reduced);
+      }
     }
     for(const o of this.players.keys())if(!shown.has(o)){this.scene.remove(o);this.players.delete(o);}
   }
@@ -943,7 +957,7 @@ export class Arena {
     const flash=this.gun.userData.flash;flash.visible=this.kick>.55;
     if(flash.visible){flash.rotation.z=Math.random()*Math.PI;flash.scale.set(.07+Math.random()*.05,.06+Math.random()*.04,.16+Math.random()*.1);}
     this.gun.updateMatrixWorld(true);this.weaponCamera.updateMatrixWorld();
-    this.updatePlayers(state,local,dt);this.updateEffects(state,local,!!view.reduceMotion);
+    this.updatePlayers(state,local,dt,!!view.reduceMotion);this.updateEffects(state,local,!!view.reduceMotion);
     this.updateObjectives(state,local);
     updateWorldFX(this,state,own,dt,!!view.reduceMotion);
     const core=state.mode==='extracao' ? state.capsule : state.mode==='controle' ? null : state.core;
@@ -976,6 +990,7 @@ export class Arena {
     if(this.software){this.software.dispose();return;}
     const gs=new Set([this.dot,this.ring,this.sphere,this.rounded]),ms=new Set([...this.defaults.values(),...this.gears.values()]),tx=new Set([this.envMap]);
     this.post?.dispose();
+    for(const actor of this.actorCache.values())releaseIris(actor);
     const collect=o=>{if(o.isInstancedMesh)o.dispose?.();if(o.geometry)gs.add(o.geometry);if(o.material)for(const m of [].concat(o.material))ms.add(m);};
     for(const o of [this.scene,this.weaponScene,...this.actorCache.values(),...this.weapons.values()])o.traverse(collect);
     for(const m of ms){if(m.map)tx.add(m.map);m.dispose();}for(const g of gs)g.dispose();for(const t of tx)t.dispose();
