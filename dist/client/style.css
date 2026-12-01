@@ -226,3 +226,26 @@ body.command-lobby{background:#0d121a}
 /* Precision aiming: keep the front sight readable without a large hip-fire crosshair. */
 #game.ads-active .game-ui #cross{width:4px;height:4px;border-radius:50%;background:#f7fff5;opacity:.75;box-shadow:0 0 2px #101820;filter:none}
 #game.ads-active .game-ui #cross.hit{opacity:1}
+
+
+/* Economy: in-match buy station, no additional 3D assets. */
+.buy-open{position:absolute;z-index:12;top:124px;left:50%;transform:translateX(-50%);background:#e3b775;color:#111923;padding:9px 20px;font:700 15px var(--head);letter-spacing:1px;border:1px solid #f8d3a0}
+.buy-menu{position:absolute;inset:0;z-index:15;background:#080e17ed;display:grid;place-items:center;padding:16px;overflow:auto}
+.buy-panel{width:min(880px,100%);max-height:100%;overflow:auto;background:linear-gradient(145deg,#233040,#121c28);border:1px solid #526173;border-top:3px solid #ff806b;padding:clamp(15px,3vw,30px)}
+.buy-panel header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:14px;border-bottom:1px solid #455466}
+.buy-panel header small,.buy-summary small{font:700 10px var(--mono);color:#ff9d88;letter-spacing:1px}
+.buy-panel h2{margin:5px 0 0;font:clamp(23px,4vw,40px) var(--display)}
+.buy-summary{display:flex;gap:26px;flex-wrap:wrap;margin:16px 0}
+.buy-summary div{display:grid;gap:5px}.buy-summary strong{font:700 26px var(--head);color:#edc98d}
+.buy-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.buy-card{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:16px;min-width:0;background:#111b28;border:1px solid #47596b;text-align:left}
+.buy-card:hover:not(:disabled){border-color:#ff806b;background:#253244}
+.buy-card small{color:#aebccc;font:700 11px var(--mono);text-transform:uppercase;letter-spacing:.7px}
+.buy-card strong{font:700 23px var(--head);color:#f1f5fa}
+.buy-card span{font-size:12px;color:#bdccdc}
+.buy-card b{font:700 15px var(--head);color:#edc98d;margin-top:6px}
+.buy-card.equipped{border-color:#9ada9b;opacity:1}.buy-card.equipped b{color:#9ada9b}
+.buy-feedback{font-size:13px;color:#f2e0b9;min-height:18px}
+.buy-panel footer{display:block;line-height:1.5;margin:12px 0 0;font-size:11px;letter-spacing:0;text-transform:none}
+.credit-label{font:700 15px var(--mono);color:#edc98d;margin-bottom:7px}
+@media(max-width:580px){.buy-panel header .secondary{font-size:11px;padding:6px}.buy-grid{gap:6px}.buy-card{padding:10px;gap:5px}.buy-card strong{font-size:18px}.buy-card span{font-size:10px}.buy-open{top:106px}}
