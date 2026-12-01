@@ -16,7 +16,23 @@ Em Controle e Extração, os eliminados voltam à base depois de cinco segundos.
 
 Em Ruptura, segure E por dois segundos no terminal da passarela. O alarme anuncia a abertura da comporta. Dois segundos depois, os dois times podem usar o atalho até o fim da rodada.
 
-Duna começa com 40% de carga e ganha 1% por 5 PV de dano efetivo em rivais. Com 100%, X cria um corredor de duas placas destrutíveis durante seis segundos. Escolha terreno livre. Em Ruptura, a habilidade pode ser usada uma vez por rodada.
+### Ultimates
+
+Todos os operadores começam com 40% de carga. A carga sobe com dano efetivo em rivais e, para a Íris, também com cura. Com 100%, X ativa a ultimate. Em Ruptura, cada ultimate pode ser usada uma vez por rodada.
+
+| Operador | Ultimate | Carga |
+| --- | --- | --- |
+| Duna | **Corredor de cobertura.** Duas placas destrutíveis por seis segundos. Escolha terreno livre. | 1% a cada 5 PV |
+| Risco | **Eco do prisma.** Exige um Prisma ativo. Após 0,6 s de aviso visível, o holograma dispara uma rajada de três tiros no rival visível mais próximo. | 1% a cada 6 PV |
+| Íris | **Maré vital.** Três pulsos em 4 s, cada um cura 70 PV dos aliados a até 7 m. | 1% a cada 4 PV de dano ou cura |
+
+### Tiros críticos
+
+Acertos na cabeça causam dano crítico: ×1,75 para Risco e Íris, ×1,5 por fragmento para Duna. Um marcador vermelho confirma o crítico. O feed de eliminações aparece no canto superior direito.
+
+### Qualidade gráfica
+
+Em **Controles**, escolha Baixo, Médio, Alto (padrão) ou Ultra. Alto e Ultra ativam sombras suaves em tempo real, brilho (bloom) e antisserrilhado. Baixo e Médio favorecem computadores mais modestos. Em todos os níveis, a resolução se ajusta sozinha para manter a fluidez. Se o navegador não oferecer WebGL, o jogo usa um modo simplificado em Canvas.
 
 ## Controles
 
@@ -33,7 +49,7 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Documentos
 
-A pasta **docs** inclui o GDD e a especificação de design. Eles descrevem também os seis heróis e as ultimates planejados para a alfa. Esta versão oferece Duna, Risco e Íris com duas habilidades por operador.
+A pasta **docs** inclui o GDD e a especificação de design. Eles descrevem também os seis heróis e as ultimates planejados para a alfa. Esta versão oferece Duna, Risco e Íris, cada um com duas habilidades e uma ultimate.
 
 ## Verificação
 

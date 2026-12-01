@@ -27,3 +27,68 @@ label.match-choice{display:block;position:relative;margin:0;cursor:pointer}
 .lobby-mode span{font:700 12px var(--mono);color:var(--lime);padding:3px 6px;background:#25362c;border:1px solid #445e4c}.ready-check{color:var(--lime)}
 @media(max-width:900px){.launcher-setup{padding:10px 14px}.launcher-setup .match-group{display:block}.launcher-setup legend{float:none;margin-bottom:5px}.match-choice span{padding:7px 9px}.feature h1.long-title{max-width:70%}}
 @media(max-width:610px){.launcher-setup{flex-wrap:wrap;align-items:flex-end;gap:6px;padding:10px}.launcher-setup .match-settings{gap:8px 12px}.rule-link{font-size:12px}.feature h1.long-title{max-width:92%;font-size:44px}.feature{height:clamp(365px,65vw,425px)}}
+
+/* Hero-shooter HUD: segmented health, ability tiles, ultimate dial, kill feed and hit markers. */
+.game-ui{--ally:#beff75;--rival:#ff6a4d;--glass:#0b1622cc}
+.game-ui #vitals{left:28px;bottom:28px;min-width:250px;padding:10px 14px 12px;background:linear-gradient(100deg,#0b1622e6,#0b162299);border:0;border-left:4px solid var(--ally);transform:skewX(-6deg);font:15px var(--head)}
+.game-ui #vitals>*{transform:skewX(6deg)}
+.game-ui #vitals small{display:block;color:#9fb0c0;font-size:11px;letter-spacing:1px}
+.game-ui #vitals .who{display:flex;justify-content:space-between;align-items:baseline;gap:18px}
+.game-ui #vitals .who strong{color:var(--hero);font:22px var(--display);letter-spacing:1px}
+.game-ui #vitals .who span{font:26px var(--display)}
+.game-ui #vitals .who em{font:14px var(--head);color:#9fb0c0;font-style:normal}
+.pips{display:flex;gap:3px;margin-top:6px}
+.pips i{flex:1;height:12px;background:linear-gradient(90deg,#f4f7f2 calc(var(--f)*100%),#1d2a37 0);box-shadow:0 0 0 1px #0007 inset;transform:skewX(-14deg)}
+.pips.low i{background:linear-gradient(90deg,var(--rival) calc(var(--f)*100%),#2a1a1a 0);animation:lowpulse .8s ease-in-out infinite alternate}
+@keyframes lowpulse{to{filter:brightness(1.45)}}
+.game-ui #loadout{right:28px;bottom:28px;display:flex;align-items:flex-end;gap:16px;padding:0;background:none;border:0;text-align:right}
+.skills{display:flex;gap:8px}
+.skill{position:relative;width:86px;height:62px;padding:6px;background:var(--glass);border:1px solid #ffffff2b;transform:skewX(-8deg);overflow:hidden;font:11px var(--head);text-align:left}
+.skill>*{position:relative;z-index:1}
+.skill:before{content:'';position:absolute;inset:0;background:#000a;transform-origin:bottom;transform:scaleY(var(--cd));z-index:0}
+.skill:not(.cooling){border-color:#beff7599;box-shadow:0 0 12px #beff7522 inset}
+.skill kbd{display:inline-block;padding:1px 5px;background:#eef2f6;color:#0b1622;font:bold 11px var(--head)}
+.skill span{display:block;margin-top:6px;line-height:1.1;letter-spacing:.5px}
+.skill b{position:absolute;right:8px;bottom:4px;font:24px var(--display);color:#fff}
+.ammo{min-width:120px;padding:6px 12px;background:var(--glass);transform:skewX(-8deg)}
+.ammo small{display:block;color:#9fb0c0;font:10px var(--head);letter-spacing:1px}
+.ammo strong{font:40px/1 var(--display);color:#fff!important}
+.ammo em{font:16px var(--head);font-style:normal;color:#9fb0c0;margin-left:4px}
+.ammo.empty strong{color:var(--rival)!important}
+.ammo .reloading{display:block;font:16px var(--display);color:#ffd27a;padding:10px 0}
+#ult{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);text-align:center;font:11px var(--head);letter-spacing:1px;color:#cfd8e0}
+.ultring{--deg:calc(var(--u)*3.6deg);width:78px;height:78px;margin:0 auto 4px;border-radius:50%;display:grid;place-items:center;
+ background:radial-gradient(circle,#0b1622ee 58%,transparent 60%),conic-gradient(var(--hero) var(--deg),#ffffff22 0)}
+.ultring span{font:22px var(--display);color:#fff}
+.ultring.ready{background:radial-gradient(circle,#0b1622ee 56%,transparent 58%),conic-gradient(var(--hero),#fff,var(--hero));animation:ultspin 2.4s linear infinite;box-shadow:0 0 24px var(--hero)}
+.ultring.ready span{animation:ultspin 2.4s linear infinite reverse}
+.ultring.ready kbd{font:bold 22px var(--display);background:var(--hero);color:#0b1622;padding:2px 9px}
+.ultring.spent{opacity:.45}
+@keyframes ultspin{to{transform:rotate(360deg)}}
+#feed{position:absolute;top:66px;right:20px;display:flex;flex-direction:column;align-items:flex-end;gap:4px;font:13px var(--head);letter-spacing:.5px}
+#feed div{display:flex;align-items:center;gap:8px;padding:4px 10px;background:#0b1622cc;border-right:3px solid #ffffff44;animation:feedin .25s ease-out}
+#feed div.mine{background:#20301acc;border-right-color:var(--ally)}
+#feed b{font-weight:normal;border-bottom:2px solid var(--hero)}
+#feed b.ally{color:var(--ally)}#feed b.rival{color:var(--rival)}
+#feed i{font-style:normal;color:#fff;font-size:15px}
+@keyframes feedin{from{opacity:0;transform:translateX(30px)}}
+#banner{position:absolute;left:50%;top:67%;transform:translateX(-50%);white-space:nowrap}
+#banner span{display:block;padding:6px 18px;font:20px var(--display);letter-spacing:2px;animation:bannerin .35s cubic-bezier(.2,1.6,.4,1)}
+#banner .kill{color:#fff;background:linear-gradient(90deg,transparent,#c2382acc 20%,#c2382acc 80%,transparent)}
+#banner .dead{color:#ffd7cc;background:linear-gradient(90deg,transparent,#0b1622dd 20%,#0b1622dd 80%,transparent)}
+#banner .ready{color:#0b1622;background:linear-gradient(90deg,transparent,#beff75 20%,#beff75 80%,transparent)}
+@keyframes bannerin{from{opacity:0;transform:scale(1.6)}}
+#hitmark{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;opacity:0;pointer-events:none;
+ background:linear-gradient(45deg,transparent 46%,currentColor 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,currentColor 46% 54%,transparent 54%);
+ -webkit-mask:radial-gradient(circle,transparent 7px,#000 8px);mask:radial-gradient(circle,transparent 7px,#000 8px);color:#fff;filter:drop-shadow(0 0 2px #000)}
+#hitmark.hit{animation:hitm .22s ease-out}
+#hitmark.crit{color:#ff4a32;animation:hitm .32s ease-out;width:44px;height:44px;margin:-22px 0 0 -22px}
+#hitmark.kill{color:#ff4a32;animation:killm .5s ease-out;width:56px;height:56px;margin:-28px 0 0 -28px}
+@keyframes hitm{0%{opacity:1;transform:scale(1.3)}100%{opacity:0;transform:scale(.9)}}
+@keyframes killm{0%{opacity:1;transform:scale(1.6) rotate(0)}60%{opacity:1}100%{opacity:0;transform:scale(1) rotate(45deg)}}
+#cross.hit:after{content:none}
+.game-ui #score{border:0;background:linear-gradient(90deg,transparent,#0b1622e6 18%,#0b1622e6 82%,transparent);padding:7px 44px}
+@media (max-width:760px){.skill{width:64px;height:50px}.skill span{display:none}.game-ui #vitals{min-width:170px}#feed{top:110px}}
+@media (prefers-reduced-motion:reduce){.ultring.ready,.ultring.ready span,.pips.low i{animation:none}}
+.game-ui #brief{bottom:128px}
+.btnrow.quality .picked{border-color:var(--lime);color:var(--lime);box-shadow:0 0 0 1px var(--lime) inset}

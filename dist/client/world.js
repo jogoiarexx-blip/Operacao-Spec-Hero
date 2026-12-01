@@ -1,3 +1,5 @@
+// Hits above this height on a 1.8 m operator count as critical (head) hits.
+export const HEAD_HEIGHT = 1.42;
 export const BOUNDS = { x: 20, z: 27 };
 export const GATE = {x:6.2,z:-3.85,w:.7,d:7.8,h:3.25};
 export const TERMINAL = {x:0,z:-1.25};
@@ -16,11 +18,14 @@ export const SPAWNS = [
 
 export const HEROES = {
   duna: { name: 'Duna', hp: 320, ammo: 12, skills: ['Placa inclinada', 'Tranco'],
-    weapon: 'Conversor de fragmentos', damage: 18, cadence: 0.39, reload: 1.65, cooldowns: [12, 10] },
+    weapon: 'Conversor de fragmentos', damage: 18, cadence: 0.39, reload: 1.65, cooldowns: [12, 10],
+    crit: 1.5, ultRate: 5, ultimate: 'Corredor de cobertura' },
   risco: { name: 'Risco', hp: 210, ammo: 27, skills: ['Passo vetorial', 'Prisma'],
-    weapon: 'Carabina de rajadas', damage: 30, cadence: 0.34, reload: 1.55, cooldowns: [8, 14] },
+    weapon: 'Carabina de rajadas', damage: 30, cadence: 0.34, reload: 1.55, cooldowns: [8, 14],
+    crit: 1.75, ultRate: 6, ultimate: 'Eco do prisma' },
   iris: { name: 'Íris', hp: 230, ammo: 16, skills: ['Elo vital', 'Anel de fluxo'],
-    weapon: 'Pistola de arco', damage: 41, cadence: 0.23, reload: 1.4, cooldowns: [10, 15] }
+    weapon: 'Pistola de arco', damage: 41, cadence: 0.23, reload: 1.4, cooldowns: [10, 15],
+    crit: 1.75, ultRate: 4, ultimate: 'Maré vital' }
 };
 
 const palette = { building: '#536d76', tank: '#54848a', crate: '#a17850', barrier: '#819398' };

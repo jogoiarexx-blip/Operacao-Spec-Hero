@@ -1,4 +1,4 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, CAPSULE_SPAWN, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS } from './world.js';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS } from './world.js';
 
 const RADIUS = .36;
 const EYE = 1.55;
@@ -19,7 +19,7 @@ function livingHero(s, p, hero) {
   Object.assign(p, { hero, hp: HEROES[hero].hp, ammo: HEROES[hero].ammo, cd1: 0, cd2: 0,
     reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
     yaw: p.team === s.attackTeam ? 0 : Math.PI, pressed: {}, pingLeft: 0,
-    contributors: {}, shotTick: -1000, hitTick: -1000, damageTick: -1000, route: null, respawnLeft: 0 });
+    contributors: {}, shotTick: -1000, hitTick: -1000, critTick: -1000, damageTick: -1000, route: null, respawnLeft: 0 });
 }
 function spawn(s, p) {
   const side = p.team === s.attackTeam ? 0 : 1;
@@ -88,7 +88,7 @@ export function createMatch(roster, { training = false, mode = 'ruptura', teamSi
   if (size !== 2 && size !== 3) throw new Error('Formato de equipe inválido');
   const s = { tick: 0, training, mode, teamSize: size, round: 1, attackTeam: 0, score: [0, 0], phase: '', timeLeft: 0,
     players: [], core: null, effects: [], interact: null, message: '', reason: '', winner: null,
-    lastWinner: null, effectSeq: 0 };
+    lastWinner: null, effectSeq: 0, feed: [], feedSeq: 0 };
   const seats = roster.map(p => ({ ...p }));
   if (training) {
     const names = [['Lume', 'Gaia', 'Sol'], ['Cobalto', 'Vega', 'Lira']];
@@ -106,7 +106,7 @@ export function createMatch(roster, { training = false, mode = 'ruptura', teamSi
     if (!hero) continue;
     s.players.push({ id: seat.id, team: seat.team, name: seat.name, hero, bot: training && !!seat.bot,
       connected: true, kills: 0, deaths: 0, assists: 0, plants: 0, defuses: 0,
-      hits: 0, shots: 0, deliveries: 0, controlSeconds: 0, lastSeq: -1 });
+      hits: 0, shots: 0, crits: 0, dealt: 0, healed: 0, deliveries: 0, controlSeconds: 0, lastSeq: -1 });
   }
   prepare(s);
   return s;
@@ -220,8 +220,28 @@ function coverCorridor(s,p) {
     solids.some(o=>Math.abs(o.x-b.x)<(o.w+b.w)/2 && Math.abs(o.z-b.z)<(o.d+b.d)/2) ||
     s.players.some(a=>a.alive && inside(a.x,a.z,b))))return;
   for(const plate of plates)effect(s,'shield',p,6,plate);
+  spend(s,p);
+}
+function spend(s,p){
   p.charge=0;
   p.ultimateUsed=s.mode==='ruptura';
+}
+// Each operator has one ultimate. A refused activation keeps the full charge.
+function ultimate(s,p){
+  if(p.charge<100 || p.ultimateUsed)return;
+  if(p.hero==='duna')return coverCorridor(s,p);
+  if(p.hero==='iris'){
+    effect(s,'surge',p,4,{pulses:3,next:0,radius:7});
+    return spend(s,p);
+  }
+  const holo=s.effects.find(e=>e.kind==='hologram' && e.owner===p.id && e.hp>0 && !e.echo && !e.echoShots);
+  if(!holo)return;
+  // The prism warns for 0.6 s, then repeats a three-round burst at the nearest visible rival.
+  Object.assign(holo,{echo:.6,echoShots:0,echoLeft:0,ttl:Math.max(holo.ttl,1.4)});
+  spend(s,p);
+}
+function gainCharge(p,amount){
+  if(!p.ultimateUsed)p.charge=Math.min(100,p.charge+amount/HEROES[p.hero].ultRate);
 }
 function ability(s, p, which, input) {
   const cd = 'cd' + which;
@@ -275,44 +295,73 @@ function move(s, p, i, dt) {
   if (p.y === 0) p.vy = 0;
 }
 
-function fire(s, p, damages) {
-  const cfg = HEROES[p.hero], solids = obstacles(s), eye = { x: p.x, y: p.y + EYE, z: p.z };
+// Traces one trigger pull from any origin. Operators take critical damage above HEAD_HEIGHT.
+function shoot(s, p, eye, yaw, pitch, damages, extra = {}) {
+  const cfg = HEROES[p.hero], solids = obstacles(s);
   const targets = [...s.players.filter(a => a.alive && a.team !== p.team),
     ...s.effects.filter(e => e.kind === 'hologram' && e.team !== p.team)];
   const spread = p.hero === 'duna' ? [[0,0],[.022,0],[-.022,0],[0,.022],[0,-.022]] : [[0,0]];
   const range = p.hero === 'duna' ? 16 : 65;
-  let confirmed = false;
+  let confirmed = false, critical = false;
   for (const [dy, dp] of spread) {
-    const dir = direction(p.yaw + dy, p.pitch + dp), hit = coverRay(eye, dir, range, solids);
+    const dir = direction(yaw + dy, pitch + dp), hit = coverRay(eye, dir, range, solids);
     for (const a of targets) {
-      const t = rayBox(eye, dir, a.x, a.z, .77, .77, a.y, a.y + 1.8);
+      const t = rayBox(eye, dir, a.x, a.z, .77, .77, a.y || 0, (a.y || 0) + 1.8);
       if (t < hit.range) { hit.range = t; hit.target = a; }
     }
     if (hit.target && typeof hit.target.hp === 'number') {
-      damages.push({ target: hit.target, from: p, amount: cfg.damage });
-      if (hit.target.alive) confirmed = true;
+      const crit = !hit.target.kind && eye.y + dir.y * hit.range >= (hit.target.y || 0) + HEAD_HEIGHT;
+      damages.push({ target: hit.target, from: p, amount: cfg.damage * (crit ? cfg.crit : 1), crit });
+      if (hit.target.alive) { confirmed = true; critical ||= crit; }
     }
-    if (!dy && !dp) effect(s, 'shot', p, .16, { y: eye.y, toX: eye.x + dir.x * hit.range,
-      toY: eye.y + dir.y * hit.range, toZ: eye.z + dir.z * hit.range });
+    if (!dy && !dp) effect(s, 'shot', p, .16, { x: eye.x, y: eye.y, z: eye.z, toX: eye.x + dir.x * hit.range,
+      toY: eye.y + dir.y * hit.range, toZ: eye.z + dir.z * hit.range, hit: !!hit.target?.alive, ...extra });
   }
-  p.ammo--; p.shots++; p.shotTick = s.tick;
   if (confirmed) { p.hits++; p.hitTick = s.tick; }
+  if (critical) { p.crits++; p.critTick = s.tick; }
+}
+function fire(s, p, damages) {
+  shoot(s, p, { x: p.x, y: p.y + EYE, z: p.z }, p.yaw, p.pitch, damages);
+  p.ammo--; p.shots++; p.shotTick = s.tick;
+}
+function echo(s, damages, dt) {
+  for (const e of s.effects) {
+    if (e.kind !== 'hologram' || !(e.echo > 0 || e.echoShots > 0)) continue;
+    const p = s.players.find(a => a.id === e.owner);
+    if (!p) { e.echo = e.echoShots = 0; continue; }
+    if (e.echo > 0) { e.echo = down(e.echo, dt); if (!e.echo) e.echoShots = 3; else continue; }
+    e.echoLeft = down(e.echoLeft || 0, dt);
+    if (e.echoLeft) continue;
+    const eye = { x: e.x, y: EYE, z: e.z };
+    const foe = s.players.filter(a => a.alive && a.team !== e.team && distance(e, a) < 40 &&
+      visible({ x: e.x, y: 0, z: e.z }, a, obstacles(s))).sort((a, b) => distance(e, a) - distance(e, b))[0];
+    const yaw = foe ? toward(e, foe) : e.yaw || 0;
+    const pitch = foe ? Math.atan2((foe.y || 0) + 1.15 - EYE, Math.max(.01, distance(e, foe))) : 0;
+    e.yaw = yaw;
+    shoot(s, p, eye, yaw, pitch, damages, { echo: true });
+    e.echoShots--; e.echoLeft = .08;
+  }
 }
 
 function applyDamage(s, damages) {
   const killedBy = new Map();
-  for (const { target, from, amount } of damages) {
+  for (const { target, from, amount, crit } of damages) {
     if (target.hp <= 0) continue;
-    if(target.alive && from.hero==='duna' && !from.ultimateUsed)from.charge=Math.min(100,from.charge+Math.min(target.hp,amount)/5);
+    if (target.alive) {
+      const dealt = Math.min(target.hp, amount);
+      gainCharge(from, dealt);
+      from.dealt += dealt;
+    }
     target.hp = Math.max(0, target.hp - amount);
     if (target.alive) {
       target.damageTick = s.tick;
       target.contributors[from.id] = s.tick;
-      if (!target.hp) killedBy.set(target, from);
+      if (!target.hp) killedBy.set(target, { killer: from, crit: !!crit });
     }
   }
-  for (const [p, killer] of killedBy) {
+  for (const [p, { killer, crit }] of killedBy) {
     p.alive = false; p.deaths++; killer.kills++;
+    s.feed = [...s.feed.slice(-5), { id: ++s.feedSeq, tick: s.tick, killer: killer.id, victim: p.id, crit }];
     for (const a of s.players) {
       if (a !== killer && a.team !== p.team && s.tick - (p.contributors[a.id] ?? -Infinity) <= 600) a.assists++;
     }
@@ -535,6 +584,7 @@ function botInput(s, p) {
   }
   if (!p.ammo) i.reload = true;
   if(p.hero==='duna' && p.charge===100 && !i.interact && i.fire)i.ultimate=true;
+  if(p.hero==='iris' && p.charge===100 && s.players.some(a=>a.alive && a.team===p.team && distance(a,p)<6 && a.hp<HEROES[a.hero].hp*.55))i.ultimate=true;
   if (p.hero === 'iris' && !i.interact && s.tick % 120 === 0) i.skill1 = true;
   return i;
 }
@@ -581,7 +631,7 @@ export function step(s, inputs = {}, dt = 1 / 60) {
     move(s,p,i,dt);
     if (i.skill1 && !p.pressed.skill1) ability(s,p,1,i);
     if (i.skill2 && !p.pressed.skill2) ability(s,p,2,i);
-    if(i.ultimate && !p.pressed.ultimate)coverCorridor(s,p);
+    if(i.ultimate && !p.pressed.ultimate)ultimate(s,p);
     if (i.reload && !p.reloadLeft && !p.burst && p.ammo < HEROES[p.hero].ammo)
       p.reloadLeft = HEROES[p.hero].reload;
     if (i.ping && !p.pressed.ping && !p.pingLeft) {
@@ -601,14 +651,30 @@ export function step(s, inputs = {}, dt = 1 / 60) {
     fire(s,p,damages); p.burst = Math.max(0,p.burst-1);
     p.fireLeft = p.burst ? .08 : HEROES[p.hero].cadence;
   }
+  echo(s,damages,dt);
   applyDamage(s,damages);
+  const mend = (p, a, amount) => {
+    const healed = Math.min(HEROES[a.hero].hp - a.hp, amount);
+    if (healed <= 0) return;
+    a.hp += healed; p.healed += healed; gainCharge(p, healed);
+  };
   for (const e of s.effects.filter(e => e.kind === 'heal')) {
     const p = s.players.find(a => a.id === e.owner), a = s.players.find(a => a.id === e.target);
     if (p?.alive && a?.alive && distance(p,a) <= 13 && visible(p,a,obstacles(s))) {
-      a.hp = Math.min(HEROES[a.hero].hp,a.hp + 22*dt);
+      mend(p, a, 22*dt);
       e.x = p.x; e.y = p.y; e.z = p.z;
     }
   }
+  for (const e of s.effects.filter(e => e.kind === 'surge')) {
+    const p = s.players.find(a => a.id === e.owner);
+    if (!p?.alive) { e.ttl = 0; continue; }
+    e.x = p.x; e.y = p.y; e.z = p.z;
+    e.next = down(e.next, dt);
+    if (e.next || !e.pulses) continue;
+    for (const a of s.players) if (a.alive && a.team === p.team && distance(a, p) <= e.radius) mend(p, a, 70);
+    e.pulses--; e.next = 1.33; e.pulse = s.tick;
+  }
+  s.effects = s.effects.filter(e => e.ttl > 0);
   if (s.mode === 'ruptura') {
     advanceGate(s,order,commands,dt);
     resolveObjective(s,order,commands,dt);
@@ -622,8 +688,9 @@ export function step(s, inputs = {}, dt = 1 / 60) {
 
 export function publicState(s,team) {
   const hidden = s.mode === 'ruptura' && team !== s.attackTeam && s.core.site === null;
-  const { effectSeq, control, capsule, ...view } = s;
+  const { effectSeq, feedSeq, control, capsule, ...view } = s;
   const result = { ...view, score: [...s.score], objective: null,
+    feed: s.feed.filter(e => s.tick - e.tick < 420).map(e => ({ ...e })),
     core: hidden ? { x:null, z:null, carrier:null, site:null } : s.core && { ...s.core },
     interact: s.interact && !(hidden && s.interact.kind === 'plant') ? { ...s.interact } : null,
     effects:s.effects.filter(e => e.kind !== 'ping' || e.team === team).map(e => ({ ...e })),

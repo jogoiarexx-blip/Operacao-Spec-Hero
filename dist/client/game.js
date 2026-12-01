@@ -33,13 +33,15 @@ const tones = {
   duna:[147,44,.13,'sawtooth'], risco:[360,95,.065,'square'], iris:[680,160,.11,'triangle'],
   hit:[950,1410,.075,'sine'], harm:[160,68,.14,'triangle'], reload:[440,700,.1,'triangle'],
   skill:[320,970,.19,'sine'], ping:[840,1200,.13,'sine'], round:[380,690,.28,'triangle'],
-  armed:[640,930,.11,'square'], distant:[155,65,.045,'triangle']
+  armed:[640,930,.11,'square'], distant:[155,65,.045,'triangle'],
+  crit:[1760,2350,.09,'sine'], kill:[520,1040,.22,'triangle'], ready:[440,1320,.42,'sine'], ult:[180,620,.5,'sawtooth']
 };
+const HERO_INK = { duna:'#f1a465', risco:'#8af7cf', iris:'#c5a7f6' };
 
 export class Game {
   constructor({ onMenu, onFinish, onNotice, settings = () => ({}), onPause } = {}) {
     Object.assign(this, {onMenu, onFinish, onNotice, settings, onPause});
-    this.ui = Object.fromEntries(['game','arena','score','status','cross','interaction','brief','vitals','loadout','pauseBtn'].map(id => [id,document.getElementById(id)]));
+    this.ui = Object.fromEntries(['game','arena','score','status','cross','interaction','brief','vitals','loadout','ult','feed','banner','hitmark','pauseBtn'].map(id => [id,document.getElementById(id)]));
     this.running = false;
     this.paused = false;
     this.keys = new Set();
@@ -89,7 +91,7 @@ export class Game {
     this.beginAt = performance.now();
     this.ui.arena.focus({preventScroll:true});
     try {
-      this.renderer = new Arena(this.ui.arena);
+      this.renderer = new Arena(this.ui.arena,{quality:this.quality});
       this.draw(0);
     } catch (error) {
       this.stop();
@@ -114,6 +116,8 @@ export class Game {
     this.bindingKeys = new Set(Object.values(this.bindings));
     this.sensitivity = clamp(Number(config.sensitivity) || 1, .1, 5);
     this.reduceMotion = !!config.reduceMotion;
+    this.quality = config.quality || 'alto';
+    this.renderer?.setQuality?.(this.quality);
   }
 
   bindEvents() {
@@ -218,6 +222,7 @@ export class Game {
     this.ui.game.hidden = true;
     this.ui.game.querySelector('.game-ui').style.boxShadow = '';
     this.ui.cross.classList.remove('hit');
+    for (const id of ['feed','banner','hitmark','ult']) if (this.ui[id]) this.ui[id].innerHTML='';
     this.net = null;
     this.pendingHero = null;
     this.previousSnapshot = null;
@@ -413,13 +418,31 @@ export class Game {
   effects(s,p) {
     const f=this.feedback;
     if (f.hero!==p.hero || f.round!==s.round) {
-      Object.assign(f,{hero:p.hero,round:s.round,shot:p.shotTick,hit:p.hitTick,harm:p.damageTick,reload:p.reloadLeft,cd1:p.cd1,cd2:p.cd2,effect:s.effects.at(-1)?.id??0});
+      Object.assign(f,{hero:p.hero,round:s.round,shot:p.shotTick,hit:p.hitTick,crit:p.critTick,harm:p.damageTick,reload:p.reloadLeft,cd1:p.cd1,cd2:p.cd2,effect:s.effects.at(-1)?.id??0,
+        ready:(p.charge??0)>=100 && !p.ultimateUsed});
+      f.feed ??= s.feed?.at(-1)?.id ?? 0;
     }
     if (!this.paused) {
       if(s.gate?.remaining>0 && Math.ceil(s.gate.remaining)!==f.gateSecond)this.tone('armed',.035);
       f.gateSecond=Math.ceil(s.gate?.remaining||0);
       if (p.shotTick>f.shot) this.tone(p.hero);
-      if (p.hitTick>f.hit) this.tone('hit');
+      if (p.critTick>f.crit) {this.tone('crit',.07); this.marker('crit');}
+      else if (p.hitTick>f.hit) {this.tone('hit'); this.marker('hit');}
+      const ready=(p.charge??0)>=100 && !p.ultimateUsed;
+      if (ready && !f.ready) {this.tone('ready',.05); this.announce('ULTIMATE PRONTA','ready');}
+      if (!ready && f.ready && p.alive) this.tone('ult',.06);
+      f.ready=ready;
+      for (const k of s.feed||[]) {
+        if (k.id<=f.feed) continue;
+        if (k.killer===p.id) {
+          const victim=s.players.find(a=>a.id===k.victim);
+          this.tone('kill',.08); this.marker('kill');
+          this.announce((k.crit?'CRÍTICO · ':'')+'ELIMINOU '+escape(victim?.name||'rival').toUpperCase(),'kill');
+        } else if (k.victim===p.id) {
+          const killer=s.players.find(a=>a.id===k.killer);
+          this.announce('ELIMINADO POR '+escape(killer?.name||'rival').toUpperCase(),'dead');
+        }
+      }
       if (p.damageTick>f.harm) this.tone('harm');
       if (p.reloadLeft>f.reload+.1) this.tone('reload');
       if (p.cd1>f.cd1+.1 || p.cd2>f.cd2+.1) this.tone('skill');
@@ -431,14 +454,43 @@ export class Game {
         if (e.kind==='shot' && e.owner!==p.id && distance(e,p)<19) this.tone('distant',.02);
       }
     }
-    Object.assign(f,{shot:p.shotTick,hit:p.hitTick,harm:p.damageTick,reload:p.reloadLeft,cd1:p.cd1,cd2:p.cd2,second:Math.ceil(s.timeLeft),effect:Math.max(f.effect,s.effects.at(-1)?.id??0)});
+    f.feed=Math.max(f.feed||0,s.feed?.at(-1)?.id??0);
+    Object.assign(f,{shot:p.shotTick,hit:p.hitTick,crit:p.critTick,harm:p.damageTick,reload:p.reloadLeft,cd1:p.cd1,cd2:p.cd2,second:Math.ceil(s.timeLeft),effect:Math.max(f.effect,s.effects.at(-1)?.id??0)});
     this.phase=s.phase;
     this.ui.cross.classList.toggle('hit',p.alive && s.tick-p.hitTick<9);
+    this.drawFeed(s,p);
     const hurt=p.alive && s.tick-p.damageTick<14;
     if (this.hud.get('hurt')!==hurt) {
       this.ui.game.querySelector('.game-ui').style.boxShadow=hurt?'inset 0 0 0 4px #ff8064a8, inset 0 0 38px #ff6b4040':'';
       this.hud.set('hurt',hurt);
     }
+  }
+
+  // Hit markers restart their animation on every confirmed hit; crits and eliminations look distinct.
+  marker(kind) {
+    const el=this.ui.hitmark;
+    if (!el) return;
+    el.className=''; void el.offsetWidth; el.className=kind;
+  }
+
+  announce(text,kind) {
+    const el=this.ui.banner;
+    if (!el) return;
+    clearTimeout(this.bannerTimer);
+    el.innerHTML='<span class="'+kind+'">'+text+'</span>';
+    this.bannerTimer=setTimeout(()=>{el.innerHTML='';},kind==='ready'?1600:2200);
+  }
+
+  drawFeed(s,me) {
+    const find=id=>s.players.find(p=>p.id===id);
+    const rows=(s.feed||[]).slice(-5).map(k=>{
+      const a=find(k.killer),b=find(k.victim);
+      if (!a || !b) return '';
+      const side=p=>p.team===me.team?'ally':'rival', mine=k.killer===me.id||k.victim===me.id;
+      return '<div class="'+(mine?'mine':'')+'"><b class="'+side(a)+'" style="--hero:'+HERO_INK[a.hero]+'">'+escape(a.name)+'</b>'+
+        '<i>'+(k.crit?'✛':'›')+'</i><b class="'+side(b)+'" style="--hero:'+HERO_INK[b.hero]+'">'+escape(b.name)+'</b></div>';
+    }).join('');
+    this.write('feed',rows);
   }
 
   write(id,html) {
@@ -458,10 +510,19 @@ export class Game {
     const p=!me.alive && mate ? mate : me, hero=HEROES[p.hero];
     const key=action=>keyName(this.bindings[action]);
     const hp=Math.ceil(p.hp);
-    this.write('vitals',(p.id!==me.id?'OBSERVANDO · '+escape(p.name)+'<br>':'')+'<strong>'+hero.name.toUpperCase()+'</strong> &nbsp; '+hp+' / '+hero.hp+' PV<span class="life" style="width:'+clamp(hp/hero.hp*100,0,100)+'%"></span>');
-    const cooldown = (i,skill) => '<strong>'+key('skill'+i)+'</strong> '+skill+(p['cd'+i]>0?' ('+Math.ceil(p['cd'+i])+'s)':'');
-    const magazine = p.reloadLeft>0 ? 'Recarregando '+p.reloadLeft.toFixed(1)+' s' : '<strong>'+p.ammo+'</strong> / '+hero.ammo;
-    this.write('loadout',hero.weapon+' &nbsp; '+magazine+'<br>'+cooldown(1,hero.skills[0])+' &nbsp; · &nbsp; '+cooldown(2,hero.skills[1])+(p.hero==='duna'?'<br><strong>'+key('ultimate')+'</strong> Corredor de cobertura · '+(p.ultimateUsed?'Usado nesta rodada':p.charge>=100?'PRONTO':Math.floor(p.charge)+'%'):''));
+    // Segmented health: one pip per 25 PV.
+    const pips=Math.round(hero.hp/25), full=clamp(hp,0,hero.hp)/25;
+    const bar=Array.from({length:pips},(_,i)=>'<i style="--f:'+clamp(full-i,0,1)+'"></i>').join('');
+    const low=hp/hero.hp<.35?' low':'';
+    this.write('vitals',(p.id!==me.id?'<small>OBSERVANDO · '+escape(p.name)+'</small>':'')+'<div class="who" style="--hero:'+HERO_INK[p.hero]+'"><strong>'+hero.name.toUpperCase()+'</strong><span>'+hp+' <em>/ '+hero.hp+'</em></span></div><div class="pips'+low+'">'+bar+'</div>');
+    const skill = (i,label) => {
+      const left=p['cd'+i]||0, total=hero.cooldowns[i-1];
+      return '<div class="skill'+(left>0?' cooling':'')+'" style="--cd:'+clamp(left/total,0,1)+'"><kbd>'+key('skill'+i)+'</kbd><span>'+label+'</span>'+(left>0?'<b>'+Math.ceil(left)+'</b>':'')+'</div>';
+    };
+    const magazine = p.reloadLeft>0 ? '<span class="reloading">RECARREGANDO</span>' : '<strong>'+p.ammo+'</strong><em>/ '+hero.ammo+'</em>';
+    this.write('loadout','<div class="skills">'+skill(1,hero.skills[0])+skill(2,hero.skills[1])+'</div><div class="ammo'+(!p.ammo&&!p.reloadLeft?' empty':'')+'"><small>'+hero.weapon.toUpperCase()+'</small>'+magazine+'</div>');
+    const charge=Math.floor(p.charge??0), ready=charge>=100 && !p.ultimateUsed;
+    this.write('ult','<div class="ultring'+(ready?' ready':'')+(p.ultimateUsed?' spent':'')+'" style="--u:'+(p.ultimateUsed?0:charge)+';--hero:'+HERO_INK[p.hero]+'"><span>'+(p.ultimateUsed?'—':ready?'<kbd>'+key('ultimate')+'</kbd>':charge+'%')+'</span></div><small>'+escape(hero.ultimate||'Ultimate')+'</small>');
     const use='<kbd>'+key('interact')+'</kbd>';
     const site=SITES.find(site=>distance(site,me)<=2);
     const phase=s.phase;
@@ -526,5 +587,6 @@ export class Game {
     this.write('brief',brief);
     this.write('interaction',interaction);
     this.ui.cross.hidden=!me.alive || phase==='roundEnd' || phase==='finished';
+    this.ui.ult.hidden=this.ui.cross.hidden;
   }
 }

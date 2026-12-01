@@ -188,9 +188,50 @@ test('ultimate da Duna preserva carga no bloqueio e cria duas placas em terreno 
   Object.assign(p,{x:19,z:18,charge:100});
   const use={[p.id]:{ultimate:true,yaw:0}};
   step(s,use);assert.equal(p.charge,100);
-  step(s);Object.assign(p,{x:12,z:20});
+  step(s);Object.assign(p,{x:8,z:20});
   step(s,use);
   assert.equal(p.charge,0);assert.equal(p.ultimateUsed,true);
   assert.equal(s.effects.filter(e=>e.kind==='shield' && e.owner===p.id).length,2);
   ticks(s,361);assert.equal(s.effects.filter(e=>e.kind==='shield').length,0);
+});
+
+test('disparo na cabeça causa dano crítico e a eliminação entra no feed',()=>{
+  const s=launch(),p=s.players[0],q=s.players[2];
+  duel(s);
+  // Level aim from eye height crosses the rival's head volume.
+  step(s,{a:{fire:true,yaw:0,pitch:0}});
+  assert.equal(q.hp,210-30*HEROES.risco.crit);
+  assert.equal(p.critTick,s.tick);
+  assert.equal(p.crits,1);
+  q.hp=20; ticks(s,40,{a:{fire:true,yaw:0,pitch:-.1}});
+  assert.equal(q.alive,false);
+  const view=publicState(s,0);
+  assert.equal(view.feed.at(-1).killer,'a');
+  assert.equal(view.feed.at(-1).victim,'c');
+  assert.equal('feedSeq' in view,false);
+});
+
+test('Maré vital da Íris cura aliados em três pulsos e consome a carga',()=>{
+  const s=launch(),iris=s.players[1],ally=s.players[0];
+  Object.assign(iris,{x:-12,z:20,charge:100});Object.assign(ally,{x:-13,z:20,hp:40});
+  step(s,{b:{ultimate:true}});
+  assert.equal(iris.charge,0);
+  assert.equal(ally.hp,110);
+  ticks(s,170);
+  assert.equal(ally.hp,210);
+  assert.ok(iris.healed>=170);
+});
+
+test('Eco do prisma exige holograma ativo e repete uma rajada de três disparos',()=>{
+  const s=launch(),p=s.players[0],q=s.players[2];
+  Object.assign(p,{charge:100});
+  step(s,{a:{ultimate:true}});
+  assert.equal(p.charge,100);
+  duel(s);
+  step(s,{a:{skill2:true,yaw:0}});step(s);
+  step(s,{a:{ultimate:true}});
+  assert.equal(p.charge,0);
+  const before=q.hp;
+  ticks(s,60);
+  assert.equal(q.hp,before-90);
 });
