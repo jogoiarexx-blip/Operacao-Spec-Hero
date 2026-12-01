@@ -475,6 +475,8 @@ function weapon(a,id) {
   };
   const widths={service:[.115,.126,.104,.108,.096,.024],arc:[.164,.176,.181,.114,.12,.10,.027],fragment:[.14,.235,.246,.25,.17,.13,.19,.13,.026],carbine:[.11,.115,.17,.15,.091,.11,.12,.125,.183,.125,.026]};
   art.parts.forEach(([color,pts],i)=>{
+    // Sight markers are built separately as an open notch, not as a solid plate.
+    if(i>=art.parts.length-2)return;
     const width=widths[id]?.[i]||.12;
     const emissive=color===accent||['#72dcea','#8dfff1','#b9f279','#ffd08c'].includes(color);
     const mesh=gunProfile(pts.map(([x,y])=>[forward(x),up(y)]),width,emissive?a.gear(color):metal(color),.006);
