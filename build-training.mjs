@@ -14,8 +14,9 @@ const portraits = {};
 for (const hero of ['duna','risco','iris']) portraits[hero] = dataUri(hero+'.webp', await read(hero+'.webp'));
 
 const modules = {};
-for (const name of ['app','game','arena','look','world','sim','net']) {
+for (const name of ['app','game','arena','look','world','sim','net','specfx']) {
   let source = await read(name+'.js','utf8');
+  source = source.replace(/(from ['"]\.\/[a-z]+\.js)\?v=[a-zA-Z0-9_-]+(['"])/g, '$1$2');
   // Data-URL modules resolve their shared imports through the document import map.
   source = source.replace(/from (['"])\.\/([a-z]+)\.js\1/g, "from 'spec-hero/$2'");
   if (name === 'app') {
@@ -31,8 +32,8 @@ for (const match of [...css.matchAll(/url\(([^)]+)\)/g)]) {
 }
 const html = (await read('index.html','utf8'))
   .replace('href="icon.svg"', 'href="'+dataUri('icon.svg',await read('icon.svg'))+'"')
-  .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+css+'\n#online{display:none}</style>')
+  .replace(/<link rel="stylesheet" href="style\.css(?:\?v=[a-zA-Z0-9_-]+)?">/,()=>'<style>'+css+'\n#online{display:none}</style>')
   .replace('src="vendor/three.min.js"', 'src="'+dataUri('three.js',await read('vendor/three.min.js'))+'"')
-  .replace('<script type="module" src="app.js"></script>',()=>'<script type="importmap">'+JSON.stringify({imports:modules})+'</script><script type="module">import "spec-hero/app";</script>');
+  .replace(/<script type="module" src="app\.js(?:\?v=[a-zA-Z0-9_-]+)?"><\/script>/,()=>'<script type="importmap">'+JSON.stringify({imports:modules})+'</script><script type="module">import "spec-hero/app";</script>');
 await writeFile(output, html);
 console.log('Treino para abrir no navegador: '+basename(output));

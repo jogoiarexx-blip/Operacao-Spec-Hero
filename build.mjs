@@ -10,7 +10,7 @@ async function collect(dir='') {
   }
 }
 await collect();
-for(const name of ['index.html','app.js','game.js','arena.js','look.js','sim.js','world.js','net.js','style.css','keyart.webp','vendor/three.min.js']){
+for(const name of ['index.html','app.js','game.js','arena.js','look.js','sim.js','world.js','net.js','specfx.js','style.css','keyart.webp','vendor/three.min.js']){
   if(!assets['/'+name])throw new Error('Recurso ausente: '+name);
 }
 const apiSource=await readFile('backend/worker.js','utf8');

@@ -1,6 +1,7 @@
 import { BLOCKS, GATE, TERMINAL, BOUNDS, SITES, HEROES, weaponOf } from './world.js?v=economy01';
 import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js';
 
+import { updateWorldFX, clearWorldFX } from './specfx.js?v=vfx01';
 const T = window.THREE;
 // Roughness, metalness, wear scale and wear strength for each paint.
 const SURFACE = {
@@ -815,7 +816,7 @@ export class Arena {
     }
     return g;
   }
-  updateEffects(state,local){
+  updateEffects(state,local,reduced=false){
     const ids=new Set(), up=new T.Vector3(0,1,0);
     for(const e of state.effects||[]){
       if(e.kind==='ping'&&e.team!==local.team)continue;
@@ -867,8 +868,8 @@ export class Arena {
         o.rotation.y=e.yaw||0;
         // The echo warning is visible to everyone: a fast strobe and a swelling silhouette.
         const warning=e.echo>0||e.echoShots>0;
-        o.visible=warning?Math.sin(this.clock*55)>-.3:(e.ttl>.32||Math.sin(this.clock*40)>.1);
-        o.scale.setScalar(warning?1.06+Math.sin(this.clock*30)*.03:1);
+        o.visible=true;
+        o.scale.setScalar(warning && !reduced ? 1.035+Math.sin(this.clock*6)*.015 : 1);
       }else if(e.kind==='ping'){o.position.y+=Math.sin(this.clock*3)*.06;}
     }
     for(const [id,o] of this.fx)if(!ids.has(id)){
@@ -927,8 +928,9 @@ export class Arena {
     const flash=this.gun.userData.flash;flash.visible=this.kick>.55;
     if(flash.visible){flash.rotation.z=Math.random()*Math.PI;flash.scale.set(.07+Math.random()*.05,.06+Math.random()*.04,.16+Math.random()*.1);}
     this.gun.updateMatrixWorld(true);this.weaponCamera.updateMatrixWorld();
-    this.updatePlayers(state,local,dt);this.updateEffects(state,local);
+    this.updatePlayers(state,local,dt);this.updateEffects(state,local,!!view.reduceMotion);
     this.updateObjectives(state,local);
+    updateWorldFX(this,state,own,dt,!!view.reduceMotion);
     const core=state.mode==='extracao' ? state.capsule : state.mode==='controle' ? null : state.core;
     this.core.visible=placedCore(core);
     if(this.core.visible){this.core.position.set(core.x,.08+.043*Math.sin(this.clock*2.9),core.z);this.core.rotation.y=this.clock*.8;this.core.scale.setScalar(core.site?1.3:1);}
@@ -955,6 +957,7 @@ export class Arena {
     if(next!==this.dynamic){this.dynamic=next;this.lastAdjust=this.clock;frames.length=0;this.applyRatio();}
   }
   dispose() {
+    clearWorldFX(this);
     if(this.software){this.software.dispose();return;}
     const gs=new Set([this.dot,this.ring,this.sphere,this.rounded]),ms=new Set([...this.defaults.values(),...this.gears.values()]),tx=new Set([this.envMap]);
     this.post?.dispose();

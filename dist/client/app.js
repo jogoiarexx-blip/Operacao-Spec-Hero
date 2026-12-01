@@ -1,4 +1,4 @@
-import { Game } from './game.js?v=economy01';
+import { Game } from './game.js?v=vfx01';
 import { RoomNet } from './net.js';
 import { HEROES, WEAPONS } from './world.js?v=economy01';
 import { QUALITY, qualityOf } from './look.js';
