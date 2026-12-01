@@ -142,6 +142,10 @@ $('train').onclick=training;
 function pauseMenu(){if(!playing)return;dialog('pause',isTraining?'TREINO PAUSADO':'MENU DA PARTIDA','<p>'+(isTraining?'Volte à Estação Maré Alta quando estiver pronto.':'A partida continua enquanto este menu está aberto.')+'</p><div class="btnrow">'+btn('resume','Retomar',true)+btn('keyhelp','Controles')+btn('exitMatch','Sair da partida')+'</div>');$('resume').onclick=()=>{hide();game.resume();};$('keyhelp').onclick=controls;$('exitMatch').onclick=exitMatch;}
 function result(state,online){const sc=state.score;home();const title=sc?'RESULTADO FINAL':'PARTIDA ENCERRADA';dialog('result',title,(sc?'<p class="roomcode">'+Number(sc[0])+' × '+Number(sc[1])+'</p>':'')+'<p>'+escapeHTML(state.reason||'Partida concluída.')+'</p><div class="btnrow">'+(online?(net?.isHost && !room?.closed?btn('again','Voltar à sala',true):''):btn('again','Treinar novamente',true))+btn('out','Menu principal')+'</div>');if($('again'))$('again').onclick=online?()=>run(()=>net.rematch()):training;$('out').onclick=online?leaveRoom:home;}
 function onlineMenu(invite='') {
+  if(location.hostname.endsWith('.github.io')) {
+    dialog('online-unavailable','SALA PRIVADA','<p>O modo online precisa de um servidor de salas. O GitHub Pages hospeda apenas arquivos estáticos. O campo de treino com bots está disponível nesta versão.</p><div class="btnrow">'+btn('offlineTrain','Iniciar treino',true)+btn('backOffline','Voltar')+'</div>');
+    $('offlineTrain').onclick=training;$('backOffline').onclick=hide;return;
+  }
   if(net?.code&&room){lobby(room);return;}
   dialog('online','SALA PRIVADA',setupControls('room')+'<p id="roomSummary"></p><div class="btnrow">'+
     btn('openRoom','Criar sala',true)+'</div><hr><form id="joinForm"><label for="roomCode">Entrar por código</label>'+
