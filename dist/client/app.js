@@ -20,7 +20,8 @@ const roles = {
 };
 function read(k,def){try{return JSON.parse(localStorage.getItem('spec-hero.'+k))??def;}catch{return def;}}
 function save(k,v){try{localStorage.setItem('spec-hero.'+k,JSON.stringify(v));}catch{}}
-let hero=read('hero','risco');if(!roles[hero])hero='risco';
+let hero=read('hero','risco');if(!Object.hasOwn(roles,hero))hero='risco';
+let deployment=null;
 let name=String(read('name','Spec')).slice(0,18)||'Spec';
 const modes = {
   ruptura: {
@@ -73,8 +74,10 @@ function paintSelected(){
  $('selectedHP').textContent=h.hp;
  $('selectedAmmo').textContent=h.ammo;
  $('selectedWeapon').textContent=h.weapon;
+ const skills=$('deploymentSkills');if(skills){skills.innerHTML=h.skills.map((sk,i)=>'<article><kbd>'+(i===0?'Shift':'Q')+'</kbd><div><strong>'+escapeHTML(sk)+'</strong><p>'+escapeHTML(x.skills[i])+' · Recarga: '+h.cooldowns[i]+' s</p></div></article>').join('')+(h.ultimate?'<article><kbd>X</kbd><div><strong>'+escapeHTML(h.ultimate)+'</strong><p>Habilidade suprema</p></div></article>':'');}
+ if($('confirmAgent'))$('confirmAgent').textContent='Confirmar '+h.name+' e jogar';
 }
-function choose(id){hero=id;save('hero',id);paintCards();paintSelected();}
+function choose(id){if(!Object.hasOwn(roles,id))return;hero=id;if(!deployment)save('hero',id);paintCards();paintSelected();}
 $('cards').addEventListener('click',e=>{const id=e.target.closest('[data-hero]')?.dataset.hero;if(id){choose(id);notify(HEROES[id].name+' selecionado'+(id==='risco'?'':'a')+'.');}});
 function paintHead(){$('sound').innerHTML=icon(options.muted?'mute':'volume');$('sound').setAttribute('aria-pressed',String(!options.muted));$('profile').textContent=(Array.from(name)[0]||'S').toUpperCase();}
 function toggleSound(){options.muted=!options.muted;save('muted',options.muted);paintHead();notify(options.muted?'Áudio desativado.':'Áudio ativado.');}
@@ -138,8 +141,8 @@ $('modeRules').onclick = ()=>{
 function profile(next=null){profileNext=next;dialog('profile','SEU INDICATIVO','<form id="profileForm"><label for="playerName">Nome na partida</label><input id="playerName" maxlength="18" required autocomplete="off"><div class="btnrow">'+btn('saveProfile','Salvar',true)+'</div></form>');$('playerName').value=name;$('profileForm').onsubmit=e=>{e.preventDefault();name=$('playerName').value.trim().slice(0,18)||'Spec';save('name',name);paintHead();hide();profileNext?.();};}
 $('profile').onclick=()=>profile();
 function ops(id=hero){
- const x=roles[id],h=HEROES[id];dialog('ops','OPERADORES','<div class="oph"><img src="'+id+'.webp" alt=""><div><div class="kicker">'+x.role+'</div><h2>'+h.name.toUpperCase()+'</h2><p>'+h.hp+' PV · '+h.weapon+'</p></div></div><ul class="abilities">'+h.skills.map((sk,i)=>'<li><kbd>'+(i===0?'Shift':'Q')+'</kbd> <b>'+sk+'</b> · '+x.skills[i]+'</li>').join('')+'</ul><div class="btnrow">'+Object.keys(roles).map(k=>'<button class="quiet" data-op="'+k+'">'+HEROES[k].name+'</button>').join('')+'</div><div class="btnrow">'+btn('equip','Selecionar '+h.name,true)+'</div>');
- $('modalContent').querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>ops(b.dataset.op));$('equip').onclick=()=>{choose(id);hide();};
+ const x=roles[id],h=HEROES[id];dialog('ops','OPERADORES','<div class="oph"><img src="'+id+'.webp" alt=""><div><div class="kicker">'+x.role+'</div><h2>'+h.name.toUpperCase()+'</h2><p>'+h.hp+' PV · '+h.weapon+'</p></div></div><ul class="abilities">'+h.skills.map((sk,i)=>'<li><kbd>'+(i===0?'Shift':'Q')+'</kbd> <b>'+sk+'</b> · '+x.skills[i]+'</li>').join('')+'</ul><div class="btnrow">'+Object.keys(roles).map(k=>'<button class="quiet" data-op="'+k+'">'+HEROES[k].name+'</button>').join('')+'</div><div class="btnrow">'+btn('equip','Voltar',true)+'</div>');
+ $('modalContent').querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>ops(b.dataset.op));$('equip').onclick=hide;
 }
 const keyList=[['Mover','W A S D'],['Olhar','Mouse / setas'],['Disparar','Clique esquerdo'],['Pular','Espaço'],['Recarregar','R'],['Habilidades','Shift / Q'],['Ultimate','X'],['Interagir','E'],['Marcar posição','Clique central'],['Menu','Esc']];
 function controls(){dialog('controls','CONTROLES','<div class="keygrid">'+keyList.map(([s,k])=>'<div><span>'+s+'</span><kbd>'+k+'</kbd></div>').join('')+'</div><label for="sense">Sensibilidade da mira</label><input type="range" id="sense" min=".25" max="2.5" step=".05" value="'+options.sensitivity+'"><div class="btnrow">'+btn('sndOpt',options.muted?'Ativar áudio':'Desativar áudio')+btn('motion',options.reduceMotion?'Movimento reduzido • Sim':'Movimento reduzido • Não')+'</div><label>Qualidade gráfica</label><div class="btnrow quality">'+Object.entries(QUALITY).map(([id,q])=>'<button type="button" class="secondary'+(options.quality===id?' picked':'')+'" data-quality="'+id+'" aria-pressed="'+(options.quality===id)+'">'+q.label+'</button>').join('')+'</div><p class="smallnote">Alto e Ultra ativam sombras suaves, brilho e antisserrilhado. A resolução se ajusta sozinha para manter a fluidez.</p><p class="smallnote">No campo de treino, clique na arena para capturar o mouse. Se a captura estiver indisponível, use as setas para mirar.</p>');$('sense').oninput=e=>{options.sensitivity=Number(e.target.value);save('sensitivity',options.sensitivity);};$('sndOpt').onclick=()=>{toggleSound();controls();};$('motion').onclick=()=>{options.reduceMotion=!options.reduceMotion;save('reduceMotion',options.reduceMotion);controls();};$('modalContent').querySelectorAll('[data-quality]').forEach(b=>b.onclick=()=>{options.quality=qualityOf(b.dataset.quality);save('quality',options.quality);notify('Qualidade gráfica: '+QUALITY[options.quality].label+'.');controls();});}
@@ -148,21 +151,45 @@ function arsenal(){
  dialog('arsenal','ARSENAL TÁTICO','<p>Armamento exclusivo de cada operador. Valores da simulação atual.</p><div class="arsenal-list">'+entries+'</div><div class="btnrow">'+btn('arsenalBack','Voltar',true)+'</div>');
  $('arsenalBack').onclick=hide;
 }
-document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{if(b.dataset.nav==='operators')ops();else if(b.dataset.nav==='controls')controls();else if(b.dataset.nav==='arsenal')arsenal();else{hide();window.scrollTo({top:0,behavior:'smooth'});}});
-if($('agentDetails'))$('agentDetails').onclick=()=>ops(hero);$('brand').onclick=()=>window.scrollTo({top:0,behavior:'smooth'});
+document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{if(b.dataset.nav==='operators')ops();else if(b.dataset.nav==='controls')controls();else if(b.dataset.nav==='arsenal')arsenal();else{hide();cancelDeployment();window.scrollTo({top:0,behavior:'smooth'});}});
+if($('agentDetails'))$('agentDetails').onclick=()=>ops(hero);$('brand').onclick=()=>{hide();cancelDeployment();window.scrollTo({top:0,behavior:'smooth'});};
 const game=new Game({onMenu:exitMatch,onFinish:s=>result(s,false),onNotice:notify,onPause:pauseMenu,settings:()=>options});
 function run(fn){return Promise.resolve().then(fn).catch(err=>{const msg=err?.message||'Não foi possível concluir a ação.';if($('formErr'))$('formErr').textContent=msg;else notify(msg);});}
 function enter(){hide();$('game').hidden=false;$('launcher').hidden=true;$('top').hidden=true;playing=true;}
-function home(){game.stop();playing=false;$('game').hidden=true;$('launcher').hidden=false;$('top').hidden=false;hide();}
+function home(){game.stop();cancelDeployment();playing=false;$('game').hidden=true;$('launcher').hidden=false;$('top').hidden=false;hide();}
 function exitMatch(){if(net){leaveRoom();return;}home();}
 function training(){isTraining=true;try{enter();game.training(hero,name,{...setup});}catch(e){home();notify('Falha ao abrir a arena: '+e.message);}}
-$('train').onclick=training;
+function openDeployment(){
+ if(playing)return;
+ if(!$('deploymentScreen')){training();return;}
+ hide();
+ if(!deployment)deployment={mode:setup.mode,teamSize:setup.teamSize,previousHero:hero};
+ $('homeScreen').hidden=true;$('deploymentScreen').hidden=false;
+ $('deploymentMeta').textContent=modes[deployment.mode].name.toUpperCase()+' · '+deployment.teamSize+'v'+deployment.teamSize+' · ESTAÇÃO MARÉ ALTA';
+ paintCards();paintSelected();window.scrollTo({top:0,behavior:'auto'});
+ $('deploymentTitle').focus({preventScroll:true});
+}
+function cancelDeployment(){
+ if(deployment){hero=deployment.previousHero;deployment=null;paintCards();paintSelected();}
+ if($('homeScreen'))$('homeScreen').hidden=false;
+ if($('deploymentScreen'))$('deploymentScreen').hidden=true;
+}
+function confirmDeployment(){
+ if(!deployment||playing)return;
+ const match={mode:deployment.mode,teamSize:deployment.teamSize};
+ save('hero',hero);deployment=null;
+ isTraining=true;try{enter();game.training(hero,name,match);}catch(e){home();notify('Falha ao abrir a arena: '+e.message);}
+}
+$('train').onclick=openDeployment;
+if($('confirmAgent'))$('confirmAgent').onclick=confirmDeployment;
+if($('backToModes'))$('backToModes').onclick=()=>{cancelDeployment();$('train').focus();};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&deployment&&!currentDialog&&!playing){e.preventDefault();cancelDeployment();$('train').focus();}});
 function pauseMenu(){if(!playing)return;dialog('pause',isTraining?'TREINO PAUSADO':'MENU DA PARTIDA','<p>'+(isTraining?'Volte à Estação Maré Alta quando estiver pronto.':'A partida continua enquanto este menu está aberto.')+'</p><div class="btnrow">'+btn('resume','Retomar',true)+btn('keyhelp','Controles')+btn('exitMatch','Sair da partida')+'</div>');$('resume').onclick=()=>{hide();game.resume();};$('keyhelp').onclick=controls;$('exitMatch').onclick=exitMatch;}
-function result(state,online){const sc=state.score;home();const title=sc?'RESULTADO FINAL':'PARTIDA ENCERRADA';dialog('result',title,(sc?'<p class="roomcode">'+Number(sc[0])+' × '+Number(sc[1])+'</p>':'')+'<p>'+escapeHTML(state.reason||'Partida concluída.')+'</p><div class="btnrow">'+(online?(net?.isHost && !room?.closed?btn('again','Voltar à sala',true):''):btn('again','Treinar novamente',true))+btn('out','Menu principal')+'</div>');if($('again'))$('again').onclick=online?()=>run(()=>net.rematch()):training;$('out').onclick=online?leaveRoom:home;}
+function result(state,online){const sc=state.score;home();const title=sc?'RESULTADO FINAL':'PARTIDA ENCERRADA';dialog('result',title,(sc?'<p class="roomcode">'+Number(sc[0])+' × '+Number(sc[1])+'</p>':'')+'<p>'+escapeHTML(state.reason||'Partida concluída.')+'</p><div class="btnrow">'+(online?(net?.isHost && !room?.closed?btn('again','Voltar à sala',true):''):btn('again','Treinar novamente',true))+btn('out','Menu principal')+'</div>');if($('again'))$('again').onclick=online?()=>run(()=>net.rematch()):openDeployment;$('out').onclick=online?leaveRoom:home;}
 function onlineMenu(invite='') {
   if(location.hostname.endsWith('.github.io')) {
     dialog('online-unavailable','SALA PRIVADA','<p>O modo online precisa de um servidor de salas. O GitHub Pages hospeda apenas arquivos estáticos. O campo de treino com bots está disponível nesta versão.</p><div class="btnrow">'+btn('offlineTrain','Iniciar treino',true)+btn('backOffline','Voltar')+'</div>');
-    $('offlineTrain').onclick=training;$('backOffline').onclick=hide;return;
+    $('offlineTrain').onclick=openDeployment;$('backOffline').onclick=hide;return;
   }
   if(net?.code&&room){lobby(room);return;}
   dialog('online','SALA PRIVADA',setupControls('room')+'<p id="roomSummary"></p><div class="btnrow">'+
@@ -207,20 +234,20 @@ function lobby(data){
  }).join('');
  const heroOptions = Object.entries(HEROES).map(([id,h])=>{
    const taken = data.players.some(p=>p.team===me.team && p.id!==me.id && p.hero===id);
-   return '<option value="'+id+'"'+(id===me.hero?' selected':'')+(taken?' disabled':'')+'>'+h.name+(taken?' · em uso':'')+'</option>';
+   return '<button type="button" data-room-agent="'+id+'" class="'+(id===me.hero?'picked':'')+'" style="--room-accent:'+roles[id].accent+'" aria-pressed="'+(id===me.hero)+'"'+(taken||me.ready?' disabled':'')+'><img src="'+id+'.webp" alt=""><b>'+h.name+'</b><small>'+escapeHTML(taken?'Em uso':roles[id].role)+'</small></button>';
  }).join('');
  const roomStatus = waitingForNetwork ? 'Conectando jogadores…' :
    (me.ready?'Sua prontidão está confirmada.':'Confirme a prontidão para iniciar.');
  dialog('lobby','SALA PRIVADA','<p class="lobby-mode">'+mode.name+' <span>'+teamSize+'v'+teamSize+'</span></p>'+
    '<p>Código de convite <button id="copyCode" class="roomcode">'+escapeHTML(data.code)+'</button></p>'+
-   '<div class="teamlist">'+teams+'</div><label for="roomHero">Seu operador</label><select id="roomHero">'+heroOptions+'</select>'+
+   '<div class="teamlist">'+teams+'</div><p class="panel-label">SELECIONE SEU AGENTE</p><div class="room-agent-grid" role="group" aria-label="Operadores da sala">'+heroOptions+'</div>'+
    '<div class="btnrow">'+btn('ready',me.ready?'Cancelar prontidão':'Estou pronto',!me.ready)+btn('swap','Trocar equipe')+
    btn('invite','Copiar convite')+'</div>'+(net.isHost?'<div class="btnrow"><button id="startRoom" class="cta" '+
      (allReady&&!waitingForNetwork?'':'disabled')+'>Iniciar partida</button></div>':'')+
    '<input id="inviteFallback" readonly hidden aria-label="Link de convite"><p class="smallnote">'+data.players.length+'/'+capacity+
    ' jogadores · '+(Number.isFinite(data.ping)?Math.round(data.ping)+' ms · ':'')+roomStatus+
    '</p><p class="formerr" role="status" id="formErr"></p>');
- $('invite').onclick=copyInvite;$('copyCode').onclick=copyInvite;$('ready').onclick=()=>run(()=>net.ready(!me.ready));$('swap').onclick=()=>run(()=>net.chooseTeam(1-me.team));$('roomHero').onchange=e=>run(()=>net.chooseHero(e.target.value));if($('startRoom'))$('startRoom').onclick=()=>run(()=>net.start());
+ $('invite').onclick=copyInvite;$('copyCode').onclick=copyInvite;$('ready').onclick=()=>run(()=>net.ready(!me.ready));$('swap').onclick=()=>run(()=>net.chooseTeam(1-me.team));$('modalContent').querySelectorAll('[data-room-agent]').forEach(b=>b.onclick=()=>run(()=>net.chooseHero(b.dataset.roomAgent)));if($('startRoom'))$('startRoom').onclick=()=>run(()=>net.start());
 }
 paintHead();paintCards();paintSetup();paintSelected();
 const invitation=new URLSearchParams(location.search).get('sala');if(invitation)onlineMenu(invitation.toUpperCase());
