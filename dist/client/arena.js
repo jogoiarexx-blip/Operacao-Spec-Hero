@@ -487,7 +487,8 @@ function weapon(a,hero) {
   box('dark',0,.218,-.185,.14,.021,.255);
   for(let j=0;j<4;j++)box('trim',0,.237,-.10-j*.055,.13,.016,.017);
   for(const s of [-1,1])box('steel',s*.067,.273,-.20,.024,.109,.056,0,0,-s*.18);
-  box('steel',0,.327,-.20,.123,.025,.056);
+  // Open rear notch: leave the center unobstructed for the front sight.
+  box('steel',0,.243,-.20,.123,.020,.056);
   box(accent,0,.263,-.69,.021,.048,.034);
   // Separate glove, forearm and armor panels give the near edge a readable silhouette.
   box('black',.016,-.135,-.04,.165,.17,.18,-.40,0,-.14);
@@ -881,8 +882,11 @@ export class Arena {
     const local=own.alive?own:(state.players.find(p=>p.team===own.team&&p.alive)||own);
     const yaw=local===own?(view.yaw??own.yaw??0):(local.yaw||0),pitch=local===own?(view.pitch??own.pitch??0):(local.pitch||0);
     dt=clamp(dt||1/60,.001,.1);this.clock+=dt;
-    if(this.software){this.software.render(state,local,yaw,pitch,this.clock,!!view.reduceMotion);return;}
+    const ads=own===local&&own.alive&&!own.reloadLeft?clamp(view.ads||0,0,1):0;
+    const fov=69-(local.hero==='risco'?23:local.hero==='duna'?17:19)*ads;
+    if(this.software){this.software.render(state,local,yaw,pitch,this.clock,!!view.reduceMotion,ads,fov);return;}
     this.resize();
+    if(Math.abs(this.camera.fov-fov)>.001){this.camera.fov=fov;this.camera.updateProjectionMatrix();}
     this.gate.visible=!state.gate?.open;
     this.gate.position.set(GATE.x,GATE.h/2+(state.gate?.remaining ? (1-state.gate.remaining/2)*GATE.h : 0),GATE.z);
     const fresh=this.viewId!==local.id||this.round!==state.round;
@@ -890,7 +894,7 @@ export class Arena {
     this.stride=(this.stride||0)+Math.min(.28,distance)*2.1;
     this.walk=(this.walk||0)+(Math.min(1,distance/dt/5.5)-(this.walk||0))*(1-Math.exp(-dt*12));
     this.lastPos={x:local.x,z:local.z};this.viewId=local.id;this.round=state.round;
-    const motion=view.reduceMotion?0:1;
+    const motion=(view.reduceMotion?0:1)*(1-.8*ads);
     // View recoil climbs per shot and settles; damage taken adds a short decaying shake.
     if(fresh){this.lastHarm=local.damageTick;this.recoil=0;this.shake=0;this.prevYaw=yaw;}
     if(local.damageTick!==this.lastHarm && local.damageTick>=0)this.shake=Math.min(1,(this.shake||0)+.7);
@@ -913,10 +917,11 @@ export class Arena {
     if(local.shotTick!==this.lastShot&&local.shotTick>=0){this.kick=1;this.recoil=Math.min(1.6,(this.recoil||0)+.55);}
     this.lastShot=local.shotTick;
     const reload=local.reloadLeft>0?Math.min(1,Math.sin(Math.min(1,local.reloadLeft/(local.hero==='duna'?1.65:local.hero==='iris'?1.4:1.55))*Math.PI)*1.9):0;
-    this.gun.position.set((.315+Math.sin(this.stride)*.012*this.walk*motion-this.sway*.6)*Math.min(1,this.camera.aspect/1.25),
-      -.245+(Math.cos(this.stride*2)*.007*this.walk+.003*Math.sin(this.clock*1.6)-reload*.13)*motion,
-      -.54+this.kick*.067*motion);
-    this.gun.rotation.set(.018+(this.kick*.073-reload*.34)*motion,.14+reload*.24*motion+this.sway,-.055+reload*.42*motion+this.sway*1.4);
+    const hip=1-ads;
+    this.gun.position.set((.315*hip+Math.sin(this.stride)*.012*this.walk*motion-this.sway*.6*hip)*Math.min(1,this.camera.aspect/1.25),
+      -.245*hip-.287*ads+(Math.cos(this.stride*2)*.007*this.walk+.003*Math.sin(this.clock*1.6)-reload*.13)*motion,
+      -.54-.10*ads+this.kick*.067*motion);
+    this.gun.rotation.set(.018*hip+(this.kick*.073-reload*.34)*motion,.14*hip+reload*.24*motion+this.sway*hip,-.055*hip+reload*.42*motion+this.sway*1.4*hip);
     this.gun.visible=!!local.alive;
     const flash=this.gun.userData.flash;flash.visible=this.kick>.55;
     if(flash.visible){flash.rotation.z=Math.random()*Math.PI;flash.scale.set(.07+Math.random()*.05,.06+Math.random()*.04,.16+Math.random()*.1);}
@@ -1112,11 +1117,12 @@ class DeckView {
     if(p.hero==='risco')b(0,1.2,.2,.29,.12,.19,team);
     b(.18,1.07,-.18,.12,.13,.48,PALETTE.dark);
   }
-  gun(p,state,time,reduced){
+  gun(p,state,time,reduced,ads=0){
     const g=this.ctx,s=this.h/720,accent=HERO[p.hero]||HERO.risco;
     const shot=state.tick-p.shotTick<6,reload=clamp(p.reloadLeft||0,0,1), bob=reduced?0:Math.sin(time*1.4)*1.4;
     g.save();g.translate(this.w*.5,this.h*.5);g.scale(s,s);g.translate(Math.min(0,(this.w/this.h-1.55)*52),bob+(reduced?0:reload*55+(shot?6:0)));
     g.rotate(reduced?0:reload*.16);
+    g.translate(-260*ads,-89*ads);
     const part=(c,...coords)=>{
       g.fillStyle=c;g.beginPath();for(let i=0;i<coords.length;i+=2)i?g.lineTo(coords[i],coords[i+1]):g.moveTo(coords[i],coords[i+1]);g.closePath();g.fill();
     };
@@ -1140,11 +1146,11 @@ class DeckView {
     for(let k=0;k<4;k++)part(PALETTE.dark,126+k*9,84+k*4,131+k*9,81+k*4,141+k*9,89+k*4,137+k*9,92+k*4);
     g.restore();
   }
-  render(state,p,yaw,pitch,time,reduced){
+  render(state,p,yaw,pitch,time,reduced,ads=0,fov=69){
     const g=this.ctx;if(!g)return;
     const w=this.canvas.clientWidth||window.innerWidth,h=this.canvas.clientHeight||window.innerHeight;
     if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}
-    this.w=w;this.h=h;this.f=h/(2*Math.tan(69*Math.PI/360));this.p=p;this.height=(p.y||0)+eye;
+    this.w=w;this.h=h;this.f=h/(2*Math.tan(fov*Math.PI/360));this.p=p;this.height=(p.y||0)+eye;
     this.cy=Math.cos(yaw);this.sy=Math.sin(yaw);this.cp=Math.cos(pitch);this.sp=Math.sin(pitch);this.polys=[];
     const horizon=h/2+this.f*Math.tan(pitch);
     const grad=g.createLinearGradient(0,horizon-h*.83,0,horizon+h*.19);
@@ -1215,7 +1221,7 @@ class DeckView {
       g.fillStyle=a.col;g.beginPath();a.flat.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();
     }
     for(const marker of markers)this.objectiveLabel(marker);
-    if(p.alive)this.gun(p,state,time,reduced);
+    if(p.alive)this.gun(p,state,time,reduced,ads);
   }
   dispose(){this.fixed.length=0;this.inks.clear();this.overlay?.remove();}
 }
