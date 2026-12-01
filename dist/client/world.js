@@ -1,20 +1,24 @@
 // Hits above this height on a 1.8 m operator count as critical (head) hits.
 export const HEAD_HEIGHT = 1.42;
-export const BOUNDS = { x: 20, z: 27 };
+// Playable area: 68 x 100 m. The original station core sits at the centre; the expansion adds an
+// attacker staging yard (+z), two long flanking routes and a deeper defender sector (-z).
+export const BOUNDS = { x: 34, z: 50 };
 export const GATE = {x:6.2,z:-3.85,w:.7,d:7.8,h:3.25};
 export const TERMINAL = {x:0,z:-1.25};
-export const SITES = [{ id: 'A', x: -12, z: -9 }, { id: 'B', x: 12, z: -9 }];
+export const SITES = [{ id: 'A', x: -15, z: -22 }, { id: 'B', x: 15, z: -22 }];
 export const MODE_LIMITS = { ruptura: 4, controle: 120, extracao: 3 };
 export const CAPSULE_SPAWN = { x: 0, z: -.7 };
 export const CONTROL_ZONES = [
   ...SITES.map(site => ({ x: site.x, z: site.z, label: site.id, radius: 3.4 })),
   { ...CAPSULE_SPAWN, label: 'Passarela', radius: 3.4 }
 ];
-export const DELIVERY_BASES = [23, -23].map(z => ({ x: 0, z, radius: 3, label: 'Base aliada' }));
+export const DELIVERY_BASES = [41, -41].map(z => ({ x: 0, z, radius: 3, label: 'Base aliada' }));
 export const SPAWNS = [
-  [{ x: -1.1, z: 23 }, { x: 1.1, z: 23 }, { x: 0, z: 25 }],
-  [{ x: -1.1, z: -23 }, { x: 1.1, z: -23 }, { x: 0, z: -25 }]
+  [{ x: -1.5, z: 46 }, { x: 1.5, z: 46 }, { x: 0, z: 48.5 }],
+  [{ x: -1.5, z: -46 }, { x: 1.5, z: -46 }, { x: 0, z: -48.5 }]
 ];
+// The Rupture core waits in the attacker yard, just ahead of their spawn.
+export const CORE_SPAWN = { x: 0, z: 45.5 };
 
 export const HEROES = {
   duna: { name: 'Duna', hp: 320, ammo: 12, skills: ['Placa inclinada', 'Tranco'],
@@ -29,14 +33,14 @@ export const HEROES = {
 };
 
 const palette = { building: '#536d76', tank: '#54848a', crate: '#a17850', barrier: '#819398' };
-function block(id, kind, x, z, w, d, h) {
-  return { id, kind, x, z, w, d, h, color: palette[kind] };
+function block(id, kind, x, z, w, d, h, label) {
+  return { id, kind, x, z, w, d, h, color: palette[kind], ...(label && { label }) };
 }
 export const BLOCKS = [
   block('armazem-cais', 'building', -6.2, 5, 4.4, 12, 4.7),
   block('oficina', 'building', 6.2, 5.5, 4.4, 11, 4.3),
-  block('controle-a', 'building', -5.8, -11.5, 4, 7.5, 5.1),
-  block('controle-b', 'building', 5.8, -11.5, 4, 7.5, 4.6),
+  block('controle-a', 'building', -5.8, -11.5, 4, 7.5, 5.1, ['CONTROLE', 'SETOR OESTE  /  PASSARELA', 'C1']),
+  block('controle-b', 'building', 5.8, -11.5, 4, 7.5, 4.6, ['CONTROLE', 'SETOR LESTE  /  PASSARELA', 'C2']),
   block('carga-cais', 'crate', -14.8, 8, 3.8, 3.1, 2.5),
   block('carga-dupla', 'crate', -17.5, -2.2, 2.8, 4.2, 3.1),
   block('carga-baixa', 'barrier', -10.4, -0.7, 2.5, 1.2, 1.12),
@@ -50,5 +54,44 @@ export const BLOCKS = [
   block('cobertura-cais-s', 'barrier', -14, 17.5, 2.8, 1.25, 1.25),
   block('cobertura-cais-n', 'barrier', -14, -17.5, 2.8, 1.25, 1.25),
   block('cobertura-turbina-s', 'barrier', 14, 17.5, 2.8, 1.25, 1.25),
-  block('cobertura-turbina-n', 'barrier', 14, -17.5, 2.8, 1.25, 1.25)
+  block('cobertura-turbina-n', 'barrier', 14, -17.5, 2.8, 1.25, 1.25),
+
+  // Attacker staging yard: two sheds form a central choke with flanking alleys.
+  block('galpao-embarque-o', 'building', -14, 33, 9, 6, 5.2, ['EMBARQUE', 'PÁTIO  /  ROTA A', 'E1']),
+  block('galpao-embarque-l', 'building', 14, 33, 9, 6, 4.8, ['EMBARQUE', 'PÁTIO  /  ROTA B', 'E2']),
+  block('arco-carga-o', 'crate', -4.6, 30, 2.6, 2.6, 2.8),
+  block('arco-carga-l', 'crate', 4.6, 30, 2.6, 2.6, 2.8),
+  block('barreira-patio-o', 'barrier', -7, 40, 3.5, 1.2, 1.3),
+  block('barreira-patio-l', 'barrier', 7, 40, 3.5, 1.2, 1.3),
+  block('pilha-cais-sul', 'crate', -26, 38, 3, 6, 2.6),
+  block('carga-cais-sul', 'crate', -29.5, 27, 3.6, 3, 3.1),
+  block('tanque-patio', 'tank', 26, 40, 3.5, 3.5, 4),
+  block('tanque-patio-2', 'tank', 29, 29, 3.4, 3.4, 3.6),
+  block('cobertura-patio-l', 'barrier', 22, 22, 2.8, 1.25, 1.25),
+  block('cobertura-patio-o', 'barrier', -22, 22, 2.8, 1.25, 1.25),
+
+  // Western quay flank and eastern pump-house flank.
+  block('armazem-oeste', 'building', -27, 7, 5, 14, 5.5, ['ARMAZÉM', 'CAIS  /  OESTE', 'W3']),
+  block('carga-oeste', 'crate', -24, -7, 3, 3, 2.6),
+  block('cobertura-oeste', 'barrier', -30.5, -2, 2.6, 1.2, 1.2),
+  block('carga-oeste-sul', 'crate', -30, 18, 3.2, 3.2, 2.8),
+  block('casa-bombas', 'building', 27, 6, 5, 12, 4.8, ['BOMBAS', 'ENERGIA  /  LESTE', 'L4']),
+  block('turbina-leste', 'tank', 25, -5, 3.4, 3.4, 3.8),
+  block('cobertura-leste', 'barrier', 30.5, 16, 2.6, 1.2, 1.2),
+
+  // Defender sector: reactors frame the sites; the control tower anchors the back line.
+  block('reator-a', 'reactor', -21.9, -14, 4.2, 4.2, 12),
+  block('reator-b1', 'reactor', 22, -14, 2.6, 2.6, 10),
+  block('reator-b2', 'reactor', 23, -18, 2.6, 2.6, 12),
+  block('torre-controle', 'tower', -8.2, -35, 4.6, 4.3, 12),
+  block('cobertura-reatores', 'barrier', 0, -27, 4, 1.2, 1.3),
+  block('carga-reator-b', 'crate', 8, -31, 3, 3, 2.7),
+  block('oficina-norte', 'building', 18, -35, 8, 5, 4.6, ['OFICINA', 'REATOR B  /  APOIO', 'N2']),
+  block('carga-reator-a', 'crate', -22, -30, 3.5, 3, 2.8),
+  block('cobertura-site-a', 'barrier', -9, -24, 2.8, 1.25, 1.25),
+  block('cobertura-site-b', 'barrier', 9, -24, 2.8, 1.25, 1.25),
+  block('galpao-defesa-o', 'building', -17, -44, 8, 5, 5, ['DEFESA', 'BASE  /  NORTE', 'D1']),
+  block('galpao-defesa-l', 'building', 17, -44, 8, 5, 4.6, ['DEFESA', 'BASE  /  NORTE', 'D2']),
+  block('barreira-defesa-o', 'barrier', -7, -41, 3.5, 1.2, 1.3),
+  block('barreira-defesa-l', 'barrier', 7, -41, 3.5, 1.2, 1.3)
 ];

@@ -1,4 +1,4 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS } from './world.js';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS } from './world.js';
 
 const RADIUS = .36;
 const EYE = 1.55;
@@ -70,7 +70,7 @@ function prepare(s) {
   s.gate={open:false,remaining:0,progress:0,operator:null};
   s.interact = null;
   s.effects = [];
-  if (s.mode === 'ruptura') s.core = { x: 0, z: 23, carrier: null, site: null };
+  if (s.mode === 'ruptura') s.core = { ...CORE_SPAWN, carrier: null, site: null };
   if (s.mode === 'controle') {
     s.control = { index: 0, rotationLeft: 60, occupancy: 'empty', fractions: [0, 0] };
   }
@@ -138,7 +138,7 @@ function slide(p, dx, dz, solids) {
 function drop(s, p) {
   const item = s.mode === 'extracao' ? s.capsule : s.core;
   if (item?.carrier !== p.id) return;
-  const home = s.mode === 'extracao' ? CAPSULE_SPAWN : { x: 0, z: 23 };
+  const home = s.mode === 'extracao' ? CAPSULE_SPAWN : CORE_SPAWN;
   let { x, z } = p;
   let atHome = !finite(x) || !finite(z) || Math.abs(x) > BOUNDS.x || Math.abs(z) > BOUNDS.z;
   if (!atHome && !open(x, z, obstacles(s), .1)) {
@@ -489,7 +489,8 @@ function resolveObjective(s, order, commands, dt) {
 const nav = new Map();
 function grid() {
   if (!nav.size) {
-    for (let x = -18; x <= 18; x += 2) for (let z = -24; z <= 24; z += 2) {
+    const mx = Math.floor((BOUNDS.x - 1) / 2) * 2, mz = Math.floor((BOUNDS.z - 1) / 2) * 2;
+    for (let x = -mx; x <= mx; x += 2) for (let z = -mz; z <= mz; z += 2) {
       if (open(x, z, CLOSED_MAP, .5)) nav.set(x + ',' + z, { x, z, adj: [] });
     }
     for (const node of nav.values()) {
@@ -509,12 +510,11 @@ function clearWalk(a, b, solids) {
   return true;
 }
 function nearestNav(pos) {
-  let best, len = Infinity;
-  for (const n of grid().values()) {
-    const d = distance(pos,n);
-    if (d < len && clearWalk(pos,n,CLOSED_MAP)) { len = d; best = n; }
-  }
-  return best;
+  const near = [];
+  for (const n of grid().values()) { const d = distance(pos,n); if (d < 9) near.push([d,n]); }
+  near.sort((a,b) => a[0]-b[0]);
+  for (const [,n] of near) if (clearWalk(pos,n,CLOSED_MAP)) return n;
+  return near[0]?.[1];
 }
 function routeTo(a,b) {
   const start = nearestNav(a), end = nearestNav(b);
@@ -574,7 +574,7 @@ function botInput(s, p) {
   }
   // Training opponents pause between volleys; a learner has time to move or return fire.
   const targets = [...s.players.filter(a => a.alive), ...s.effects.filter(e => e.kind === 'hologram')];
-  const foe = targets.filter(a => a.team !== p.team && distance(p,a) < 20 &&
+  const foe = targets.filter(a => a.team !== p.team && distance(p,a) < 28 &&
     visible(p,a,obstacles(s))).sort((a,b) => distance(p,a)-distance(p,b))[0];
   if (canShoot && foe && s.tick % 180 < 24 && (foe.bot || foe.kind === 'hologram' || s.tick % 320 < 48)) {
     i.yaw = toward(p,foe);

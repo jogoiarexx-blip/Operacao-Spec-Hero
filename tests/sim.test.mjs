@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatch, disconnect, publicState, rejoin, selectHero, step } from '../dist/client/sim.js';
-import { BLOCKS, HEROES, SITES } from '../dist/client/world.js';
+import { BLOCKS, BOUNDS, CORE_SPAWN, HEROES, SITES, SPAWNS } from '../dist/client/world.js';
 
 const roster = [
   { id:'a', name:'Azul', team:0, hero:'risco' },
@@ -29,7 +29,7 @@ test('preparação bloqueia comandos, disputa por herói é por equipe e ataque 
   assert.equal(selectHero(s,'a','duna'),true);
   assert.equal(p.hp,320);
   ticks(s,899,{a:{fire:true,moveZ:1,interact:true}});
-  assert.equal(p.z,23); assert.equal(p.shots,0); assert.equal(s.core.carrier,null);
+  assert.equal(p.z,SPAWNS[0][0].z); assert.equal(p.shots,0); assert.equal(s.core.carrier,null);
   step(s); assert.equal(s.timeLeft,105); assert.equal(selectHero(s,'a','risco'),false);
 });
 test('reserva de um Núcleo, sigilo da marca, queda, reconexão e retorno na próxima rodada',()=>{
@@ -46,7 +46,7 @@ test('reserva de um Núcleo, sigilo da marca, queda, reconexão e retorno na pr�
 });
 test('uma queda fora do mapa devolve o Núcleo à base',()=>{
   const s=launch(); step(s,{a:{interact:true}}); s.players[0].x=100;
-  disconnect(s,'a'); assert.deepEqual(s.core,{x:0,z:23,carrier:null,site:null});
+  disconnect(s,'a'); assert.deepEqual(s.core,{...CORE_SPAWN,carrier:null,site:null});
 });
 test('instalação exige continuidade e preserva progresso sob dano isolado',()=>{
   const s=launch(); step(s,{a:{interact:true}}); const [p,,q]=s.players;
@@ -133,8 +133,8 @@ test('impulso lateral, prisma destrutível, cura em linha de visão, anel e marc
 test('salto e colisão lateral permanecem no espaço jogável',()=>{
   const s=launch(),p=s.players[0]; step(s,{a:{jump:true}}); assert.ok(p.y>0);
   ticks(s,90,{a:{jump:true}}); assert.equal(p.y,0);
-  Object.assign(p,{x:19.5,z:22}); ticks(s,80,{a:{moveX:1}});
-  assert.ok(p.x<20 && !BLOCKS.some(b=>Math.abs(p.x-b.x)<b.w/2 && Math.abs(p.z-b.z)<b.d/2));
+  Object.assign(p,{x:BOUNDS.x-.5,z:22}); ticks(s,80,{a:{moveX:1}});
+  assert.ok(p.x<BOUNDS.x && !BLOCKS.some(b=>Math.abs(p.x-b.x)<b.w/2 && Math.abs(p.z-b.z)<b.d/2));
 });
 test('eliminação da defesa antes de armar ou de qualquer equipe depois de armar não encerra rodada',()=>{
   const s=launch(); disconnect(s,'c'); disconnect(s,'d'); step(s); assert.equal(s.phase,'live');
@@ -185,7 +185,7 @@ test('comporta exige interação contínua, abre após o alarme e fecha na rodad
 test('ultimate da Duna preserva carga no bloqueio e cria duas placas em terreno livre',()=>{
   const s=launch(),p=s.players.find(a=>a.hero==='duna');
   assert.equal(p.charge,40);
-  Object.assign(p,{x:19,z:18,charge:100});
+  Object.assign(p,{x:BOUNDS.x-1,z:22,charge:100});
   const use={[p.id]:{ultimate:true,yaw:0}};
   step(s,use);assert.equal(p.charge,100);
   step(s);Object.assign(p,{x:8,z:20});

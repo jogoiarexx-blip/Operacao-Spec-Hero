@@ -16,6 +16,10 @@ Em Controle e Extração, os eliminados voltam à base depois de cinco segundos.
 
 Em Ruptura, segure E por dois segundos no terminal da passarela. O alarme anuncia a abertura da comporta. Dois segundos depois, os dois times podem usar o atalho até o fim da rodada.
 
+### Mapa
+
+A Estação Maré Alta ocupa 68 × 100 m. O ataque nasce no pátio de embarque, ao sul. Dois galpões criam um gargalo central com becos nos flancos. As rotas laterais passam pelo cais oeste e pela casa de bombas a leste. Os reatores A e B ficam no setor norte, perto da base da defesa e da torre de controle. A travessia da base de ataque até um reator leva cerca de 12 segundos.
+
 ### Ultimates
 
 Todos os operadores começam com 40% de carga. A carga sobe com dano efetivo em rivais e, para a Íris, também com cura. Com 100%, X ativa a ultimate. Em Ruptura, cada ultimate pode ser usada uma vez por rodada.

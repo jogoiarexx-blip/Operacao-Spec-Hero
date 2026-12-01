@@ -172,7 +172,7 @@ export function water(fog, sun) {
     uniforms: { time: { value: 0 }, fogColor: { value: fog.color.clone().convertSRGBToLinear() }, fogDensity: { value: fog.density },
       sunDir: { value: sun.clone().normalize() } }
   });
-  const mesh = new T.Mesh(new T.PlaneGeometry(420, 420, 1, 1), material);
+  const mesh = new T.Mesh(new T.PlaneGeometry(900, 900, 1, 1), material);
   mesh.rotation.x = -Math.PI / 2; mesh.position.y = -2.05;
   return mesh;
 }

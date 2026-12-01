@@ -177,6 +177,7 @@ function buildBlock(a,yard,b,idx) {
   const {x,z,w,d,h,kind}=b;
   const box=(c,dx,dy,dz,bw,bh,bd,rx=0,ry=0,rz=0)=>yard.box(c,x+dx,dy,z+dz,bw,bh,bd,rx,ry,rz);
   a.shadow(x,z,w,d,h);
+  if(kind==='reactor'||kind==='tower')return;
   const aw=w/2, ad=d/2;
   if(kind==='building'){
     box('concrete',0,h/2,0,w,h,d);
@@ -202,8 +203,8 @@ function buildBlock(a,yard,b,idx) {
         box('aqua',p*(aw-.2),h*.68,f+s*.104,.047,.60,.024);
       }
       const titles=[['CAIS','ROTA A  /  LOGÍSTICA','A1'],['TURBINAS','ROTA B  /  ENERGIA','B2'],['REATOR A','NÚCLEO  /  SETOR 01','A1'],['REATOR B','NÚCLEO  /  SETOR 02','B2']];
-      const l=titles[idx%4];
-      a.sign(x,h*.765,z+f+s*.075,w*.78,Math.min(1.18,h*.26),s>0?0:Math.PI,l[0],l[1],idx%2?'coral':'lime',l[2]);
+      const l=b.label||titles[idx%4], tone=b.label?(x<0?'lime':'coral'):idx%2?'coral':'lime';
+      a.sign(x,h*.765,z+f+s*.075,Math.min(w*.78,4.2),Math.min(1.18,h*.26),s>0?0:Math.PI,l[0],l[1],tone,l[2]);
     }
     // Vent housings sit behind the roof fascia.
     for(let j=0;j<2;j++){
@@ -297,7 +298,7 @@ function routeOverlay(a){
 }
 // Workboat and mooring hardware beyond the playable perimeter. Reused by both renderers.
 function harborFittings(box){
-  for(const [x,z] of [[-32,-10],[33,24]]){
+  for(const [x,z] of [[-45,-10],[46,24]]){
     box('dark',x,-1.16,z,4.8,1.75,14.2);
     box('orange',x,-.52,z,4.86,.22,14.25);
     box('steel',x,.02,z,4.5,.75,13.8);
@@ -323,7 +324,7 @@ function environment(a) {
   const floor=new T.Mesh(new T.PlaneGeometry(bx*2+1,bz*2+1),weathered(new T.MeshStandardMaterial({
     map:deck,normalMap:bumps,normalScale:new T.Vector2(.55,.55),roughness:.86,metalness:.05,envMapIntensity:.3}),{scale:.55,wear:.55}));
   floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; a.scene.add(floor);
-  const sky=new T.Mesh(new T.SphereGeometry(195,32,16),new T.ShaderMaterial({vertexShader:skyVS,fragmentShader:skyFS,side:T.BackSide,depthWrite:false}));
+  const sky=new T.Mesh(new T.SphereGeometry(330,32,16),new T.ShaderMaterial({vertexShader:skyVS,fragmentShader:skyFS,side:T.BackSide,depthWrite:false}));
   sky.renderOrder=-5; a.scene.add(sky); a.sky=sky;
   a.reflections(sky.material);
   a.water=water(a.scene.fog,a.sun.position); a.scene.add(a.water);
@@ -333,7 +334,7 @@ function environment(a) {
   for(let j=0;j<112;j++){
     const angle=TAU*j/112, next=TAU*(j+1)/112;
     const peak=t=>1.5+2.8*Math.pow(.5+.5*Math.sin(t*5.2+.1),2)+1.6*Math.sin(13*t)+1.05*Math.sin(32*t);
-    const rad=111, p=[rad*Math.cos(angle),peak(angle),rad*Math.sin(angle)], q=[rad*Math.cos(next),peak(next),rad*Math.sin(next)];
+    const rad=178, p=[rad*Math.cos(angle),peak(angle)*1.7,rad*Math.sin(angle)], q=[rad*Math.cos(next),peak(next)*1.7,rad*Math.sin(next)];
     ridge.push(...p,...q,q[0],-2.3,q[2], ...p,q[0],-2.3,q[2],p[0],-2.3,p[2]);
     for(let n=0;n<6;n++)colors.push(.29,.46,.48);
   }
@@ -353,8 +354,8 @@ function environment(a) {
   y.cylinder('coral',-8.9,17.32,-35,.18,.20,.18);
   a.sign(-8.2,8.15,-33.39,2.15,1.12,0,'07','CONTROLE','pale','MA');
   // A nearby research pier, coastal control tower and container cranes frame the dock.
-  crane(y,-30,-33,1.30,1);crane(y,34,-44,.96,-1);crane(y,-33,26,.83,-1);
-  for(const [x,z,s] of [[-25,-41,1],[36,12,.8],[2,-45,1.2],[-39,4,.68],[17,42,.82]]){
+  crane(y,-46,-62,1.30,1);crane(y,50,-68,.96,-1);crane(y,-47,40,.83,-1);crane(y,48,58,1.05,1);
+  for(const [x,z,s] of [[-30,-66,1],[52,12,.8],[2,-70,1.2],[-50,6,.68],[22,66,.82],[-24,68,.9]]){
     y.box('trim',x,-.05,z,11*s,2.6,9*s);
     y.box('side',x,2.1*s,z,8.4*s,3.6*s,6.8*s);
     y.box('deep',x,3.9*s,z,8.8*s,.4*s,7.05*s);
@@ -362,7 +363,7 @@ function environment(a) {
     y.box('steel',x+2.5*s,4.9*s,z,1.2*s,2.1*s,1.1*s);
     y.cylinder('trim',x+2.5*s,6.8*s,z,.16*s,2.1*s,.16*s);
   }
-  for(const [x,z,h] of [[18,-48,11],[50,-38,13],[-52,-12,12],[47,33,10]]){
+  for(const [x,z,h] of [[24,-76,11],[64,-46,13],[-66,-14,12],[62,38,10],[-62,52,12]]){
     y.cylinder('side',x,h*.5-1.8,z,.44,h,.44);
     y.cylinder('white',x,h-1.8,z,.62,.65,.62,Math.PI/2,0,0);
     for(let k=0;k<3;k++){
@@ -421,16 +422,21 @@ function environment(a) {
     a.groundText(site.x,site.z,site.id,1.95,1.95,col==='lime'?PALETTE.lime:PALETTE.coral);
   }
   for (const [i,b] of BLOCKS.entries())buildBlock(a,y,b,i);
+  // Each reactor carries its own letter, facing the attackers' approach and the centre lane.
+  a.sign(-21.9,3.2,-11.6,3.6,1.05,0,'REATOR A','NÚCLEO  /  SETOR 01','lime','A');
+  a.sign(-19.55,3.2,-14,3.6,1.05,Math.PI/2,'REATOR A','NÚCLEO  /  SETOR 01','lime','A');
+  a.sign(22,3.2,-12.5,2.4,.8,0,'REATOR B','NÚCLEO  /  SETOR 02','coral','B');
+  a.sign(20.6,3.2,-14,2.4,.8,-Math.PI/2,'REATOR B','NÚCLEO  /  SETOR 02','coral','B');
   const fasciaX=2;
-  y.box('concrete',fasciaX,5.30,-44.25,10,.87,2.8);
-  a.sign(fasciaX,4.55,-40.80,8.9,2.45,0,'MARÉ ALTA','ESTAÇÃO COSTEIRA','lime','07');
+  y.box('concrete',fasciaX,5.30,-69.25,10,.87,2.8);
+  a.sign(fasciaX,4.55,-65.80,8.9,2.45,0,'MARÉ ALTA','ESTAÇÃO COSTEIRA','lime','07');
   // Long low hangar behind the south spawn holds the squad identification board.
   y.box('concrete',-4,2.55,bz+10,15,5.1,5.4);
   y.box('deep',-4,4.95,bz+10,15.4,.72,5.7);
   a.sign(-4,3.1,bz+7.23,7.1,1.9,signAngle,'DOCA 07','OPERAÇÃO SPEC HERO','pale','S7');
   for(const side of [-1,1]){
     const x=side*(bx+2.3);
-    for(const z of [-16,15]) {
+    for(const z of [-40,-16,15,40]) {
       y.box('steel',x,3.4,z,.25,6.8,.23);
       y.box('white',x-side*.57,6.8,z,1.35,.20,.38);
       y.box('aqua',x-side*.57,6.68,z,1.0,.06,.26);
@@ -595,8 +601,8 @@ export class Arena {
     gl.outputEncoding=T.sRGBEncoding;gl.autoClear=false;
     gl.toneMapping=T.ACESFilmicToneMapping;gl.toneMappingExposure=.82;
     gl.shadowMap.type=T.PCFSoftShadowMap;
-    this.scene=new T.Scene();this.scene.fog=new T.FogExp2(0xc5d5d2,.0082);
-    this.camera=new T.PerspectiveCamera(71,1,.055,260);
+    this.scene=new T.Scene();this.scene.fog=new T.FogExp2(0xc5d5d2,.0056);
+    this.camera=new T.PerspectiveCamera(71,1,.055,420);
     this.weaponScene=new T.Scene();this.weaponCamera=new T.PerspectiveCamera(53,1,.035,6);
     this.cube=new T.BoxGeometry(1,1,1);this.rounded=roundedBox(.18);
     this.sphere=new T.SphereGeometry(.5,18,12);
@@ -607,11 +613,11 @@ export class Arena {
     this.dot=new T.OctahedronGeometry(1,0);this.ring=new T.RingGeometry(.95,1,48);
     for(const scene of [this.scene,this.weaponScene]){
       scene.add(new T.HemisphereLight(0xe4f8ff,0x8f9a96,.42));
-      const sun=new T.DirectionalLight(0xffe8c4,1.75);sun.position.set(-32,42,28);scene.add(sun);
+      const sun=new T.DirectionalLight(0xffe8c4,1.75);sun.position.set(-64,84,56);scene.add(sun);
       if(scene===this.scene)this.sun=sun;
     }
     const shadow=this.sun.shadow.camera;
-    Object.assign(shadow,{left:-34,right:34,top:38,bottom:-38,near:5,far:130});shadow.updateProjectionMatrix();
+    Object.assign(shadow,{left:-44,right:44,top:60,bottom:-60,near:20,far:220});shadow.updateProjectionMatrix();
     this.sun.shadow.bias=-.00035;this.sun.shadow.normalBias=.025;
     const rim=new T.DirectionalLight(0x8acbeb,.7);
     rim.position.set(26,16,-35);this.scene.add(rim);
@@ -979,8 +985,8 @@ class DeckView {
         for(const s of [-1,1]){
           put(x,1.1,z+s*d/2,w*.67,2.15,.08,PALETTE.steel);
           put(x-w*.23,1.65,z+s*(d/2+.07),.07,.65,.04,PALETTE.aqua);
-          const titles=['CAIS','TURBINAS','REATOR A','REATOR B'];
-          this.faces.push({x,y:h*.765,z:z+s*(d/2+.12),w:w*.78,h:1.18,side:s,title:titles[bi%4],sub:bi%2?'B2   /   ENERGIA':'A1   /   LOGÍSTICA',color:bi%2?PALETTE.coral:PALETTE.lime});
+          const titles=['CAIS','TURBINAS','REATOR A','REATOR B'], west=b.label?x<0:!(bi%2);
+          this.faces.push({x,y:h*.765,z:z+s*(d/2+.12),w:Math.min(w*.78,4.2),h:1.18,side:s,title:b.label?.[0]||titles[bi%4],sub:b.label?.[1]||(bi%2?'B2   /   ENERGIA':'A1   /   LOGÍSTICA'),color:west?PALETTE.lime:PALETTE.coral});
         }
         put(x,h+.2,z,1.5,.4,2.3,PALETTE.trim);
       }else if(b.kind==='crate'){
@@ -1000,7 +1006,7 @@ class DeckView {
       for(let z=-BOUNDS.z;z<=BOUNDS.z;z+=4)put(s*(BOUNDS.x+.28),.45,z,.10,.9,.10,PALETTE.steel);
       for(let x=-BOUNDS.x;x<=BOUNDS.x;x+=4)put(x,.45,s*(BOUNDS.z+.28),.10,.9,.10,PALETTE.steel);
     }
-    for(const [x,z,s] of [[-30,-34,1.57],[32,-38,1.38],[-29,32,1.13]]){
+    for(const [x,z,s] of [[-46,-62,1.57],[50,-68,1.38],[-47,40,1.13]]){
       put(x,4.5*s,z,1.1*s,9*s,1.4*s,PALETTE.blue);
       for(const d of [-1,1])put(x+d*2*s,3.1*s,z,.55*s,6.2*s,.65*s,PALETTE.deep);
       put(x,8.7*s,z,4.8*s,2.1*s,3.3*s,PALETTE.side);
@@ -1009,7 +1015,7 @@ class DeckView {
       for(let k=-6;k<11;k+=2)put(x+k*s,11.3*s,z,.16*s,1.1*s,.9*s,PALETTE.blue);
       put(x+9*s,8.15*s,z,.09*s,4.8*s,.1*s,PALETTE.dark);
     }
-    for(const [x,z] of [[2,-43],[32,9],[-30,6],[-4,37]]){
+    for(const [x,z] of [[2,-70],[52,12],[-50,6],[22,66]]){
       put(x,2,z,11,4.8,7,PALETTE.side);put(x,4.5,z,11.4,.6,7.3,PALETTE.blue);
       for(let k=0;k<7;k++)put(x-4.55+k*1.5,3.2,z+3.52,1.14,.78,.10,PALETTE.glass);
     }
@@ -1161,11 +1167,11 @@ class DeckView {
       this.poly([[Math.cos(t)*109,-2.2,Math.sin(t)*109],[Math.cos(next)*109,-2.2,Math.sin(next)*109],[Math.cos(next)*109,top(next),Math.sin(next)*109],[Math.cos(t)*109,top(t),Math.sin(t)*109]],'#95afb0',0);
     }
     this.floor(0,0,BOUNDS.x*2+.25,BOUNDS.z*2+.25,'#98a9ac');
-    for(let xx=-18;xx<20;xx+=4)this.floor(xx,0,.032,54,'#758c92');
-    for(let zz=-26;zz<27;zz+=4)this.floor(0,zz,40,.032,'#758c92');
+    for(let xx=-BOUNDS.x+2;xx<BOUNDS.x;xx+=4)this.floor(xx,0,.032,BOUNDS.z*2,'#758c92');
+    for(let zz=-BOUNDS.z+2;zz<BOUNDS.z;zz+=4)this.floor(0,zz,BOUNDS.x*2,.032,'#758c92');
     for(const s of [-1,1]){
       this.floor(s*9,0,.11,49,'#d3d9c9');this.floor(s*3.3,0,.16,45,'#6b818b');
-      this.floor(s*19.7,0,.16,54,'#e0ab74');
+      this.floor(s*(BOUNDS.x-.3),0,.16,BOUNDS.z*2,'#e0ab74');
     }
     for(const r of ROUTE_MARKS)this.floor(r.x,r.z,r.w,r.d,PALETTE[r.color]);
     for(const site of SITES){
