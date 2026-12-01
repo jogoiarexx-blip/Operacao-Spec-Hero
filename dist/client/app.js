@@ -72,7 +72,7 @@ function paintSelected(){
  $('selectedName').textContent=h.name.toLocaleUpperCase('pt-BR');
  $('selectedRole').textContent=x.role;
  $('selectedHP').textContent=h.hp;
- $('selectedAmmo').textContent=h.ammo;
+ $('selectedAmmo').textContent=WEAPONS.service.ammo;
  $('selectedWeapon').textContent='Arma inicial gratuita · compre no mercado';
  const skills=$('deploymentSkills');if(skills){skills.innerHTML=h.skills.map((sk,i)=>'<article><kbd>'+(i===0?'Shift':'Q')+'</kbd><div><strong>'+escapeHTML(sk)+'</strong><p>'+escapeHTML(x.skills[i])+' · Recarga: '+h.cooldowns[i]+' s</p></div></article>').join('')+(h.ultimate?'<article><kbd>X</kbd><div><strong>'+escapeHTML(h.ultimate)+'</strong><p>Habilidade suprema</p></div></article>':'');}
  if($('confirmAgent'))$('confirmAgent').textContent='Confirmar '+h.name+' e jogar';
