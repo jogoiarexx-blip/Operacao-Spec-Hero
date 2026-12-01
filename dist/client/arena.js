@@ -1,4 +1,4 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, SITES, HEROES } from './world.js';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, SITES, HEROES, weaponOf } from './world.js?v=economy01';
 import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js';
 
 const T = window.THREE;
@@ -883,7 +883,8 @@ export class Arena {
     const yaw=local===own?(view.yaw??own.yaw??0):(local.yaw||0),pitch=local===own?(view.pitch??own.pitch??0):(local.pitch||0);
     dt=clamp(dt||1/60,.001,.1);this.clock+=dt;
     const ads=own===local&&own.alive&&!own.reloadLeft?clamp(view.ads||0,0,1):0;
-    const fov=69-(local.hero==='risco'?23:local.hero==='duna'?17:19)*ads;
+    const equipped=weaponOf(local),model=equipped.model;
+    const fov=69-(model==='risco'?23:model==='duna'?17:19)*ads;
     if(this.software){this.software.render(state,local,yaw,pitch,this.clock,!!view.reduceMotion,ads,fov);return;}
     this.resize();
     if(Math.abs(this.camera.fov-fov)>.001){this.camera.fov=fov;this.camera.updateProjectionMatrix();}
@@ -907,16 +908,16 @@ export class Arena {
     this.camera.rotation.order='YXZ';
     this.camera.rotation.set(pitch+this.recoil*.007*motion+(Math.random()-.5)*jitter,yaw+(Math.random()-.5)*jitter,(Math.random()-.5)*jitter*.6,'YXZ');
     this.camera.position.set(local.x,(local.y||0)+eye+Math.cos((this.stride||0)*2)*.012*this.walk*motion,local.z);this.camera.updateMatrixWorld();this.sky.position.copy(this.camera.position);
-    if(!this.gun||this.gunHero!==local.hero){
+    if(!this.gun||this.gunHero!==model){
       if(this.gun)this.weaponScene.remove(this.gun);
-      if(!this.weapons.has(local.hero))this.weapons.set(local.hero,weapon(this,local.hero));
-      this.gun=this.weapons.get(local.hero);this.weaponScene.add(this.gun);this.gunHero=local.hero;
+      if(!this.weapons.has(model))this.weapons.set(model,weapon(this,model));
+      this.gun=this.weapons.get(model);this.weaponScene.add(this.gun);this.gunHero=model;
     }
     if(fresh)this.lastShot=local.shotTick;
     this.kick=Math.max(0,(this.kick||0)-dt*7.2);
     if(local.shotTick!==this.lastShot&&local.shotTick>=0){this.kick=1;this.recoil=Math.min(1.6,(this.recoil||0)+.55);}
     this.lastShot=local.shotTick;
-    const reload=local.reloadLeft>0?Math.min(1,Math.sin(Math.min(1,local.reloadLeft/(local.hero==='duna'?1.65:local.hero==='iris'?1.4:1.55))*Math.PI)*1.9):0;
+    const reload=local.reloadLeft>0?Math.min(1,Math.sin(Math.min(1,local.reloadLeft/equipped.reload)*Math.PI)*1.9):0;
     const hip=1-ads;
     this.gun.position.set((.315*hip+Math.sin(this.stride)*.012*this.walk*motion-this.sway*.6*hip)*Math.min(1,this.camera.aspect/1.25),
       -.245*hip-.287*ads+(Math.cos(this.stride*2)*.007*this.walk+.003*Math.sin(this.clock*1.6)-reload*.13)*motion,
@@ -1118,7 +1119,7 @@ class DeckView {
     b(.18,1.07,-.18,.12,.13,.48,PALETTE.dark);
   }
   gun(p,state,time,reduced,ads=0){
-    const g=this.ctx,s=this.h/720,accent=HERO[p.hero]||HERO.risco;
+    const g=this.ctx,s=this.h/720,accent=HERO[weaponOf(p).model]||HERO.risco;
     const shot=state.tick-p.shotTick<6,reload=clamp(p.reloadLeft||0,0,1), bob=reduced?0:Math.sin(time*1.4)*1.4;
     g.save();g.translate(this.w*.5,this.h*.5);g.scale(s,s);g.translate(Math.min(0,(this.w/this.h-1.55)*52),bob+(reduced?0:reload*55+(shot?6:0)));
     g.rotate(reduced?0:reload*.16);
