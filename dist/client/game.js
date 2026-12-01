@@ -1,6 +1,6 @@
-import { Arena } from './arena.js?v=ads01';
-import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer } from './sim.js';
-import { HEROES, SITES, TERMINAL } from './world.js';
+import { Arena } from './arena.js?v=economy01';
+import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=economy01';
+import { HEROES, SITES, TERMINAL, WEAPONS, ECONOMY, weaponOf, canBuy } from './world.js?v=economy01';
 
 const STEP = 1 / 60;
 const SEND_RATE = 1 / 30;
@@ -49,7 +49,7 @@ export class Game {
     this.peers = new Map();
     this.hud = new Map();
     this.seq = 0;
-    this.ads = 0;
+    this.ads = 0;this.shopping=false;this.buySeq=0;this.pendingBuy=null;
   }
 
   training(hero = 'risco', name = 'Operador', options = {}) {
@@ -75,7 +75,7 @@ export class Game {
     this.retryFinishAt = 0;
     this.round = 0;
     this.wasAlive = false;
-    this.seq = 0;
+    this.seq = 0;this.buySeq=0;this.pendingBuy=null;this.lastShopRound=0;
     this.phase = '';
     this.feedback = {};
     this.peers.clear();
@@ -83,6 +83,7 @@ export class Game {
     this.ui.game.hidden = false;
     this.events = new AbortController();
     this.bindEvents();
+    this.createShop();
     this.refreshSettings();
     this.syncRound();
     this.unlockSound();
@@ -128,6 +129,8 @@ export class Game {
     on(this.ui.pauseBtn,'click',() => this.pause());
     on(window,'keydown', e => {
       if (this.paused || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if(e.code==='KeyB'&&!e.repeat){e.preventDefault();this.shopping?this.closeShop(true):this.openShop();return;}
+      if(this.shopping){if(e.code==='Escape'){e.preventDefault();this.closeShop(true);}return;}
       if (e.code === 'Escape') {e.preventDefault(); this.pause(); return;}
       const pick = /^Digit([1-9])$/.exec(e.code);
       if (pick && HERO_KEYS[Number(pick[1])-1] && this.state.phase === 'prep') {e.preventDefault(); if (!e.repeat) this.chooseHero(HERO_KEYS[Number(pick[1])-1]); return;}
@@ -138,7 +141,7 @@ export class Game {
     });
     on(window,'keyup', e => this.keys.delete(e.code));
     on(canvas,'pointerdown', e => {
-      if (this.paused) return;
+      if (this.paused||this.shopping) return;
       e.preventDefault(); canvas.focus({preventScroll:true}); this.unlockSound();
       this.press('Mouse'+e.button);
       if (e.button === 0 || e.button === 2) {
@@ -153,7 +156,7 @@ export class Game {
     // Mouse events also fire when a second button is pressed while another is held.
     // Pointerdown/up alone only report the first and last button in a chord.
     on(window,'mousedown', e => {
-      if(this.paused || !this.running || (!this.locked && e.target!==canvas && !this.drag))return;
+      if(this.paused || this.shopping || !this.running || (!this.locked && e.target!==canvas && !this.drag))return;
       if(e.button>=0 && e.button<=2){e.preventDefault();this.press('Mouse'+e.button);}
     });
     on(window,'mouseup', e => {
@@ -161,7 +164,7 @@ export class Game {
       if(!e.buttons){this.drag=false;this.lastPointer=null;}
     });
     on(window,'pointermove', e => {
-      if (this.paused || (!this.locked && !this.drag)) return;
+      if (this.paused || this.shopping || (!this.locked && !this.drag)) return;
       const dx = this.locked ? e.movementX : this.lastPointer ? e.clientX-this.lastPointer.x : 0;
       const dy = this.locked ? e.movementY : this.lastPointer ? e.clientY-this.lastPointer.y : 0;
       this.lastPointer = {x:e.clientX,y:e.clientY};
@@ -178,14 +181,14 @@ export class Game {
     on(document,'pointerlockchange',() => {
       const previous = this.locked;
       this.locked = document.pointerLockElement === canvas;
-      if (previous && !this.locked && !this.paused && !this.finished) this.pause();
+      if (previous && !this.locked && !this.paused && !this.shopping && !this.finished) this.pause();
     });
     on(window,'blur',() => {this.clearInput(); if (!this.net) this.pause();});
     on(document,'visibilitychange',() => {if (document.hidden) {this.clearInput(); if (!this.net) this.pause();}});
   }
 
   lockPointer() {
-    if (!this.running || this.paused || !this.ui.arena.requestPointerLock || document.pointerLockElement) return;
+    if (!this.running || this.paused || this.shopping || !this.ui.arena.requestPointerLock || document.pointerLockElement) return;
     try { this.ui.arena.requestPointerLock()?.catch?.(() => {}); } catch {}
   }
 
@@ -196,7 +199,7 @@ export class Game {
   }
 
   aiming(me=this.state?.players.find(p=>p.id===this.localId)) {
-    return !!(this.running && !this.paused && !this.finished && me?.alive && !me.reloadLeft &&
+    return !!(this.running && !this.paused && !this.shopping && !this.finished && me?.alive && !me.reloadLeft &&
       !['roundEnd','finished'].includes(this.state.phase) && this.keys.has(this.bindings?.aim));
   }
 
@@ -217,6 +220,7 @@ export class Game {
 
   pause() {
     if (!this.running || this.paused) return;
+    this.closeShop(false);
     this.paused = true;
     this.clearInput();
     if (this.net && !this.host) this.net.sendInput(this.input());
@@ -233,6 +237,7 @@ export class Game {
   }
 
   stop() {
+    this.closeShop(false);this.shop?.remove();this.shopButton?.remove();this.shop=null;this.shopButton=null;this.pendingBuy=null;
     this.running = false;
     this.events?.abort();
     clearInterval(this.timer);
@@ -285,6 +290,7 @@ export class Game {
     data.ping ||= used('KeyG') && !this.bindingKeys.has('KeyG');
     data.skill1 ||= this.bindings.skill1 === 'ShiftLeft' && used('ShiftRight');
     if (this.pendingHero) data.hero = this.pendingHero;
+    if(this.pendingBuy)data.buy=this.pendingBuy;
     this.taps.clear();
     return data;
   }
@@ -301,7 +307,7 @@ export class Game {
       }
       return;
     }
-    this.round = this.state.round;
+    this.round = this.state.round;this.pendingBuy=null;
     this.yaw = p?.yaw || 0; this.pitch = p?.pitch || 0;
     this.needsAim = false;
     this.pendingHero = null;
@@ -342,6 +348,7 @@ export class Game {
     this.state = state; this.gotSnapshot=true;
     this.syncRound();
     const me = state.players.find(p=>p.id===this.localId);
+    if(this.pendingBuy&&(me.buySeq>=this.pendingBuy.seq||this.pendingBuy.round!==state.round)){this.pendingBuy=null;this.shopKey='';}
     if (state.phase!=='prep' || me.hero===this.pendingHero) this.pendingHero=null;
     if (this.pendingHero && state.players.some(p=>p.team===me.team && p.id!==me.id && p.hero===this.pendingHero)) {
       this.pendingHero=null;
@@ -429,9 +436,59 @@ export class Game {
     })};
   }
 
+  createShop(){
+    const root=this.ui.game;
+    this.shopButton=document.createElement('button');this.shopButton.type='button';this.shopButton.className='buy-open';this.shopButton.textContent='B · COMPRAR';this.shopButton.hidden=true;root.append(this.shopButton);
+    this.shopButton.onclick=()=>this.openShop();
+    this.shop=document.createElement('section');this.shop.className='buy-menu';this.shop.hidden=true;this.shop.setAttribute('role','dialog');this.shop.setAttribute('aria-modal','true');this.shop.setAttribute('aria-label','Mercado de armas');
+    this.shop.innerHTML='<div class="buy-panel"><header><div><small>SUPRIMENTOS / ECONOMIA</small><h2>MERCADO DE ARMAS</h2></div><button type="button" data-close-shop class="secondary">B / ESC · FECHAR</button></header><div class="buy-summary"></div><div class="buy-grid"></div><p class="buy-feedback" role="status"></p><footer>Arma gratuita sempre disponível. Compras substituem a arma atual, sem reembolso.</footer></div>';
+    root.append(this.shop);
+    this.shop.querySelector('[data-close-shop]').onclick=()=>this.closeShop(true);
+    this.shop.addEventListener('click',e=>{const b=e.target.closest('[data-buy]');if(b&&!b.disabled)this.purchase(b.dataset.buy);});
+    this.shopKey='';
+  }
+  openShop(){
+    const me=this.state?.players.find(p=>p.id===this.localId);
+    if(!this.running||this.paused||!this.shop||!canBuy(this.state,me)){this.onNotice?.('Compras disponíveis na preparação ou antes de renascer.');return;}
+    this.shopping=true;this.clearInput();
+    if(document.pointerLockElement===this.ui.arena)document.exitPointerLock?.();
+    this.shop.hidden=false;this.shopKey='';this.updateShop(me);this.shop.querySelector('[data-close-shop]').focus({preventScroll:true});
+  }
+  closeShop(lock=false){
+    if(!this.shopping)return;
+    this.shopping=false;this.clearInput();if(this.shop)this.shop.hidden=true;
+    if(lock){this.ui.arena.focus({preventScroll:true});this.lockPointer();}
+  }
+  purchase(id){
+    const me=this.state?.players.find(p=>p.id===this.localId);
+    if(!this.shopping||!canBuy(this.state,me)||!Object.hasOwn(WEAPONS,id)||this.pendingBuy)return;
+    const seq=++this.buySeq;
+    if(this.host)buyWeapon(this.state,this.localId,id,seq);
+    else {this.pendingBuy={id,seq,round:this.state.round};this.net.sendInput(this.input());}
+    this.shopKey='';this.updateShop(me);
+  }
+  updateShop(me){
+    if(!this.shop)return;
+    const allowed=canBuy(this.state,me);
+    this.shopButton.hidden=!allowed||this.shopping;
+    if(!allowed&&this.shopping)this.closeShop(false);
+    if(!this.shopping)return;
+    const seconds=Math.ceil(this.state.phase==='prep'?this.state.timeLeft:me.respawnLeft);
+    const key=[me.credits,me.weaponId,me.buyResult,seconds,!!this.pendingBuy].join('|');
+    if(key===this.shopKey)return;this.shopKey=key;
+    this.shop.querySelector('.buy-summary').innerHTML='<div><small>CRÉDITOS DISPONÍVEIS</small><strong>'+me.credits+' CR</strong></div><div><small>JANELA DE COMPRA</small><strong>'+seconds+' s</strong></div>';
+    this.shop.querySelector('.buy-grid').innerHTML=Object.entries(WEAPONS).map(([id,w])=>{
+      const equipped=me.weaponId===id,affordable=me.credits>=w.price;
+      return '<button type="button" class="buy-card'+(equipped?' equipped':'')+'" data-buy="'+id+'" '+(equipped||!affordable||this.pendingBuy?'disabled':'')+'><small>'+w.category+'</small><strong>'+escape(w.name)+'</strong><span>'+w.ammo+' munições · '+w.damage+' dano'+(w.pellets>1?' × '+w.pellets:'')+'</span><span>Recarga '+w.reload+' s · alcance '+w.range+' m</span><b>'+(equipped?'EQUIPADA':!affordable?'SEM CRÉDITOS · '+w.price+' CR':w.price?w.price+' CR':'GRÁTIS')+'</b></button>';
+    }).join('');
+    this.shop.querySelector('.buy-feedback').textContent=this.pendingBuy?'Aguardando confirmação da compra…':me.buyResult||'Escolha uma arma de acordo com seu saldo.';
+  }
+
   draw(dt) {
     const state=this.state, me=state.players.find(p=>p.id===this.localId);
     if (!me) return;
+    if(this.state.phase==='prep'&&this.gotSnapshot&&this.lastShopRound!==this.state.round){this.lastShopRound=this.state.round;this.openShop();}
+    this.updateShop(me);
     const viewState=this.renderState(me);
     const target=this.aiming(me)?1:0;
     this.ads=this.reduceMotion?target:this.ads+(target-this.ads)*(1-Math.exp(-Math.max(0,dt)*18));
@@ -453,7 +510,7 @@ export class Game {
     if (!this.paused) {
       if(s.gate?.remaining>0 && Math.ceil(s.gate.remaining)!==f.gateSecond)this.tone('armed',.035);
       f.gateSecond=Math.ceil(s.gate?.remaining||0);
-      if (p.shotTick>f.shot) this.tone(p.hero);
+      if (p.shotTick>f.shot) this.tone(weaponOf(p).model);
       if (p.critTick>f.crit) {this.tone('crit',.07); this.marker('crit');}
       else if (p.hitTick>f.hit) {this.tone('hit'); this.marker('hit');}
       const ready=(p.charge??0)>=100 && !p.ultimateUsed;
@@ -535,20 +592,21 @@ export class Game {
     const matchInfo = rupture ? 'RODADA '+s.round+'/6 · '+role : mode==='controle' ? '120 PONTOS' : '3 ENTREGAS';
     this.write('status',MODE_NAMES[mode].toUpperCase()+' '+format+' · '+matchInfo+' &nbsp; / &nbsp; <strong>'+clock(s.timeLeft)+'</strong> &nbsp; / &nbsp; '+living(me.team)+' × '+living(enemy)+' VIVOS');
     const mate=s.players.find(p=>p.id!==me.id && p.team===me.team && p.alive);
-    const p=!me.alive && mate ? mate : me, hero=HEROES[p.hero];
+    const p=!me.alive && mate ? mate : me, hero=HEROES[p.hero], weapon=weaponOf(p);
     const key=action=>keyName(this.bindings[action]);
     const hp=Math.ceil(p.hp);
     // Segmented health: one pip per 25 PV.
     const pips=Math.round(hero.hp/25), full=clamp(hp,0,hero.hp)/25;
     const bar=Array.from({length:pips},(_,i)=>'<i style="--f:'+clamp(full-i,0,1)+'"></i>').join('');
     const low=hp/hero.hp<.35?' low':'';
-    this.write('vitals',(p.id!==me.id?'<small>OBSERVANDO · '+escape(p.name)+'</small>':'')+'<div class="who" style="--hero:'+HERO_INK[p.hero]+'"><strong>'+hero.name.toUpperCase()+'</strong><span>'+hp+' <em>/ '+hero.hp+'</em></span></div><div class="pips'+low+'">'+bar+'</div>');
+    this.write('vitals','<div class="credit-label">'+(me.credits??0)+' CR</div>'+(p.id!==me.id?'<small>OBSERVANDO · '+escape(p.name)+'</small>':'')+'<div class="who" style="--hero:'+HERO_INK[p.hero]+'"><strong>'+hero.name.toUpperCase()+'</strong><span>'+hp+' <em>/ '+hero.hp+'</em></span></div><div class="pips'+low+'">'+bar+'</div>');
     const skill = (i,label) => {
       const left=p['cd'+i]||0, total=hero.cooldowns[i-1];
       return '<div class="skill'+(left>0?' cooling':'')+'" style="--cd:'+clamp(left/total,0,1)+'"><kbd>'+key('skill'+i)+'</kbd><span>'+label+'</span>'+(left>0?'<b>'+Math.ceil(left)+'</b>':'')+'</div>';
     };
-    const magazine = p.reloadLeft>0 ? '<span class="reloading">RECARREGANDO</span>' : '<strong>'+p.ammo+'</strong><em>/ '+hero.ammo+'</em>';
-    this.write('loadout','<div class="skills">'+skill(1,hero.skills[0])+skill(2,hero.skills[1])+'</div><div class="ammo'+(!p.ammo&&!p.reloadLeft?' empty':'')+'"><small>'+hero.weapon.toUpperCase()+'</small>'+magazine+'</div>');
+    const magazine = p.reloadLeft>0 ? '<span class="reloading">RECARREGANDO</span>' : '<strong>'+p.ammo+'</strong><em>/ '+weapon.ammo+'</em>';
+    this.write('loadout','<div class="skills">'+skill(1,hero.skills[0])+skill(2,hero.skills[1])+'</div><div class="ammo'+(!p.ammo&&!p.reloadLeft?' empty':'')+'"><small>'+weapon.name.toUpperCase()+'</small>'+magazine+'</div>');
+    this.ui.game.style.setProperty('--credits',String(me.credits??0));
     const charge=Math.floor(p.charge??0), ready=charge>=100 && !p.ultimateUsed;
     this.write('ult','<div class="ultring'+(ready?' ready':'')+(p.ultimateUsed?' spent':'')+'" style="--u:'+(p.ultimateUsed?0:charge)+';--hero:'+HERO_INK[p.hero]+'"><span>'+(p.ultimateUsed?'—':ready?'<kbd>'+key('ultimate')+'</kbd>':charge+'%')+'</span></div><small>'+escape(hero.ultimate||'Ultimate')+'</small>');
     const use='<kbd>'+key('interact')+'</kbd>';
@@ -563,7 +621,8 @@ export class Game {
       const mission=mode==='controle'?'Ocupe a zona ativa':mode==='extracao'?'Traga a cápsula à sua base':attack?'Instale o Núcleo em A ou B':'Defenda os reatores A e B';
       interaction='<strong>PREPARAÇÃO</strong> · '+mission;
       const available=HERO_KEYS.map((hero,i)=>s.players.some(a=>a.id!==me.id && a.team===me.team && a.hero===hero)?null:(i+1)+' '+HEROES[hero].name).filter(Boolean);
-      if (available.length>1) brief='Trocar operador · '+available.join(' · ');
+      brief='<kbd>B</kbd> Comprar armas · '+(me.credits??0)+' CR';
+      if (available.length>1) brief+=' · Trocar operador: '+available.join(' · ');
     } else if (mode==='controle') {
       const zone=s.control;
       const owner=zone.occupancy==='contested'?'EM DISPUTA':zone.occupancy===me.team?'SOB CONTROLE ALIADO':zone.occupancy===enemy?'SOB CONTROLE RIVAL':'LIVRE';
