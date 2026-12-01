@@ -40,5 +40,10 @@ export const BLOCKS = [
   block('painel-turbinas', 'barrier', 10.1, 1.6, 2.4, 1.2, 1.4),
   block('terminal', 'crate', 0, -3, 2.8, 2.6, 2.8),
   block('cobertura-base-s', 'barrier', 2.6, 16, 4, 1.2, 1.3),
-  block('cobertura-base-n', 'barrier', -2.6, -18, 4, 1.2, 1.3)
+  block('cobertura-base-n', 'barrier', -2.6, -18, 4, 1.2, 1.3),
+  // Flanking cover: symmetrical approaches, outside the spawn and objective circles.
+  block('cobertura-cais-s', 'barrier', -14, 17.5, 2.8, 1.25, 1.25),
+  block('cobertura-cais-n', 'barrier', -14, -17.5, 2.8, 1.25, 1.25),
+  block('cobertura-turbina-s', 'barrier', 14, 17.5, 2.8, 1.25, 1.25),
+  block('cobertura-turbina-n', 'barrier', 14, -17.5, 2.8, 1.25, 1.25)
 ];
