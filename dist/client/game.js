@@ -10,7 +10,7 @@ const MODE_NAMES = { ruptura: 'Ruptura', controle: 'Controle de Setor', extracao
 const DIRECTIONS = ['↑','↗','→','↘','↓','↙','←','↖'];
 export const DEFAULT_BINDINGS = Object.freeze({
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space',
-  fire: 'Mouse0', reload: 'KeyR', interact: 'KeyE', skill1: 'ShiftLeft', skill2: 'KeyQ', ultimate:'KeyX', ping: 'Mouse1'
+  fire: 'Mouse0', aim: 'Mouse2', reload: 'KeyR', interact: 'KeyE', skill1: 'ShiftLeft', skill2: 'KeyQ', ultimate:'KeyX', ping: 'Mouse1'
 });
 const ACTIONS = ['fire', 'reload', 'interact', 'skill1', 'skill2', 'ultimate', 'ping', 'jump'];
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
@@ -49,6 +49,7 @@ export class Game {
     this.peers = new Map();
     this.hud = new Map();
     this.seq = 0;
+    this.ads = 0;
   }
 
   training(hero = 'risco', name = 'Operador', options = {}) {
@@ -115,6 +116,7 @@ export class Game {
     this.bindings = {...DEFAULT_BINDINGS,...config.bindings};
     this.bindingKeys = new Set(Object.values(this.bindings));
     this.sensitivity = clamp(Number(config.sensitivity) || 1, .1, 5);
+    this.adsSensitivity = clamp(Number(config.adsSensitivity) || .60, .2, 1);
     this.reduceMotion = !!config.reduceMotion;
     this.quality = config.quality || 'alto';
     this.renderer?.setQuality?.(this.quality);
@@ -148,12 +150,23 @@ export class Game {
         }
       }
     });
+    // Mouse events also fire when a second button is pressed while another is held.
+    // Pointerdown/up alone only report the first and last button in a chord.
+    on(window,'mousedown', e => {
+      if(this.paused || !this.running || (!this.locked && e.target!==canvas && !this.drag))return;
+      if(e.button>=0 && e.button<=2){e.preventDefault();this.press('Mouse'+e.button);}
+    });
+    on(window,'mouseup', e => {
+      this.keys.delete('Mouse'+e.button);
+      if(!e.buttons){this.drag=false;this.lastPointer=null;}
+    });
     on(window,'pointermove', e => {
       if (this.paused || (!this.locked && !this.drag)) return;
       const dx = this.locked ? e.movementX : this.lastPointer ? e.clientX-this.lastPointer.x : 0;
       const dy = this.locked ? e.movementY : this.lastPointer ? e.clientY-this.lastPointer.y : 0;
       this.lastPointer = {x:e.clientX,y:e.clientY};
-      this.aim(-dx*.0022*this.sensitivity, -dy*.0022*this.sensitivity);
+      const sense=this.aimSensitivity();
+      this.aim(-dx*.0022*sense, -dy*.0022*sense);
     });
     on(window,'pointerup', e => {
       this.keys.delete('Mouse'+e.button);
@@ -182,6 +195,15 @@ export class Game {
     this.pitch = clamp(this.pitch+pitch,-1.48,1.48);
   }
 
+  aiming(me=this.state?.players.find(p=>p.id===this.localId)) {
+    return !!(this.running && !this.paused && !this.finished && me?.alive && !me.reloadLeft &&
+      !['roundEnd','finished'].includes(this.state.phase) && this.keys.has(this.bindings?.aim));
+  }
+
+  aimSensitivity() {
+    return this.sensitivity*(this.aiming()?this.adsSensitivity:1);
+  }
+
   press(code) {
     if (!this.keys.has(code)) this.taps.add(code);
     this.keys.add(code);
@@ -189,6 +211,7 @@ export class Game {
 
   clearInput() {
     this.keys.clear(); this.taps.clear();
+    this.ads=0;this.ui.game.classList.remove('ads-active');
     this.drag = false; this.lastPointer = null;
   }
 
@@ -342,8 +365,9 @@ export class Game {
     this.lastPulse = now;
     if (this.paused && !this.net) return;
     if (!this.paused) {
-      this.aim((+this.keys.has('ArrowLeft')-this.keys.has('ArrowRight'))*dt*1.75*this.sensitivity,
-        (+this.keys.has('ArrowUp')-this.keys.has('ArrowDown'))*dt*1.45*this.sensitivity);
+      const sense=this.aimSensitivity();
+      this.aim((+this.keys.has('ArrowLeft')-this.keys.has('ArrowRight'))*dt*1.75*sense,
+        (+this.keys.has('ArrowUp')-this.keys.has('ArrowDown'))*dt*1.45*sense);
     }
     if (this.state.phase==='finished') {this.finish(now); return;}
     if (this.host) {
@@ -409,7 +433,11 @@ export class Game {
     const state=this.state, me=state.players.find(p=>p.id===this.localId);
     if (!me) return;
     const viewState=this.renderState(me);
-    this.renderer.render(viewState,this.localId,{yaw:this.yaw,pitch:this.pitch,reduceMotion:this.reduceMotion},dt);
+    const target=this.aiming(me)?1:0;
+    this.ads=this.reduceMotion?target:this.ads+(target-this.ads)*(1-Math.exp(-Math.max(0,dt)*18));
+    if(Math.abs(target-this.ads)<.005)this.ads=target;
+    this.ui.game.classList.toggle('ads-active',this.ads>.65);
+    this.renderer.render(viewState,this.localId,{yaw:this.yaw,pitch:this.pitch,reduceMotion:this.reduceMotion,ads:this.ads},dt);
     const local=viewState.players.find(p=>p.id===me.id);
     this.effects(viewState,local);
     this.drawHud(viewState,local);
@@ -582,7 +610,7 @@ export class Game {
     if (intro && me.alive && !['finished','roundEnd'].includes(phase)) {
       const movement=['forward','left','back','right'].map(key).join('');
       const aim=this.locked?'Mouse para mirar':'Clique para mirar · Arraste ou use as setas';
-      brief+=(brief?'<br>':'')+movement+' move · '+aim+' · Esc menu';
+      brief+=(brief?'<br>':'')+movement+' move · '+aim+' · '+key('aim')+' mira de precisão · Esc menu';
     }
     this.write('brief',brief);
     this.write('interaction',interaction);
