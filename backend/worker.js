@@ -2,6 +2,10 @@
 // arbitrates reservations, starting a match, and its first terminal decision.
 const HEROES = ['risco', 'duna', 'iris'];
 const SCORE_LIMITS = {ruptura:4, controle:120, extracao:3};
+// Slots in the room are humans only; the host simulation creates the bots.
+function humanSlots(room){return room.format==='versus'?1:room.teamSize;}
+function validRoomFormat(format,teamSize){return (format==='standard'&&(teamSize===2||teamSize===3))||(format==='versus'&&teamSize===3);}
+function balancedHumans(room){return [0,1].every(team=>room.players.filter(p=>p.team===team).length===humanSlots(room))&&room.players.length===2*humanSlots(room);}
 const ROOM_TTL = 2 * 60 * 60 * 1000;
 const RESERVATION = 30_000;
 const HOST_TIMEOUT = 10_000;
@@ -43,7 +47,7 @@ function member(id, key, name, hero, team, now) {
 }
 function publicRoom(room, now) {
   return {code:room.code, host:room.host, started:!!room.match, matchId:room.match?.id || null,
-    teamSize:room.teamSize, mode:room.mode,
+    teamSize:room.teamSize, mode:room.mode, format:room.format??'standard',
     result:room.match?.result || null, closed:!!room.closed, version:room.version,
     players:room.players.map(p => ({id:p.id, name:p.name, team:p.team, hero:p.hero, ready:p.ready,
       connected:!p.expired && !p.disconnectedAt && now-p.seen < HOST_TIMEOUT, generation:p.generation}))};
@@ -99,6 +103,7 @@ async function load(db, code) {
   // Rooms saved by the original 2v2 service predate the format fields.
   room.teamSize ??= 2;
   room.mode ??= 'ruptura';
+  room.format ??= 'standard';
   room.version = row.version;
   return room;
 }
@@ -123,8 +128,8 @@ function assertHost(room, p) {
   requireThat(room.host === p.id, 403, 'Apenas o anfitrião pode fazer isso.');
 }
 async function create(db, body, env) {
-  const {teamSize=2, mode='ruptura'} = body;
-  requireThat(teamSize===2 || teamSize===3,400,'Escolha equipes de dois ou três jogadores.');
+  const {format='standard',mode='ruptura',teamSize=format==='versus'?3:2}=body;
+  requireThat(validRoomFormat(format,teamSize),400,'Formato inválido. O Treino Versus exige 3v3.');
   requireThat(typeof mode==='string' && Object.hasOwn(SCORE_LIMITS,mode),400,'Modo de jogo inválido.');
   const id = crypto.randomUUID(), token = crypto.randomUUID()+crypto.randomUUID();
   const key = await tokenHash(token), now = Date.now();
@@ -133,7 +138,7 @@ async function create(db, body, env) {
   for (let i=0; i<5; i++) {
     const code = randomCode();
     const p = member(id,key,body.name,HEROES.includes(body.hero)?body.hero:'risco',0,now);
-    const room = {code,host:id,teamSize,mode,players:[p],version:1,match:null,history:{},closed:false};
+    const room = {code,host:id,teamSize,mode,format,players:[p],version:1,match:null,history:{},closed:false};
     const write = await db.prepare('INSERT OR IGNORE INTO limiar_rooms (code,version,expires,payload) VALUES(?,?,?,?)')
       .bind(code,1,now+ROOM_TTL,JSON.stringify(room)).run();
     if (write.meta.changes) return {id,token,room:publicRoom(room,now),iceServers:await iceServers(env,id)};
@@ -146,7 +151,7 @@ async function join(db, code, body, env) {
     maintain(room,now);
     requireThat(!room.closed,410,'O convite foi encerrado.');
     requireThat(!room.match,409,'A partida já começou.');
-    requireThat(room.players.length<2*room.teamSize,409,'Sala cheia. Todas as vagas estão ocupadas.');
+    requireThat(room.players.length<2*humanSlots(room),409,'Sala cheia. Todas as vagas de jogadores estão ocupadas.');
     const team = room.players.filter(p=>p.team===0).length > room.players.filter(p=>p.team===1).length ? 1 : 0;
     const hero=chooseFreeHero(room,team,body.hero,id);
     room.players.push(member(id,key,body.name,hero,team,now));
@@ -225,14 +230,14 @@ function action(room, p, op, body, now) {
   } else if (op==='team') {
     requireThat(body.team===0 || body.team===1,400,'Equipe inválida.');
     if (body.team!==p.team) {
-      requireThat(room.players.filter(peer=>peer.team===body.team).length<room.teamSize,409,'Essa equipe já está completa.');
+      requireThat(room.format!=='versus',409,'No Treino Versus, os jogadores ficam em equipes opostas.');
+      requireThat(room.players.filter(peer=>peer.team===body.team).length<humanSlots(room),409,'Essa equipe já está completa.');
       p.team=body.team; p.hero=chooseFreeHero(room,p.team,p.hero,p.id); p.ready=false;
     }
   } else if (op==='start') {
     assertHost(room,p);
-    const complete=[0,1].every(team=>room.players.filter(peer=>peer.team===team).length===room.teamSize);
-    requireThat(complete && room.players.every(peer=>peer.ready && now-peer.seen<HOST_TIMEOUT),
-      409,'São necessários '+(2*room.teamSize)+' jogadores conectados e prontos.');
+    requireThat(balancedHumans(room) && room.players.every(peer=>peer.ready && now-peer.seen<HOST_TIMEOUT),
+      409,'São necessários '+(2*humanSlots(room))+' jogadores conectados e prontos.');
     room.match={id:crypto.randomUUID(),start:now,result:null};
     for(const peer of room.players) { peer.tick=-1; peer.reportedAt=0; peer.lastAdvance=now; peer.disconnectedAt=0; peer.linkOrder=0; }
   } else throw new RoomError(404,'Operação desconhecida.');

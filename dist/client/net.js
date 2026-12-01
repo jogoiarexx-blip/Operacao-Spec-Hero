@@ -66,7 +66,7 @@ export class RoomNet {
   }
   acceptRoom(room) {
     if(this.closed || (this.room && this.room.version>room.version)) return;
-    room={teamSize:2,mode:'ruptura',...room};
+    room={teamSize:2,mode:'ruptura',format:'standard',...room};
     this.room=room;
     const changing=room.matchId!==this.matchId;
     if(changing) {
@@ -92,7 +92,7 @@ export class RoomNet {
     const networkReady=this.isHost ? this.room.players.every(p=>this.connectedPlayers.has(p.id)) :
       this.connectedPlayers.has(this.room.host);
     const data={...this.room, ping:this.ping, pings, networkReady};
-    const key=JSON.stringify([data.teamSize,data.mode,data.players,data.matchId,data.closed,data.result,networkReady,Math.round((this.ping || 0)/20)]);
+    const key=JSON.stringify([data.teamSize,data.mode,data.format,data.players,data.matchId,data.closed,data.result,networkReady,Math.round((this.ping || 0)/20)]);
     if(key!==this.lastLobby) {this.lastLobby=key;this.emit('onLobby',data);}
   }
   async change(op,data={}) {
@@ -104,7 +104,7 @@ export class RoomNet {
   chooseHero(hero) {return this.change('hero',{hero});}
   async start() {
     if(this.isHost) {
-      const count=2*this.room.teamSize;
+      const count=this.room.format==='versus'?2:2*this.room.teamSize;
       if(this.room.players.length!==count) throw new Error('Aguarde a entrada de '+count+' jogadores.');
       if(!this.room.players.every(p=>this.connectedPlayers.has(p.id)))
         throw new Error('Aguarde a conexão de rede de todos os jogadores.');

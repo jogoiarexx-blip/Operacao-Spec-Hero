@@ -49,8 +49,13 @@ function spawn(s, p) {
 }
 export function selectHero(s, id, hero) {
   const p = s.players.find(p => p.id === id);
-  if (!p?.connected || s.phase !== 'prep' || !Object.hasOwn(HEROES, hero) ||
-      s.players.some(a => a !== p && a.team === p.team && a.hero === hero)) return false;
+  if (!p?.connected || s.phase !== 'prep' || !Object.hasOwn(HEROES, hero)) return false;
+  const occupied=s.players.find(a=>a!==p&&a.team===p.team&&a.hero===hero);
+  if(occupied){
+    if(s.format!=='versus'||p.bot||!occupied.bot)return false;
+    // Bots defer to their human teammate, preserving one of each operator.
+    livingHero(s,occupied,p.hero);
+  }
   const alive = p.alive;
   livingHero(s, p, hero);
   p.alive = alive;
@@ -102,23 +107,32 @@ function newCapsule() {
   return { ...CAPSULE_SPAWN, status: 'free', carrier: null, returnLeft: 0, changedTick: -1 };
 }
 
-export function createMatch(roster, { training = false, mode = 'ruptura', teamSize } = {}) {
+// Online versus reuses the same bot AI as solo training; only the host steps it.
+function validVersusRoster(roster){return roster.length===2&&roster.every(p=>typeof p.id==='string'&&p.id.length>0&&!p.bot)&&roster[0].id!==roster[1].id&&[0,1].every(team=>roster.filter(p=>p.team===team).length===1);}
+function fillTrainingSeats(roster,size,versus){
+ const seats=roster.map(p=>({...p}));
+ const names=[['Lume','Gaia','Sol'],['Cobalto','Vega','Lira']];
+ for(const team of [0,1]){
+  for(let i=seats.filter(p=>p.team===team).length;i<size;i++){
+   let id='treino-'+team+'-'+i;
+   while(seats.some(p=>p.id===id))id+='-bot';
+   seats.push({id,team,name:(versus?'BOT ':'')+names[team][i],hero:team===0?['risco','iris','duna'][i]:['duna','risco','iris'][i],bot:true});
+  }
+ }
+ return seats;
+}
+export function createMatch(roster, { training = false, mode = 'ruptura', teamSize, format='standard' } = {}) {
+  const versus=format==='versus';
+  if(versus&&!validVersusRoster(roster))throw new Error('Treino Versus exige um jogador real por equipe.');
+  training=training||versus;
   if (!Object.hasOwn(MODE_LIMITS, mode)) throw new Error('Modo de jogo inválido');
-  const size = teamSize ?? (roster.some(p => roster.filter(a => a.team === p.team).length >= 3) ? 3 : 2);
+  const size = teamSize ?? (versus?3:roster.some(p => roster.filter(a => a.team === p.team).length >= 3) ? 3 : 2);
+  if(versus&&size!==3)throw new Error('Treino Versus exige equipes 3v3.');
   if (size !== 2 && size !== 3) throw new Error('Formato de equipe inválido');
-  const s = { tick: 0, training, mode, teamSize: size, round: 1, attackTeam: 0, score: [0, 0], phase: '', timeLeft: 0,
+  const s = { tick: 0, training, format, mode, teamSize: size, round: 1, attackTeam: 0, score: [0, 0], phase: '', timeLeft: 0,
     players: [], core: null, effects: [], interact: null, message: '', reason: '', winner: null,
     lastWinner: null, effectSeq: 0, feed: [], feedSeq: 0 };
-  const seats = roster.map(p => ({ ...p }));
-  if (training) {
-    const names = [['Lume', 'Gaia', 'Sol'], ['Cobalto', 'Vega', 'Lira']];
-    for (const team of [0, 1]) {
-      for (let i = seats.filter(p => p.team === team).length; i < size; i++) {
-        seats.push({ id: 'treino-' + team + '-' + i, team, name: names[team][i],
-          hero: team === 0 ? ['risco', 'iris', 'duna'][i] : ['duna', 'risco', 'iris'][i], bot: true });
-      }
-    }
-  }
+  const seats=training?fillTrainingSeats(roster,size,versus):roster.map(p=>({...p}));
   for (const seat of seats) {
     if (![0, 1].includes(seat.team) || s.players.filter(p => p.team === seat.team).length >= size) continue;
     const available = Object.keys(HEROES).filter(h => !s.players.some(p => p.team === seat.team && p.hero === h));

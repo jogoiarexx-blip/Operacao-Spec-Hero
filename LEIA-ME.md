@@ -42,6 +42,12 @@ Em **Controles**, escolha Baixo, Médio, Alto (padrão) ou Ultra. Alto e Ultra a
 
 WASD move. Use o mouse para mirar e o botão esquerdo para disparar. Espaço pula, R recarrega, Shift e Q ativam as habilidades e E interage com objetivos. O botão central marca uma posição para o time. Esc abre o menu. Clique na arena para capturar o mouse. As setas também permitem mirar.
 
+## Treino Versus 3v3
+
+Em um servidor de salas ativo, escolha **Treino Versus 3v3**, selecione Ruptura, Controle de Setor ou Extração e crie a sala. Copie o convite e envie para um amigo. Cada equipe tem uma única vaga de jogador real e dois bots que entram automaticamente; os humanos podem escolher qualquer operador e confirmar prontidão. O anfitrião inicia quando os dois estiverem conectados. A simulação dos quatro bots roda no anfitrião e o placar é sincronizado pelo WebRTC. O modo mantém as regras do objetivo escolhido, as compras e habilidades; na preparação, os bots liberam o operador que seu jogador deseja selecionar.
+
+O Treino Versus é online: GitHub Pages e o HTML offline não oferecem o serviço de salas. Use o servidor Node/HTTPS descrito abaixo.
+
 ## Abrir uma sala privada
 
 1. Instale Node.js 22.13 ou superior no computador que hospedará o serviço de salas. No Windows, abra **Jogar-Windows.cmd**. Também é possível executar `npm start` na pasta extraída e abrir `http://localhost:8080`. As dependências já acompanham o jogo.

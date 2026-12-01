@@ -71,10 +71,12 @@ test('creation validates formats and stored rooms without settings retain the or
   const legacy=JSON.parse(record.payload);
   delete legacy.teamSize;
   delete legacy.mode;
+  delete legacy.format;
   DB.prepare('UPDATE limiar_rooms SET payload=? WHERE code=?').bind(JSON.stringify(legacy),code).run();
   const poll=await call('poll',{},host);
   assert.equal(poll.room.teamSize,2);
   assert.equal(poll.room.mode,'ruptura');
+  assert.equal(poll.room.format,'standard');
 });
 
 test('host waits for five guest connections in 3v3 and publishes the format at kickoff',async t=>{

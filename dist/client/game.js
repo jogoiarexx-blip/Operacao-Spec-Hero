@@ -1,7 +1,7 @@
 import { Arena } from './arena.js?v=iris01';
 import { updateHudFX, clearHudFX } from './specfx.js?v=vector02';
 import { weaponArt } from './weapon-art.js';
-import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=economy01';
+import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=versus01';
 import { HEROES, SITES, TERMINAL, WEAPONS, ECONOMY, weaponOf, canBuy } from './world.js?v=economy01';
 
 const STEP = 1 / 60;
@@ -67,7 +67,7 @@ export class Game {
     this.net = net;
     this.localId = localId;
     this.host = !net || net.isHost;
-    this.state = createMatch(roster, {training:!net, mode:options?.mode, teamSize:options?.teamSize});
+    this.state = createMatch(roster, {training:!net, format:options?.format??'standard',mode:options?.mode,teamSize:options?.teamSize});
     this.ui.arena.setAttribute('aria-label', 'Estação Maré Alta · '+(MODE_NAMES[this.state.mode] || MODE_NAMES.ruptura));
     this.running = true;
     this.gotSnapshot = this.host;
@@ -324,7 +324,7 @@ export class Game {
     if (state.phase !== 'prep' || !me?.connected) {
       this.onNotice?.('Troque de operador durante a preparação.'); return false;
     }
-    if (state.players.some(p=>p.id!==me.id && p.team===me.team && p.hero===hero)) {
+    if (state.players.some(p=>p.id!==me.id && p.team===me.team && p.hero===hero && !(state.format==='versus'&&p.bot))) {
       this.onNotice?.('Seu aliado está usando este operador.'); return false;
     }
     if (me.hero===hero) {this.pendingHero=null;return true;}
@@ -337,7 +337,7 @@ export class Game {
   receiveInput(id, input) {
     if (!this.running || !this.host || !input || id===this.localId) return;
     const p = this.state.players.find(p=>p.id===id);
-    if (!p?.connected) return;
+    if (!p?.connected || p.bot) return;
     if (input.hero && this.state.phase==='prep' && p.hero!==input.hero) selectHero(this.state,id,input.hero);
     this.peers.set(id,{input,at:performance.now()});
   }
@@ -353,7 +353,7 @@ export class Game {
     const me = state.players.find(p=>p.id===this.localId);
     if(this.pendingBuy&&(me.buySeq>=this.pendingBuy.seq||this.pendingBuy.round!==state.round)){this.pendingBuy=null;this.shopKey='';}
     if (state.phase!=='prep' || me.hero===this.pendingHero) this.pendingHero=null;
-    if (this.pendingHero && state.players.some(p=>p.team===me.team && p.id!==me.id && p.hero===this.pendingHero)) {
+    if (this.pendingHero && state.players.some(p=>p.team===me.team && p.id!==me.id && p.hero===this.pendingHero && !(state.format==='versus'&&p.bot))) {
       this.pendingHero=null;
       this.onNotice?.('Seu aliado selecionou este operador.');
     }
@@ -595,7 +595,7 @@ export class Game {
     this.write('score','ALIADOS <b>'+s.score[me.team]+'</b> · <b>'+s.score[enemy]+'</b> RIVAIS');
     const format=(s.teamSize || s.players.filter(p=>p.team===me.team).length)+'v'+(s.teamSize || s.players.filter(p=>p.team===enemy).length);
     const matchInfo = rupture ? 'RODADA '+s.round+'/6 · '+role : mode==='controle' ? '120 PONTOS' : '3 ENTREGAS';
-    this.write('status',MODE_NAMES[mode].toUpperCase()+' '+format+' · '+matchInfo+' &nbsp; / &nbsp; <strong>'+clock(s.timeLeft)+'</strong> &nbsp; / &nbsp; '+living(me.team)+' × '+living(enemy)+' VIVOS');
+    this.write('status',(s.format==='versus'?'VERSUS · ':'')+MODE_NAMES[mode].toUpperCase()+' '+format+' · '+matchInfo+' &nbsp; / &nbsp; <strong>'+clock(s.timeLeft)+'</strong> &nbsp; / &nbsp; '+living(me.team)+' × '+living(enemy)+' VIVOS');
     const mate=s.players.find(p=>p.id!==me.id && p.team===me.team && p.alive);
     const p=!me.alive && mate ? mate : me, hero=HEROES[p.hero], weapon=weaponOf(p);
     const key=action=>keyName(this.bindings[action]);
@@ -625,7 +625,7 @@ export class Game {
     else if (phase==='prep') {
       const mission=mode==='controle'?'Ocupe a zona ativa':mode==='extracao'?'Traga a cápsula à sua base':attack?'Instale o Núcleo em A ou B':'Defenda os reatores A e B';
       interaction='<strong>PREPARAÇÃO</strong> · '+mission;
-      const available=HERO_KEYS.map((hero,i)=>s.players.some(a=>a.id!==me.id && a.team===me.team && a.hero===hero)?null:(i+1)+' '+HEROES[hero].name).filter(Boolean);
+      const available=HERO_KEYS.map((hero,i)=>s.players.some(a=>a.id!==me.id && a.team===me.team && a.hero===hero && !(s.format==='versus'&&a.bot))?null:(i+1)+' '+HEROES[hero].name).filter(Boolean);
       brief='<kbd>B</kbd> Comprar armas · '+(me.credits??0)+' CR';
       if (available.length>1) brief+=' · Trocar operador: '+available.join(' · ');
     } else if (mode==='controle') {

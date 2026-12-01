@@ -1,8 +1,8 @@
-import { Game } from './game.js?v=iris01';
+import { Game } from './game.js?v=versus01';
 import { mountIrisPreview } from './iris-model.js?v=iris01';
 let closeIrisPreview=null;
 import { weaponArt } from './weapon-art.js';
-import { RoomNet } from './net.js';
+import { RoomNet } from './net.js?v=versus01';
 import { HEROES, WEAPONS } from './world.js?v=economy01';
 import { QUALITY, qualityOf } from './look.js';
 
@@ -100,7 +100,7 @@ $('closeDialog').onclick=dismiss;
 $('overlay').onclick=e=>{if(e.target===$('overlay'))dismiss();};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&currentDialog){e.preventDefault();e.stopImmediatePropagation();dismiss();}else if(e.key==='Tab'&&currentDialog){const items=[...$('overlay').querySelectorAll('button:not(:disabled),input,select')];if(!items.length)return;if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus();}}},true);
 function btn(id,text,primary=false){return '<button class="'+(primary?'cta':'secondary')+'" id="'+id+'">'+text+'</button>';}
-function setupControls(prefix) {
+function setupControls(prefix,versus=false) {
   function group(field, legend, choices) {
     const choicesHTML = choices.map(([value, label]) =>
       '<label class="match-choice"><input type="radio" data-match-field="'+field+'" name="'+prefix+'-'+field+'" value="'+value+'"'+
@@ -109,7 +109,7 @@ function setupControls(prefix) {
     return '<fieldset class="match-group"><legend>'+legend+'</legend><div class="match-options">'+choicesHTML+'</div></fieldset>';
   }
   return '<div class="match-settings">'+group('mode','Modo',Object.entries(modes).map(([id,m])=>[id,m.name]))+
-    group('teamSize','Equipes',[['3','3v3'],['2','2v2']])+'</div>';
+    (versus?'<p class="smallnote">3v3 · 1 jogador + 2 bots em cada equipe.</p>':group('teamSize','Equipes',[['3','3v3'],['2','2v2']]))+'</div>';
 }
 function rulesHTML(mode) {
   return '<dl class="mode-rules">'+modes[mode].rules.map(([label,rule])=>'<div><dt>'+label+'</dt><dd>'+rule+'</dd></div>').join('')+'</dl>';
@@ -125,8 +125,9 @@ function paintSetup() {
     input.checked = input.value === String(setup[input.dataset.matchField]);
   });
   if ($('openRoom')) {
-    $('openRoom').textContent = 'Criar sala '+setup.teamSize+'v'+setup.teamSize;
-    $('roomSummary').textContent = mode.description;
+    const versus=$('openRoom').dataset.format==='versus';
+    $('openRoom').textContent = versus?'Criar Treino Versus 3v3':'Criar sala '+setup.teamSize+'v'+setup.teamSize;
+    $('roomSummary').textContent = (versus?'Dois jogadores reais. Quatro bots. '+mode.description:mode.description);
   }
 }
 document.addEventListener('change', e=>{
@@ -196,23 +197,26 @@ if($('backToModes'))$('backToModes').onclick=()=>{cancelDeployment();$('train').
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&deployment&&!currentDialog&&!playing){e.preventDefault();cancelDeployment();$('train').focus();}});
 function pauseMenu(){if(!playing)return;dialog('pause',isTraining?'TREINO PAUSADO':'MENU DA PARTIDA','<p>'+(isTraining?'Volte à Estação Maré Alta quando estiver pronto.':'A partida continua enquanto este menu está aberto.')+'</p><div class="btnrow">'+btn('resume','Retomar',true)+btn('keyhelp','Controles')+btn('exitMatch','Sair da partida')+'</div>');$('resume').onclick=()=>{hide();game.resume();};$('keyhelp').onclick=controls;$('exitMatch').onclick=exitMatch;}
 function result(state,online){const sc=state.score;home();const title=sc?'RESULTADO FINAL':'PARTIDA ENCERRADA';dialog('result',title,(sc?'<p class="roomcode">'+Number(sc[0])+' × '+Number(sc[1])+'</p>':'')+'<p>'+escapeHTML(state.reason||'Partida concluída.')+'</p><div class="btnrow">'+(online?(net?.isHost && !room?.closed?btn('again','Voltar à sala',true):''):btn('again','Treinar novamente',true))+btn('out','Menu principal')+'</div>');if($('again'))$('again').onclick=online?()=>run(()=>net.rematch()):openDeployment;$('out').onclick=online?leaveRoom:home;}
-function onlineMenu(invite='') {
+function onlineMenu(invite='',format='standard') {
+  const versus=format==='versus', title=versus?'TREINO VERSUS 3v3':'SALA PRIVADA';
   if(location.hostname.endsWith('.github.io')) {
-    dialog('online-unavailable','SALA PRIVADA','<p>O modo online precisa de um servidor de salas. O GitHub Pages hospeda apenas arquivos estáticos. O campo de treino com bots está disponível nesta versão.</p><div class="btnrow">'+btn('offlineTrain','Iniciar treino',true)+btn('backOffline','Voltar')+'</div>');
+    dialog('online-unavailable',title,'<p>O modo online precisa de um servidor de salas. O GitHub Pages hospeda apenas arquivos estáticos. O campo de treino com bots está disponível nesta versão.</p><div class="btnrow">'+btn('offlineTrain','Iniciar treino',true)+btn('backOffline','Voltar')+'</div>');
     $('offlineTrain').onclick=openDeployment;$('backOffline').onclick=hide;return;
   }
   if(net?.code&&room){lobby(room);return;}
-  dialog('online','SALA PRIVADA',setupControls('room')+'<p id="roomSummary"></p><div class="btnrow">'+
+  dialog('online',title,setupControls('room',versus)+'<p id="roomSummary"></p><div class="btnrow">'+
     btn('openRoom','Criar sala',true)+'</div><hr><form id="joinForm"><label for="roomCode">Entrar por código</label>'+
     '<input id="roomCode" placeholder="Código de seis caracteres" maxlength="6" required autocomplete="off" spellcheck="false">'+
     '<div class="btnrow">'+btn('joinRoom','Entrar na sala')+'</div></form><p class="formerr" role="status" id="formErr"></p>');
+  $('openRoom').dataset.format=format;
   paintSetup();
   $('roomCode').value=invite;
-  $('openRoom').onclick=()=>connect(true);
-  $('joinForm').onsubmit=e=>{e.preventDefault();connect(false,$('roomCode').value.trim().toUpperCase());};
+  $('openRoom').onclick=()=>connect(true,'',format);
+  $('joinForm').onsubmit=e=>{e.preventDefault();connect(false,$('roomCode').value.trim().toUpperCase(),format);};
 }
 $('online').onclick=()=>onlineMenu();
-async function connect(create,code=''){
+$('versus').onclick=()=>onlineMenu('','versus');
+async function connect(create,code='',format='standard'){
  if(net)return;
  for(const b of $('modalContent').querySelectorAll('button,input'))b.disabled=true;
  const client=new RoomNet({
@@ -222,16 +226,18 @@ async function connect(create,code=''){
   onStatus:s=>{if(s)notify(s);},onResult:r=>{if(net===client)result(r,true);},
   onEnd:s=>{if(net!==client||currentDialog==='result')return;leaveRoom();notify(s);}
  });net=client;
- try{await (create?client.create({name,hero,...setup}):client.join(code,{name,hero}));}
- catch(e){client.close();if(net===client)net=null;onlineMenu(code);$('formErr').textContent=e.message;}
+ try{await (create?client.create({name,hero,...setup,format,teamSize:format==='versus'?3:setup.teamSize}):client.join(code,{name,hero}));}
+ catch(e){client.close();if(net===client)net=null;onlineMenu(code,format);if($('formErr'))$('formErr').textContent=e.message;}
 }
 function leaveRoom(){const old=net;net=null;room=null;old?.close();home();if(location.search.includes('sala='))history.replaceState(null,'',location.pathname);}
-async function copyInvite(){const uri=new URL(location.href);uri.search='';uri.searchParams.set('sala',net.code);try{await navigator.clipboard.writeText(uri.href);notify('Convite copiado.');}catch{$('inviteFallback').hidden=false;$('inviteFallback').value=uri.href;$('inviteFallback').select();}}
+async function copyInvite(){const uri=new URL(location.href);uri.search='';uri.searchParams.set('sala',net.code);if(room?.format==='versus')uri.searchParams.set('treino','versus');try{await navigator.clipboard.writeText(uri.href);notify('Convite copiado.');}catch{$('inviteFallback').hidden=false;$('inviteFallback').value=uri.href;$('inviteFallback').select();}}
 function lobby(data){
  if(!net||data.closed)return;
  const me=data.players.find(p=>p.id===net.id);if(!me)return;
  const teamSize = data.teamSize === 3 ? 3 : 2;
- const capacity = teamSize * 2;
+ const versus=data.format==='versus';
+ const humanSlots=versus?1:teamSize;
+ const capacity=humanSlots*2;
  const mode = modes[knownMode(data.mode)];
  const allReady = data.players.length === capacity && data.players.every(p=>p.ready);
  const waitingForNetwork = net.isHost && allReady && data.networkReady === false;
@@ -239,8 +245,9 @@ function lobby(data){
    const members = data.players.filter(p=>p.team===t);
    const occupied = members.map(p=>'<p>'+escapeHTML(p.name)+(p.id===me.id?' (você)':'')+' · '+HEROES[p.hero].name+
      (p.ready?' <span class="ready-check" aria-label="Pronto">✓</span>':'')+'</p>').join('');
-   const vacant = Array.from({length:teamSize-members.length},()=>'<p class="smallnote">Vaga livre</p>').join('');
-   return '<section><h3>Equipe '+(t+1)+'</h3>'+occupied+vacant+'</section>';
+   const vacant = Array.from({length:Math.max(0,humanSlots-members.length)},()=>'<p class="smallnote">'+(versus?'Aguardando jogador':'Vaga livre')+'</p>').join('');
+   const bots=versus?Array.from({length:2},()=>'<p class="smallnote">BOT · IA <span aria-label="Pronto">✓</span></p>').join(''):'';
+   return '<section><h3>Equipe '+(t+1)+'</h3>'+occupied+vacant+bots+'</section>';
  }).join('');
  const heroOptions = Object.entries(HEROES).map(([id,h])=>{
    const taken = data.players.some(p=>p.team===me.team && p.id!==me.id && p.hero===id);
@@ -248,16 +255,16 @@ function lobby(data){
  }).join('');
  const roomStatus = waitingForNetwork ? 'Conectando jogadores…' :
    (me.ready?'Sua prontidão está confirmada.':'Confirme a prontidão para iniciar.');
- dialog('lobby','SALA PRIVADA','<p class="lobby-mode">'+mode.name+' <span>'+teamSize+'v'+teamSize+'</span></p>'+
+ dialog('lobby',versus?'TREINO VERSUS':'SALA PRIVADA','<p class="lobby-mode">'+mode.name+' <span>'+teamSize+'v'+teamSize+'</span></p>'+(versus?'<p>Duelo entre dois jogadores. Cada equipe recebe dois bots automaticamente.</p>':'')+
    '<p>Código de convite <button id="copyCode" class="roomcode">'+escapeHTML(data.code)+'</button></p>'+
    '<div class="teamlist">'+teams+'</div><p class="panel-label">SELECIONE SEU AGENTE</p><div class="room-agent-grid" role="group" aria-label="Operadores da sala">'+heroOptions+'</div>'+
-   '<div class="btnrow">'+btn('ready',me.ready?'Cancelar prontidão':'Estou pronto',!me.ready)+btn('swap','Trocar equipe')+
+   '<div class="btnrow">'+btn('ready',me.ready?'Cancelar prontidão':'Estou pronto',!me.ready)+(versus?'':btn('swap','Trocar equipe'))+
    btn('invite','Copiar convite')+'</div>'+(net.isHost?'<div class="btnrow"><button id="startRoom" class="cta" '+
      (allReady&&!waitingForNetwork?'':'disabled')+'>Iniciar partida</button></div>':'')+
    '<input id="inviteFallback" readonly hidden aria-label="Link de convite"><p class="smallnote">'+data.players.length+'/'+capacity+
-   ' jogadores · '+(Number.isFinite(data.ping)?Math.round(data.ping)+' ms · ':'')+roomStatus+
+   (versus?' jogadores reais · 4 bots · ':' jogadores · ')+(Number.isFinite(data.ping)?Math.round(data.ping)+' ms · ':'')+roomStatus+
    '</p><p class="formerr" role="status" id="formErr"></p>');
- $('invite').onclick=copyInvite;$('copyCode').onclick=copyInvite;$('ready').onclick=()=>run(()=>net.ready(!me.ready));$('swap').onclick=()=>run(()=>net.chooseTeam(1-me.team));$('modalContent').querySelectorAll('[data-room-agent]').forEach(b=>b.onclick=()=>run(()=>net.chooseHero(b.dataset.roomAgent)));if($('startRoom'))$('startRoom').onclick=()=>run(()=>net.start());
+ $('invite').onclick=copyInvite;$('copyCode').onclick=copyInvite;$('ready').onclick=()=>run(()=>net.ready(!me.ready));if($('swap'))$('swap').onclick=()=>run(()=>net.chooseTeam(1-me.team));$('modalContent').querySelectorAll('[data-room-agent]').forEach(b=>b.onclick=()=>run(()=>net.chooseHero(b.dataset.roomAgent)));if($('startRoom'))$('startRoom').onclick=()=>run(()=>net.start());
 }
 paintHead();paintCards();paintSetup();paintSelected();
-const invitation=new URLSearchParams(location.search).get('sala');if(invitation)onlineMenu(invitation.toUpperCase());
+const params=new URLSearchParams(location.search),invitation=params.get('sala');if(invitation)onlineMenu(invitation.toUpperCase(),params.get('treino')==='versus'?'versus':'standard');
