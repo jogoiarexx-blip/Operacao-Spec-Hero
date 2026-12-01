@@ -1,4 +1,4 @@
-import { Arena } from './arena.js';
+import { Arena } from './arena.js?v=ads01';
 import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer } from './sim.js';
 import { HEROES, SITES, TERMINAL } from './world.js';
 
