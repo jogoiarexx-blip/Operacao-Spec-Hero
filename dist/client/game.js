@@ -1,4 +1,5 @@
-import { Arena } from './arena.js?v=weaponart01';
+import { Arena } from './arena.js?v=vfxweaponart01';
+import { updateHudFX, clearHudFX } from './specfx.js?v=vfx01';
 import { weaponArt } from './weapon-art.js';
 import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=economy01';
 import { HEROES, SITES, TERMINAL, WEAPONS, ECONOMY, weaponOf, canBuy } from './world.js?v=economy01';
@@ -246,6 +247,7 @@ export class Game {
     if (document.pointerLockElement === this.ui.arena) document.exitPointerLock?.();
     this.locked = false; this.paused = false;
     this.clearInput();
+    clearHudFX(this);
     this.renderer?.dispose();
     this.renderer = null;
     this.ui.game.hidden = true;
@@ -499,6 +501,7 @@ export class Game {
     const local=viewState.players.find(p=>p.id===me.id);
     this.effects(viewState,local);
     this.drawHud(viewState,local);
+    updateHudFX(this,viewState,local,dt);
   }
 
   effects(s,p) {

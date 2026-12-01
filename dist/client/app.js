@@ -1,4 +1,4 @@
-import { Game } from './game.js?v=weaponart01';
+import { Game } from './game.js?v=vfxweaponart01';
 import { weaponArt } from './weapon-art.js';
 import { RoomNet } from './net.js';
 import { HEROES, WEAPONS } from './world.js?v=economy01';
