@@ -32,6 +32,18 @@ export const HEROES = {
     crit: 1.75, ultRate: 4, ultimate: 'Maré vital' }
 };
 
+
+export const ECONOMY = Object.freeze({start:1200,cap:9000,kill:300,win:1400,loss:1000,objective:300});
+export const WEAPONS = Object.freeze({
+  service: Object.freeze({name:'Pistola de serviço',price:0,category:'Pistola',model:'iris',ammo:12,damage:24,cadence:.35,reload:1.35,crit:1.6,range:45,pellets:1,burst:1}),
+  arc: Object.freeze({name:'Pistola de arco',price:500,category:'Pistola',model:'iris',ammo:16,damage:41,cadence:.23,reload:1.4,crit:1.75,range:65,pellets:1,burst:1}),
+  fragment: Object.freeze({name:'Conversor de fragmentos',price:900,category:'Escopeta',model:'duna',ammo:12,damage:18,cadence:.39,reload:1.65,crit:1.5,range:16,pellets:5,burst:1}),
+  carbine: Object.freeze({name:'Carabina de rajadas',price:1600,category:'Carabina',model:'risco',ammo:27,damage:30,cadence:.34,reload:1.55,crit:1.75,range:65,pellets:1,burst:3})
+});
+export const weaponOf = p => Object.hasOwn(WEAPONS,p?.weaponId)?WEAPONS[p.weaponId]:WEAPONS.service;
+export const canBuy = (s,p) => !!(p?.connected && (s.phase==='prep' && p.alive ||
+  s.mode!=='ruptura' && s.phase==='live' && !p.alive && p.respawnLeft>0));
+
 const palette = { building: '#536d76', tank: '#54848a', crate: '#a17850', barrier: '#819398' };
 function block(id, kind, x, z, w, d, h, label) {
   return { id, kind, x, z, w, d, h, color: palette[kind], ...(label && { label }) };
