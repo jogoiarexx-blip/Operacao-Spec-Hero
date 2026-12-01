@@ -1,6 +1,8 @@
 import { BLOCKS, GATE, TERMINAL, BOUNDS, SITES, HEROES, weaponOf } from './world.js?v=economy01';
 import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js';
 
+import { WEAPON_ART } from './weapon-art.js';
+
 const T = window.THREE;
 // Roughness, metalness, wear scale and wear strength for each paint.
 const SURFACE = {
@@ -452,55 +454,65 @@ function gunProfile(points,width,material,bevel=.017) {
   geo.translate(0,0,-width/2); geo.rotateY(Math.PI/2);
   return new T.Mesh(geo,material);
 }
-function weapon(a,hero) {
-  const root=new T.Group(), tube=new T.Group(), accent=HERO[hero]||HERO.risco;
-  root.add(tube);
-  const shape=(p,w,c,bevel,dx=0,dy=0,dz=0)=>{
-    const m=gunProfile(p,w,a.gear(c),bevel);m.position.set(dx,dy,dz);tube.add(m);return m;
-  };
+// Each weapon uses an independent silhouette, volumes and finish. Only the hands and basic geometry are shared.
+function weapon(a,id) {
+  const root=new T.Group(), art=WEAPON_ART[id]||WEAPON_ART.service;
+  const accent=art.accent, pistol=id==='service'||id==='arc';
+  const all=art.parts.flatMap(part=>part[1]);
+  const min=Math.min(...all.map(p=>p[0])),max=Math.max(...all.map(p=>p[0]));
+  const origin=pistol?96:94, unit=art.length/(max-min);
+  const vert=art.sight/(66-22);
+  const forward=x=>(x-origin)*unit, up=y=>(66-y)*vert;
   const box=(c,x,y,z,w,h,d,rx=0,ry=0,rz=0)=>{
-    const m=new T.Mesh(a.cube,a.gear(c));m.position.set(x,y,z);m.scale.set(w,h,d);m.rotation.set(rx,ry,rz);tube.add(m);return m;
+    const m=new T.Mesh(a.cube,a.gear(c));m.position.set(x,y,z);m.scale.set(w,h,d);m.rotation.set(rx,ry,rz);root.add(m);return m;
   };
-  // Rear stock, ceramic shell, exposed receiver, energy cell and front barrel shroud.
-  const length=hero==='iris'?.67:hero==='duna'?.90:1.0, wide=hero==='duna'?1.27:hero==='iris'?.87:1;
-  shape([[-.32,.005],[-.29,.13],[-.07,.17],[.16,.13],[.18,.015],[.02,-.045],[-.26,-.10]],.165,'dark');
-  shape([[-.13,.13],[-.06,.205],[.16,.215],[.29,.176],[.52,.17],[.58,.09],[.52,-.045],[.27,-.07],[.14,-.016],[-.13,.006]],.166,'white');
-  shape([[-.09,.08],[.03,.164],[.19,.16],[.26,.107],[.52,.101],[.55,.06],[.49,.027],[.19,.058],[.12,.02],[-.06,.02]],.184,'blue',.007);
-  shape([[.09,.028],[.22,.03],[.19,-.17],[.1,-.2],[.042,-.16]],.11,'dark',.01);
-  shape([[.24,-.013],[.40,.002],[.42,-.19],[.31,-.23],[.245,-.18]],.123,'steel',.013);
-  for(let i=0;i<3;i++)box('trim',0,-.07-i*.043,-.33,.141,.015,.125);
-  if(hero==='iris'){
-    shape([[.44,.115],[.52,.19],[.74,.19],[.78,.13],[.70,.08]],.14,'side',.011);
-    box('aqua',0,.17,-.67,.114,.022,.17);
-  } else {
-    shape([[.45,.14],[.51,.18],[.77,.18],[.88,.11],[.87,.045],[.73,.005],[.52,.02]],.145,hero==='duna'?'orange':'steel',.012);
-    for(let k=0;k<4;k++)box('dark',0,.13,-.56-k*.058,.165,.064,.024,0,0,.12);
+  const metal=(color)=>{
+    if(!a.gears.has('weapon-'+color)){
+      const mat=new T.MeshStandardMaterial({color:new T.Color(color).convertSRGBToLinear(),roughness:.45,metalness:.42,envMapIntensity:.6});
+      a.gears.set('weapon-'+color,mat);
+    }
+    return a.gears.get('weapon-'+color);
+  };
+  const widths={service:[.115,.126,.104,.108,.096,.024],arc:[.164,.176,.181,.114,.12,.10,.027],fragment:[.14,.235,.246,.25,.17,.13,.19,.13,.026],carbine:[.11,.115,.17,.15,.091,.11,.12,.125,.183,.125,.026]};
+  art.parts.forEach(([color,pts],i)=>{
+    const width=widths[id]?.[i]||.12;
+    const emissive=color===accent||['#72dcea','#8dfff1','#b9f279','#ffd08c'].includes(color);
+    const mesh=gunProfile(pts.map(([x,y])=>[forward(x),up(y)]),width,emissive?a.gear(color):metal(color),.006);
+    root.add(mesh);
+  });
+  // Fine surface details make the service pistol, energy pistol, heavy converter and carbine readable at a glance.
+  const detail=(color,x,y,w,h,depth)=>{for(const side of [-1,1])box(color,side*depth,up(y),-forward(x),.008,h,w);};
+  if(id==='service'){
+    for(let i=0;i<5;i++)detail('dark',68+i*3,39,.007,.038,.069);
+    detail('trim',142,51,.047,.023,.062);
+  }else if(id==='arc'){
+    for(let i=0;i<4;i++)detail('aqua',101+i*12,48,.02,.027,.10);
+    detail('white',166,68,.058,.018,.09);
+  }else if(id==='fragment'){
+    for(let i=0;i<4;i++)detail('dark',150+i*13,35,.028,.028,.126);
+    for(const side of [-1,1])box('orange',side*.127,up(55),-forward(148),.02,.10,.24);
+  }else{
+    for(let i=0;i<5;i++)detail('trim',165+i*12,50,.025,.022,.084);
+    for(const side of [-1,1])box('lime',side*.095,up(50),-forward(113),.012,.055,.085,0,0,.15);
   }
-  for(const s of [-1,1]){
-    box(accent,s*.094,.098,-.096,.009,.020,.16);
-    box('trim',s*.092,.062,.026,.012,.025,.034);
+  // The sight has an open center, aligned to the existing ADS camera.
+  const rear=forward(pistol?73:112),sight=art.sight;
+  for(const side of [-1,1])box('steel',side*.052,sight-.018,-rear,.023,.05,.038);
+  box('steel',0,sight-.048,-rear,.125,.021,.04);
+  const tip=forward(max-10);
+  box(accent,0,sight-.009,-tip,.019,.025,.028);
+  box('black',.02,-.12,.035,.15,.20,.19,-.25,0,-.10);
+  box('deep',.07,-.31,.22,.18,.22,.43,-.30,0,-.12);
+  if(!pistol){
+    box('black',-.045,-.12,-forward(165),.15,.16,.19,-.1,0,.16);
+    box('deep',-.12,-.31,-forward(110),.16,.22,.42,-.35,0,.23);
+  }else{
+    box('black',-.04,-.15,.10,.13,.16,.20,-.15,0,.20);
+    box('deep',-.09,-.31,.25,.15,.21,.36,-.35,0,.18);
   }
-  const barrel=new T.Mesh(a.cylinder,a.gear('dark'));barrel.rotation.x=Math.PI/2;
-  barrel.scale.set(.106,.22,.106);barrel.position.set(0,.086,-.87);tube.add(barrel);
-  const muzzle=new T.Mesh(a.cylinder,a.gear('steel'));muzzle.rotation.x=Math.PI/2;muzzle.scale.set(.144,.082,.144);muzzle.position.set(0,.086,-.97);tube.add(muzzle);
-  const bore=new T.Mesh(a.cylinder,a.gear('black'));bore.rotation.x=Math.PI/2;bore.scale.set(.084,.012,.084);bore.position.set(0,.086,-1.014);tube.add(bore);
-  box('dark',0,.218,-.185,.14,.021,.255);
-  for(let j=0;j<4;j++)box('trim',0,.237,-.10-j*.055,.13,.016,.017);
-  for(const s of [-1,1])box('steel',s*.067,.273,-.20,.024,.109,.056,0,0,-s*.18);
-  // Open rear notch: leave the center unobstructed for the front sight.
-  box('steel',0,.243,-.20,.123,.020,.056);
-  box(accent,0,.263,-.69,.021,.048,.034);
-  // Separate glove, forearm and armor panels give the near edge a readable silhouette.
-  box('black',.016,-.135,-.04,.165,.17,.18,-.40,0,-.14);
-  shape([[-.46,-.43],[-.39,-.26],[-.18,-.14],[.0,-.12],[-.05,-.235],[-.34,-.45]],.164,'deep',.022,.04);
-  shape([[-.36,-.32],[-.31,-.235],[-.15,-.16],[-.10,-.18],[-.19,-.26]],.177,'side',.012,.04);
-  box('black',-.045,-.112,-.44,.152,.14,.17,-.13,0,.15);
-  shape([[-.10,-.56],[.02,-.39],[.30,-.19],[.41,-.12],[.47,-.17],[.25,-.33],[.08,-.56]],.132,'deep',.017,-.08);
-  box(accent,-.148,-.29,-.23,.025,.04,.1,-.7);
-  tube.scale.set(wide,1,length);
-  const flash=new T.Mesh(new T.OctahedronGeometry(1,0),new T.MeshBasicMaterial({color:new T.Color('#ffe49c').multiplyScalar(2.6),toneMapped:false}));
-  flash.position.set(0,.089,-1.11);flash.scale.set(.086,.068,.19);flash.visible=false;tube.add(flash);
-  root.userData.flash=flash;return root;
+  const flash=new T.Mesh(new T.OctahedronGeometry(1,0),new T.MeshBasicMaterial({color:new T.Color(id==='arc'?'#a8faff':'#ffe49c').multiplyScalar(2.6),toneMapped:false}));
+  flash.position.set(0,up(id==='service'?45:52),-forward(max)-.045);flash.scale.set(.086,.068,.19);flash.visible=false;root.add(flash);
+  root.userData.flash=flash;root.userData.sight=sight;return root;
 }
 // Every operator owns its materials so that a hit flash or a hologram fade never leaks onto others.
 function avatar(a,hero,ally,holo=false) {
@@ -883,8 +895,8 @@ export class Arena {
     const yaw=local===own?(view.yaw??own.yaw??0):(local.yaw||0),pitch=local===own?(view.pitch??own.pitch??0):(local.pitch||0);
     dt=clamp(dt||1/60,.001,.1);this.clock+=dt;
     const ads=own===local&&own.alive&&!own.reloadLeft?clamp(view.ads||0,0,1):0;
-    const equipped=weaponOf(local),model=equipped.model;
-    const fov=69-(model==='risco'?23:model==='duna'?17:19)*ads;
+    const equipped=weaponOf(local),model=Object.hasOwn(WEAPON_ART,local.weaponId)?local.weaponId:'service',art=WEAPON_ART[model];
+    const fov=69-art.zoom*ads;
     if(this.software){this.software.render(state,local,yaw,pitch,this.clock,!!view.reduceMotion,ads,fov);return;}
     this.resize();
     if(Math.abs(this.camera.fov-fov)>.001){this.camera.fov=fov;this.camera.updateProjectionMatrix();}
@@ -920,7 +932,7 @@ export class Arena {
     const reload=local.reloadLeft>0?Math.min(1,Math.sin(Math.min(1,local.reloadLeft/equipped.reload)*Math.PI)*1.9):0;
     const hip=1-ads;
     this.gun.position.set((.315*hip+Math.sin(this.stride)*.012*this.walk*motion-this.sway*.6*hip)*Math.min(1,this.camera.aspect/1.25),
-      -.245*hip-.287*ads+(Math.cos(this.stride*2)*.007*this.walk+.003*Math.sin(this.clock*1.6)-reload*.13)*motion,
+      -.245*hip-art.sight*ads+(Math.cos(this.stride*2)*.007*this.walk+.003*Math.sin(this.clock*1.6)-reload*.13)*motion,
       -.54-.10*ads+this.kick*.067*motion);
     this.gun.rotation.set(.018*hip+(this.kick*.073-reload*.34)*motion,.14*hip+reload*.24*motion+this.sway*hip,-.055*hip+reload*.42*motion+this.sway*1.4*hip);
     this.gun.visible=!!local.alive;
@@ -1119,32 +1131,20 @@ class DeckView {
     b(.18,1.07,-.18,.12,.13,.48,PALETTE.dark);
   }
   gun(p,state,time,reduced,ads=0){
-    const g=this.ctx,s=this.h/720,accent=HERO[weaponOf(p).model]||HERO.risco;
-    const shot=state.tick-p.shotTick<6,reload=clamp(p.reloadLeft||0,0,1), bob=reduced?0:Math.sin(time*1.4)*1.4;
-    g.save();g.translate(this.w*.5,this.h*.5);g.scale(s,s);g.translate(Math.min(0,(this.w/this.h-1.55)*52),bob+(reduced?0:reload*55+(shot?6:0)));
-    g.rotate(reduced?0:reload*.16);
-    g.translate(-260*ads,-89*ads);
-    const part=(c,...coords)=>{
-      g.fillStyle=c;g.beginPath();for(let i=0;i<coords.length;i+=2)i?g.lineTo(coords[i],coords[i+1]):g.moveTo(coords[i],coords[i+1]);g.closePath();g.fill();
-    };
-    part(PALETTE.deep,100,373,139,271,188,207,233,205,270,240,189,372);
-    part(PALETTE.black,164,235,173,190,205,166,256,174,263,208,230,248,190,255);
-    part(PALETTE.dark,61,69,78,61,154,96,143,132,90,111);
-    part(PALETTE.trim,63,66,81,57,155,91,142,105);
-    if(shot)part('#ffe49c',71,72,48,45,62,51,53,33,78,59,80,70);
-    part(PALETTE.steel,104,89,138,72,224,113,232,151,186,181,124,135);
-    part(PALETTE.side,106,89,138,72,232,115,204,125);
-    part(PALETTE.dark,141,131,191,153,194,233,168,219);
-    part(PALETTE.white,154,103,190,87,260,116,292,128,347,143,419,189,437,217,383,245,282,200,219,178,171,146);
-    part(PALETTE.blue,166,120,207,133,242,141,296,154,398,205,401,226,312,192,265,176,218,171,180,149);
-    part(PALETTE.steel,199,160,249,180,264,231,239,254,218,242);
-    part(PALETTE.black,285,186,333,197,358,245,328,279,292,255);
-    part(PALETTE.deep,332,211,367,206,411,227,493,262,579,342,579,391,437,392,387,327,334,287);
-    part(PALETTE.trim,341,218,372,214,417,237,466,260,471,275,394,249);
-    part(accent,194,140,231,151,231,156,195,145);
-    part(PALETTE.black,244,116,241,87,248,79,265,80,279,93,283,119,276,120,270,96,262,88,253,88,251,113);
-    part(PALETTE.aqua,253,86,263,86,269,91,264,92,257,89);
-    for(let k=0;k<4;k++)part(PALETTE.dark,126+k*9,84+k*4,131+k*9,81+k*4,141+k*9,89+k*4,137+k*9,92+k*4);
+    const g=this.ctx,scale=this.h/720,art=WEAPON_ART[p.weaponId]||WEAPON_ART.service;
+    const shot=state.tick-p.shotTick<6,reload=clamp(p.reloadLeft||0,0,1);
+    const motion=reduced?0:1;
+    g.save();g.translate(this.w*.5,this.h*.5);g.scale(scale,scale);
+    g.translate(215*(1-ads),108*(1-ads)+48*reload*motion+(shot?6:0)*motion);
+    g.rotate(.36*(1-ads)+reload*.12*motion);
+    const draw=(color,pts)=>{g.fillStyle=color;g.strokeStyle='#13212c';g.lineWidth=1.3;g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();g.stroke();};
+    // Stylized perspective projection of the same profiles used by the 3D model.
+    const origin=art.length<.8?96:94;
+    const k=art.length<.8?1.35:1.7;
+    draw('#253d50',[[25,95],[78,81],[137,226],[83,280],[30,214]]);
+    draw('#101e2b',[[4,52],[49,52],[72,97],[31,115],[-5,83]]);
+    for(const [c,pts] of art.parts)draw(c,pts.map(([x,y])=>[(origin-x)*k,(y-22)*k]));
+    if(shot){const x=(origin-Math.max(...art.parts.flatMap(p=>p[1].map(q=>q[0]))))*k;draw('#ffe49c',[[x,30],[x-28,18],[x-18,38],[x-38,50],[x,46]]);}
     g.restore();
   }
   render(state,p,yaw,pitch,time,reduced,ads=0,fov=69){
