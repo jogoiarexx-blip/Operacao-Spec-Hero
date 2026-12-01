@@ -249,3 +249,9 @@ body.command-lobby{background:#0d121a}
 .buy-panel footer{display:block;line-height:1.5;margin:12px 0 0;font-size:11px;letter-spacing:0;text-transform:none}
 .credit-label{font:700 15px var(--mono);color:#edc98d;margin-bottom:7px}
 @media(max-width:580px){.buy-panel header .secondary{font-size:11px;padding:6px}.buy-grid{gap:6px}.buy-card{padding:10px;gap:5px}.buy-card strong{font-size:18px}.buy-card span{font-size:10px}.buy-open{top:106px}}
+
+/* Lightweight SVG weapon catalog previews. */
+.buy-card .weapon-art,.arsenal-entry .weapon-art{display:block;width:100%;height:clamp(70px,12vh,110px);background:radial-gradient(ellipse at 50% 60%,#2c3c4d,#121b27 75%);border-bottom:1px solid #354455;flex-shrink:0}
+.arsenal-entry .weapon-art{height:76px;margin-bottom:7px}
+.buy-card:disabled:not(.equipped) .weapon-art{filter:saturate(.4)}
+@media(max-height:700px){.buy-card .weapon-art{height:64px}.buy-card{padding:10px;gap:5px}}
