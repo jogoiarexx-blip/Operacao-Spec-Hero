@@ -172,3 +172,53 @@ body.command-lobby{background:#0d121a}
 @media(prefers-reduced-motion:reduce){.command-lobby .card img{transition:none}}
 @media(max-width:1080px){.command-lobby .command-grid{grid-template-columns:240px minmax(0,1fr)}.command-lobby .operator-showcase{grid-column:1/-1;min-height:165px;border-left:0;border-top:1px solid #354151;padding:18px 24px;align-items:flex-start}.command-lobby #selectedPortrait{left:auto;right:0;width:48%;object-position:center 23%}.command-lobby .operator-showcase:before{background:linear-gradient(90deg,#131e2c 0%,#131e2c 38%,transparent 80%)}.command-lobby .operator-showcase .panel-label{position:static;padding:0;background:none;border:0;margin-bottom:9px}.command-lobby .agent-stats{margin:4px 0;padding:5px 0}.command-lobby .operator-showcase h2{font-size:32px}}
 @media(max-width:680px){.command-lobby .topbar{height:auto;min-height:62px;gap:8px;flex-wrap:wrap;padding-top:9px}.command-lobby .topbar nav{order:3;width:100%;height:42px;justify-content:space-between;gap:4px}.command-lobby .topbar nav button{font-size:11px;letter-spacing:.2px;padding-inline:4px}.command-lobby .topbar nav svg{display:none}.command-lobby .command-heading small{font-size:9px;letter-spacing:.7px}.command-lobby .local-status{font-size:8px;padding:6px}.command-lobby .command-grid{grid-template-columns:minmax(0,1fr)}.command-lobby .mission-panel{grid-row:2;padding:17px;border:0;border-top:1px solid #354151}.command-lobby .launcher-setup .match-settings{grid-template-columns:minmax(0,1fr) 100px;gap:10px}.command-lobby .launcher-setup .match-group:last-child .match-options{grid-template-columns:1fr}.command-lobby .mission-panel .hero-actions{grid-template-columns:1fr 1fr}.command-lobby .mission-panel .hero-actions button{font-size:12px;padding:10px 7px}.command-lobby .command-grid .feature{grid-row:1;min-height:310px}.command-lobby .feature-inner{padding:18px 20px 24px}.command-lobby .feature h1{font-size:43px}.command-lobby .feature h1.long-title{font-size:34px}.command-lobby .operator-showcase{grid-row:3}.command-lobby .cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.command-lobby .card{height:116px;padding:7px}.command-lobby .card img{width:100%;object-position:center 25%}.command-lobby .card:before{background:linear-gradient(0deg,#0c131cee 0%,#0c131c33 70%)}.command-lobby .card strong{font-size:19px}.command-lobby .card small{font-size:8px;letter-spacing:0}.command-lobby .operators h2{font-size:22px}}
+
+
+/* v0.6: mode-first lobby and dedicated deployment screen */
+.command-lobby .flow-steps{display:flex;gap:9px;align-items:center;margin:0 0 15px;font:700 11px var(--mono);color:#8596a9;letter-spacing:.6px}
+.command-lobby .flow-steps b{color:#ff927e}
+.command-lobby .flow-steps i{font-style:normal;color:#66788c}
+.command-lobby .home-grid{grid-template-columns:minmax(265px,.74fr) minmax(0,1.9fr);min-height:510px}
+.command-lobby .home-grid .feature{min-height:510px}
+.command-lobby .home-grid .feature h1{font-size:clamp(55px,6.1vw,100px)}
+.command-lobby .home-grid .feature h1.long-title{font-size:clamp(35px,4.5vw,70px)}
+.command-lobby .home-grid .feature-inner{padding:32px clamp(24px,4vw,58px) 42px}
+.command-lobby .home-grid .feature-shade{background:linear-gradient(0deg,#0a111bf9 0%,#0a111b90 43%,transparent 85%)}
+.command-lobby .home-grid .feature p{font-size:15px}
+.command-lobby .mode-note{margin:0;font-size:12px;color:#aab8c9;line-height:1.5}
+.command-lobby .brief-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:14px;border:1px solid #354151;background:#141e2a}
+.command-lobby .brief-strip article{padding:16px 18px;min-width:0}
+.command-lobby .brief-strip article+article{border-left:1px solid #354151}
+.command-lobby .brief-strip b{display:block;font:700 17px var(--head);margin-top:5px;color:#e8edf4}
+.command-lobby .brief-strip small{font:700 10px var(--mono);color:#98a9b9;letter-spacing:.6px}
+.command-lobby .deployment-head{display:flex;align-items:center;gap:16px;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap}
+.command-lobby .deployment-head h1{font:clamp(30px,4vw,54px)/1 var(--display);letter-spacing:-.035em;margin:6px 0}
+.command-lobby .deployment-head h1 span{color:#ff806b}
+.command-lobby .deployment-meta{font:700 11px var(--mono);color:#a8bdd1;letter-spacing:.7px}
+.command-lobby .agent-layout{display:grid;grid-template-columns:minmax(210px,.78fr) minmax(0,1.25fr) minmax(260px,1fr);min-height:450px;border:1px solid #354151;background:#141e2a}
+.command-lobby .agent-roster{padding:22px 16px;border-right:1px solid #354151;background:#121c28}
+.command-lobby .agent-roster .cards{grid-template-columns:1fr;margin-top:15px;gap:8px}
+.command-lobby .agent-roster .card{height:106px}
+.command-lobby .agent-layout .operator-showcase{grid-column:auto;min-height:450px;border:0;border-right:1px solid #354151;align-items:stretch}
+.command-lobby .agent-layout #selectedPortrait{inset:0;width:100%;height:100%;object-position:center 25%}
+.command-lobby .agent-layout .operator-showcase:before{background:linear-gradient(0deg,#101822 0%,#111924c9 27%,#11192410 68%)}
+.command-lobby .agent-layout .operator-showcase .panel-label{position:absolute;top:17px;left:17px;padding:8px;background:#141e29d9;border-left:2px solid var(--agent-accent)}
+.command-lobby .agent-layout .operator-showcase h2{font-size:clamp(42px,6vw,82px)}
+.command-lobby .agent-details-panel{padding:24px 20px;background:linear-gradient(145deg,#202d3b,#131d29);display:flex;flex-direction:column;min-width:0}
+.command-lobby .agent-details-panel h2{font:28px var(--display);margin:8px 0 18px}
+.command-lobby .skill-list{display:grid;gap:9px}
+.command-lobby .skill-list article{border:1px solid #3a495a;background:#121c28;padding:12px;display:grid;grid-template-columns:35px minmax(0,1fr);gap:9px}
+.command-lobby .skill-list kbd{align-self:start;text-align:center;color:#e5edf4}
+.command-lobby .skill-list strong{display:block;font:700 17px var(--head);color:#f2f5f9}
+.command-lobby .skill-list p{margin:5px 0 0;font-size:12px;color:#b4c3d4;line-height:1.45}
+.command-lobby .deployment-actions{margin-top:auto;padding-top:18px;display:grid;gap:8px}
+.command-lobby .deployment-actions .cta{background:#ff806b;color:#18191b;clip-path:none;min-height:52px}
+.command-lobby .deployment-actions .cta:hover:not(:disabled){background:#ff9d88}
+.command-lobby .deployment-actions small{font-size:11px;color:#b4c3d4;text-align:center;line-height:1.4}
+.command-lobby .room-agent-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:9px 0}
+.command-lobby .room-agent-grid button{background:#111c29;border:1px solid #425365;overflow:hidden;padding:0 0 8px;display:grid;gap:4px;text-align:center}
+.command-lobby .room-agent-grid img{width:100%;height:74px;object-fit:cover;object-position:center 25%}
+.command-lobby .room-agent-grid .picked{border-color:var(--room-accent);box-shadow:inset 0 -2px var(--room-accent)}
+.command-lobby .room-agent-grid small{font-size:10px;color:#aebbc9}
+@media(max-width:1080px){.command-lobby .agent-layout{grid-template-columns:220px minmax(0,1fr)}.command-lobby .agent-details-panel{grid-column:1/-1;border-top:1px solid #354151}.command-lobby .skill-list{grid-template-columns:repeat(3,minmax(0,1fr))}.command-lobby .deployment-actions{margin-top:0}.command-lobby .home-grid{grid-template-columns:240px minmax(0,1fr)}}
+@media(max-width:680px){.command-lobby .home-grid{grid-template-columns:1fr;min-height:0}.command-lobby .home-grid .feature{min-height:340px}.command-lobby .home-grid .feature h1{font-size:49px}.command-lobby .home-grid .feature h1.long-title{font-size:36px}.command-lobby .home-grid .feature-inner{padding:20px}.command-lobby .brief-strip article{padding:10px}.command-lobby .brief-strip b{font-size:14px}.command-lobby .agent-layout{grid-template-columns:1fr}.command-lobby .agent-roster{grid-row:2;padding:12px;border:0}.command-lobby .agent-roster .cards{grid-template-columns:repeat(3,minmax(0,1fr))}.command-lobby .agent-layout .operator-showcase{grid-row:1;min-height:330px;border:0}.command-lobby .agent-details-panel{grid-row:3;padding:16px}.command-lobby .skill-list{grid-template-columns:1fr}.command-lobby .flow-steps{font-size:9px}}
