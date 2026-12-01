@@ -1,4 +1,5 @@
-import { Arena } from './arena.js?v=economy01';
+import { Arena } from './arena.js?v=weaponart01';
+import { weaponArt } from './weapon-art.js';
 import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=economy01';
 import { HEROES, SITES, TERMINAL, WEAPONS, ECONOMY, weaponOf, canBuy } from './world.js?v=economy01';
 
@@ -479,7 +480,7 @@ export class Game {
     this.shop.querySelector('.buy-summary').innerHTML='<div><small>CRÉDITOS DISPONÍVEIS</small><strong>'+me.credits+' CR</strong></div><div><small>JANELA DE COMPRA</small><strong>'+seconds+' s</strong></div>';
     this.shop.querySelector('.buy-grid').innerHTML=Object.entries(WEAPONS).map(([id,w])=>{
       const equipped=me.weaponId===id,affordable=me.credits>=w.price;
-      return '<button type="button" class="buy-card'+(equipped?' equipped':'')+'" data-buy="'+id+'" '+(equipped||!affordable||this.pendingBuy?'disabled':'')+'><small>'+w.category+'</small><strong>'+escape(w.name)+'</strong><span>'+w.ammo+' munições · '+w.damage+' dano'+(w.pellets>1?' × '+w.pellets:'')+'</span><span>Recarga '+w.reload+' s · alcance '+w.range+' m</span><b>'+(equipped?'EQUIPADA':!affordable?'SEM CRÉDITOS · '+w.price+' CR':w.price?w.price+' CR':'GRÁTIS')+'</b></button>';
+      return '<button type="button" class="buy-card'+(equipped?' equipped':'')+'" data-buy="'+id+'" '+(equipped||!affordable||this.pendingBuy?'disabled':'')+'>'+weaponArt(id)+'<small>'+w.category+'</small><strong>'+escape(w.name)+'</strong><span>'+w.ammo+' munições · '+w.damage+' dano'+(w.pellets>1?' × '+w.pellets:'')+'</span><span>Recarga '+w.reload+' s · alcance '+w.range+' m</span><b>'+(equipped?'EQUIPADA':!affordable?'SEM CRÉDITOS · '+w.price+' CR':w.price?w.price+' CR':'GRÁTIS')+'</b></button>';
     }).join('');
     this.shop.querySelector('.buy-feedback').textContent=this.pendingBuy?'Aguardando confirmação da compra…':me.buyResult||'Escolha uma arma de acordo com seu saldo.';
   }
