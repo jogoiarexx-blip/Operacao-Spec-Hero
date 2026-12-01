@@ -63,7 +63,18 @@ function notify(msg){if(!msg)return;$('toast').textContent=msg;$('toast').classL
 function paintCards(){
  $('cards').innerHTML=Object.entries(roles).map(([id,x])=>'<button type="button" data-hero="'+id+'" class="card '+(id===hero?'selected':'')+'" style="--accent:'+x.accent+';--tint:'+x.tint+'" aria-pressed="'+(id===hero)+'" aria-label="Selecionar '+HEROES[id].name+'"><img src="'+id+'.webp" alt=""><span class="role-icon">'+icon(x.icon)+'</span><strong>'+HEROES[id].name.toLocaleUpperCase('pt-BR')+'</strong><small>'+x.role+'</small>'+(id===hero?'<span class="selected-tag">✓</span>':'')+'</button>').join('');
 }
-function choose(id){hero=id;save('hero',id);paintCards();}
+function paintSelected(){
+ const panel=$('agentPanel');if(!panel)return;
+ const x=roles[hero],h=HEROES[hero];
+ panel.style.setProperty('--agent-accent',x.accent);
+ $('selectedPortrait').src=hero+'.webp';$('selectedPortrait').alt='Retrato de '+h.name;
+ $('selectedName').textContent=h.name.toLocaleUpperCase('pt-BR');
+ $('selectedRole').textContent=x.role;
+ $('selectedHP').textContent=h.hp;
+ $('selectedAmmo').textContent=h.ammo;
+ $('selectedWeapon').textContent=h.weapon;
+}
+function choose(id){hero=id;save('hero',id);paintCards();paintSelected();}
 $('cards').addEventListener('click',e=>{const id=e.target.closest('[data-hero]')?.dataset.hero;if(id){choose(id);notify(HEROES[id].name+' selecionado'+(id==='risco'?'':'a')+'.');}});
 function paintHead(){$('sound').innerHTML=icon(options.muted?'mute':'volume');$('sound').setAttribute('aria-pressed',String(!options.muted));$('profile').textContent=(Array.from(name)[0]||'S').toUpperCase();}
 function toggleSound(){options.muted=!options.muted;save('muted',options.muted);paintHead();notify(options.muted?'Áudio desativado.':'Áudio ativado.');}
@@ -132,7 +143,13 @@ function ops(id=hero){
 }
 const keyList=[['Mover','W A S D'],['Olhar','Mouse / setas'],['Disparar','Clique esquerdo'],['Pular','Espaço'],['Recarregar','R'],['Habilidades','Shift / Q'],['Ultimate','X'],['Interagir','E'],['Marcar posição','Clique central'],['Menu','Esc']];
 function controls(){dialog('controls','CONTROLES','<div class="keygrid">'+keyList.map(([s,k])=>'<div><span>'+s+'</span><kbd>'+k+'</kbd></div>').join('')+'</div><label for="sense">Sensibilidade da mira</label><input type="range" id="sense" min=".25" max="2.5" step=".05" value="'+options.sensitivity+'"><div class="btnrow">'+btn('sndOpt',options.muted?'Ativar áudio':'Desativar áudio')+btn('motion',options.reduceMotion?'Movimento reduzido • Sim':'Movimento reduzido • Não')+'</div><label>Qualidade gráfica</label><div class="btnrow quality">'+Object.entries(QUALITY).map(([id,q])=>'<button type="button" class="secondary'+(options.quality===id?' picked':'')+'" data-quality="'+id+'" aria-pressed="'+(options.quality===id)+'">'+q.label+'</button>').join('')+'</div><p class="smallnote">Alto e Ultra ativam sombras suaves, brilho e antisserrilhado. A resolução se ajusta sozinha para manter a fluidez.</p><p class="smallnote">No campo de treino, clique na arena para capturar o mouse. Se a captura estiver indisponível, use as setas para mirar.</p>');$('sense').oninput=e=>{options.sensitivity=Number(e.target.value);save('sensitivity',options.sensitivity);};$('sndOpt').onclick=()=>{toggleSound();controls();};$('motion').onclick=()=>{options.reduceMotion=!options.reduceMotion;save('reduceMotion',options.reduceMotion);controls();};$('modalContent').querySelectorAll('[data-quality]').forEach(b=>b.onclick=()=>{options.quality=qualityOf(b.dataset.quality);save('quality',options.quality);notify('Qualidade gráfica: '+QUALITY[options.quality].label+'.');controls();});}
-document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{if(b.dataset.nav==='operators')ops();else if(b.dataset.nav==='controls')controls();else{hide();window.scrollTo({top:0,behavior:'smooth'});}});$('brand').onclick=()=>window.scrollTo({top:0,behavior:'smooth'});
+function arsenal(){
+ const entries=Object.entries(HEROES).map(([id,h])=>'<article class="arsenal-entry" style="--weapon-accent:'+roles[id].accent+'"><h3>'+escapeHTML(h.weapon)+'</h3><p>'+escapeHTML(h.name)+' · '+h.ammo+' munições · '+h.damage+' dano base · '+h.reload.toFixed(2).replace('.',',')+' s de recarga</p></article>').join('');
+ dialog('arsenal','ARSENAL TÁTICO','<p>Armamento exclusivo de cada operador. Valores da simulação atual.</p><div class="arsenal-list">'+entries+'</div><div class="btnrow">'+btn('arsenalBack','Voltar',true)+'</div>');
+ $('arsenalBack').onclick=hide;
+}
+document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{if(b.dataset.nav==='operators')ops();else if(b.dataset.nav==='controls')controls();else if(b.dataset.nav==='arsenal')arsenal();else{hide();window.scrollTo({top:0,behavior:'smooth'});}});
+if($('agentDetails'))$('agentDetails').onclick=()=>ops(hero);$('brand').onclick=()=>window.scrollTo({top:0,behavior:'smooth'});
 const game=new Game({onMenu:exitMatch,onFinish:s=>result(s,false),onNotice:notify,onPause:pauseMenu,settings:()=>options});
 function run(fn){return Promise.resolve().then(fn).catch(err=>{const msg=err?.message||'Não foi possível concluir a ação.';if($('formErr'))$('formErr').textContent=msg;else notify(msg);});}
 function enter(){hide();$('game').hidden=false;$('launcher').hidden=true;$('top').hidden=true;playing=true;}
@@ -205,5 +222,5 @@ function lobby(data){
    '</p><p class="formerr" role="status" id="formErr"></p>');
  $('invite').onclick=copyInvite;$('copyCode').onclick=copyInvite;$('ready').onclick=()=>run(()=>net.ready(!me.ready));$('swap').onclick=()=>run(()=>net.chooseTeam(1-me.team));$('roomHero').onchange=e=>run(()=>net.chooseHero(e.target.value));if($('startRoom'))$('startRoom').onclick=()=>run(()=>net.start());
 }
-paintHead();paintCards();paintSetup();
+paintHead();paintCards();paintSetup();paintSelected();
 const invitation=new URLSearchParams(location.search).get('sala');if(invitation)onlineMenu(invitation.toUpperCase());
