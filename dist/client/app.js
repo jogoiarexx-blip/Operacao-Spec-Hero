@@ -1,4 +1,5 @@
-import { Game } from './game.js?v=vfx01';
+import { Game } from './game.js?v=vfxweaponart01';
+import { weaponArt } from './weapon-art.js';
 import { RoomNet } from './net.js';
 import { HEROES, WEAPONS } from './world.js?v=economy01';
 import { QUALITY, qualityOf } from './look.js';
@@ -72,7 +73,7 @@ function paintSelected(){
  $('selectedName').textContent=h.name.toLocaleUpperCase('pt-BR');
  $('selectedRole').textContent=x.role;
  $('selectedHP').textContent=h.hp;
- $('selectedAmmo').textContent=h.ammo;
+ $('selectedAmmo').textContent=WEAPONS.service.ammo;
  $('selectedWeapon').textContent='Arma inicial gratuita · compre no mercado';
  const skills=$('deploymentSkills');if(skills){skills.innerHTML=h.skills.map((sk,i)=>'<article><kbd>'+(i===0?'Shift':'Q')+'</kbd><div><strong>'+escapeHTML(sk)+'</strong><p>'+escapeHTML(x.skills[i])+' · Recarga: '+h.cooldowns[i]+' s</p></div></article>').join('')+(h.ultimate?'<article><kbd>X</kbd><div><strong>'+escapeHTML(h.ultimate)+'</strong><p>Habilidade suprema</p></div></article>':'');}
  if($('confirmAgent'))$('confirmAgent').textContent='Confirmar '+h.name+' e jogar';
@@ -147,7 +148,7 @@ function ops(id=hero){
 const keyList=[['Mover','W A S D'],['Olhar','Mouse / setas'],['Disparar','Clique esquerdo'],['Mira de precisão','Segurar botão direito'],['Pular','Espaço'],['Recarregar','R'],['Comprar armas','B · preparação'],['Habilidades','Shift / Q'],['Ultimate','X'],['Interagir','E'],['Marcar posição','Clique central'],['Menu','Esc']];
 function controls(){dialog('controls','CONTROLES','<div class="keygrid">'+keyList.map(([s,k])=>'<div><span>'+s+'</span><kbd>'+k+'</kbd></div>').join('')+'</div><label for="sense">Sensibilidade da mira</label><input type="range" id="sense" min=".25" max="2.5" step=".05" value="'+options.sensitivity+'"><label for="adsSense">Sensibilidade com mira (ADS) · <span id="adsValue">'+Math.round(options.adsSensitivity*100)+'%</span></label><input type="range" id="adsSense" min=".2" max="1" step=".05" value="'+options.adsSensitivity+'"><div class="btnrow">'+btn('sndOpt',options.muted?'Ativar áudio':'Desativar áudio')+btn('motion',options.reduceMotion?'Movimento reduzido • Sim':'Movimento reduzido • Não')+'</div><label>Qualidade gráfica</label><div class="btnrow quality">'+Object.entries(QUALITY).map(([id,q])=>'<button type="button" class="secondary'+(options.quality===id?' picked':'')+'" data-quality="'+id+'" aria-pressed="'+(options.quality===id)+'">'+q.label+'</button>').join('')+'</div><p class="smallnote">Alto e Ultra ativam sombras suaves, brilho e antisserrilhado. A resolução se ajusta sozinha para manter a fluidez.</p><p class="smallnote">No campo de treino, clique na arena para capturar o mouse. Se a captura estiver indisponível, use as setas para mirar.</p>');$('sense').oninput=e=>{options.sensitivity=Number(e.target.value);save('sensitivity',options.sensitivity);};$('adsSense').oninput=e=>{options.adsSensitivity=Number(e.target.value);save('adsSensitivity',options.adsSensitivity);$('adsValue').textContent=Math.round(options.adsSensitivity*100)+'%';};$('sndOpt').onclick=()=>{toggleSound();controls();};$('motion').onclick=()=>{options.reduceMotion=!options.reduceMotion;save('reduceMotion',options.reduceMotion);controls();};$('modalContent').querySelectorAll('[data-quality]').forEach(b=>b.onclick=()=>{options.quality=qualityOf(b.dataset.quality);save('quality',options.quality);notify('Qualidade gráfica: '+QUALITY[options.quality].label+'.');controls();});}
 function arsenal(){
- const entries=Object.values(WEAPONS).map(w=>'<article class="arsenal-entry" style="--weapon-accent:#ff806b"><h3>'+escapeHTML(w.name)+' · '+w.price+' CR</h3><p>'+w.category+' · '+w.ammo+' munições · '+w.damage+' dano'+(w.pellets>1?' × '+w.pellets:'')+' · '+w.reload.toFixed(2).replace('.',',')+' s de recarga</p></article>').join('');
+ const entries=Object.entries(WEAPONS).map(([id,w])=>'<article class="arsenal-entry" style="--weapon-accent:#ff806b">'+weaponArt(id)+'<h3>'+escapeHTML(w.name)+' · '+w.price+' CR</h3><p>'+w.category+' · '+w.ammo+' munições · '+w.damage+' dano'+(w.pellets>1?' × '+w.pellets:'')+' · '+w.reload.toFixed(2).replace('.',',')+' s de recarga</p></article>').join('');
  dialog('arsenal','ARSENAL TÁTICO','<p>Qualquer agente pode comprar estas armas durante a preparação. A economia e o saldo são individuais.</p><div class="arsenal-list">'+entries+'</div><div class="btnrow">'+btn('arsenalBack','Voltar',true)+'</div>');
  $('arsenalBack').onclick=hide;
 }
