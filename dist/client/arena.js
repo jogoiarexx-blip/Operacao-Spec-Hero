@@ -240,6 +240,56 @@ function reactorLandmarks(part) {
     part('cylinder','dark',x,height-.78,z,width*1.26,.52,width*1.26);
   }
 }
+// Three readable approach routes. The overlay is baked once, not rendered as individual props.
+const ROUTE_MARKS = [
+  {x:-11.8,z:15.0,w:.15,d:9.8,color:'lime'},
+  {x:-11.8,z:-18.8,w:.15,d:5.8,color:'lime'},
+  {x:11.8,z:15.0,w:.15,d:9.8,color:'coral'},
+  {x:11.8,z:-18.8,w:.15,d:5.8,color:'coral'},
+  {x:-1.95,z:10,w:.12,d:10,color:'aqua'},
+  {x:1.95,z:10,w:.12,d:10,color:'aqua'},
+  {x:-1.95,z:-9,w:.12,d:8,color:'aqua'},
+  {x:1.95,z:-9,w:.12,d:8,color:'aqua'}
+];
+function routeOverlay(a){
+  const w=BOUNDS.x*2+1,d=BOUNDS.z*2+1;
+  const map=surface(1024,1360,(g,cw,ch)=>{
+    g.translate(cw/2,ch/2);g.scale(cw/w,ch/d);
+    for(const r of ROUTE_MARKS){
+      g.fillStyle=PALETTE[r.color];g.globalAlpha=.85;
+      g.fillRect(r.x-r.w/2,r.z-r.d/2,r.w,r.d);
+    }
+    g.globalAlpha=1;
+    for(const [x,z,label,color] of [[-11.8,21.7,'A / CAIS','lime'],[11.8,21.7,'B / ENERGIA','coral'],[0,18.1,'CENTRAL','aqua'],[-11.8,-21.8,'A / CAIS','lime'],[11.8,-21.8,'B / ENERGIA','coral'],[0,-20.8,'CENTRAL','aqua']]){
+      g.save();g.translate(x,z);if(z<0)g.rotate(Math.PI);
+      g.fillStyle='#203945';g.fillRect(-2.05,-.48,4.1,.96);
+      g.fillStyle=PALETTE[color];g.fillRect(-2.05,-.48,.12,.96);
+      g.font='bold .43px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(label,0,0,3.75);
+      g.beginPath();g.moveTo(0,-1.22);g.lineTo(-.48,-.65);g.lineTo(-.17,-.65);g.lineTo(-.17,-.29);g.lineTo(.17,-.29);g.lineTo(.17,-.65);g.lineTo(.48,-.65);g.closePath();g.fill();g.restore();
+    }
+  });
+  const mesh=new T.Mesh(new T.PlaneGeometry(w,d),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1}));
+  mesh.rotation.x=-Math.PI/2;mesh.position.y=.006;a.scene.add(mesh);
+}
+// Workboat and mooring hardware beyond the playable perimeter. Reused by both renderers.
+function harborFittings(box){
+  for(const [x,z] of [[-32,-10],[33,24]]){
+    box('dark',x,-1.16,z,4.8,1.75,14.2);
+    box('orange',x,-.52,z,4.86,.22,14.25);
+    box('steel',x,.02,z,4.5,.75,13.8);
+    box('side',x,.59,z,4.38,.39,13.4);
+    box('white',x,1.76,z-3.7,3.25,2.1,3.55);
+    box('glass',x,2.06,z-1.89,2.92,.68,.08);
+    box('deep',x,2.9,z-3.7,3.55,.24,3.85);
+    box('steel',x+.65,3.9,z-4.6,.24,2,.24);
+    box('coral',x+.65,4.95,z-4.6,.24,.18,.24);
+    for(const side of [-1,1]){
+      box('trim',x+side*2.12,1.16,z+1.7,.09,.09,7.1);
+      for(let j=0;j<4;j++)box('steel',x+side*2.12,.93,z-1.1+j*2.05,.09,.63,.09);
+    }
+    for(let j=0;j<3;j++)box('blue',x,1.02,z+1.05+j*1.43,2.65,.53,1.12);
+  }
+}
 function environment(a) {
   const y=new Yard(a), bx=BOUNDS.x,bz=BOUNDS.z, r=rng(788);
   reactorLandmarks((shape,...args)=>y[shape](...args));
@@ -319,6 +369,20 @@ function environment(a) {
   for(const [x,z,sgn] of [[-11,15,-1],[10.7,15,1],[-11,-18,-1],[10.7,-18,1]]){
     const col=sgn<0?'lime':'coral';
     for(const k of [0,1])for(const side of [-1,1])y.box(col,x+side*.34,.018,z+k*.58,.20,.014,1.06,0,-side*.76,0);
+  }
+  routeOverlay(a);
+  harborFittings((...args)=>y.box(...args));
+  // Service conduits and cable trays remain inside the existing roof footprints.
+  for(const b of BLOCKS.filter(b=>b.kind==='building')){
+    const col=b.x<0?'lime':'coral';
+    for(const side of [-1,1]){
+      y.box('steel',b.x+side*(b.w/2-.22),b.h+.18,b.z,.11,.14,b.d-.38);
+      for(let z=b.z-b.d/2+.45;z<b.z+b.d/2-.25;z+=1.4)
+        y.box('trim',b.x+side*(b.w/2-.22),b.h+.10,z,.19,.24,.12);
+      y.box(col,b.x+side*(b.w/2-.16),b.h+.03,b.z,.12,.08,b.d-.36);
+    }
+    y.box('dark',b.x,b.h+.34,b.z+b.d*.20,1.55,.65,1.1);
+    for(let j=0;j<5;j++)y.box('trim',b.x-.55+j*.27,b.h+.68,b.z+b.d*.20,.10,.06,.93);
   }
   // Each beacon sits flat so that players can walk through the capture point.
   for(const site of SITES){
@@ -696,6 +760,7 @@ class DeckView {
       this.canvas=this.overlay;this.ctx=this.canvas.getContext('2d',{alpha:false});
     }
     const put=(x,y,z,w,h,d,col)=>this.fixed.push({x,y,z,w,h,d,col});
+    harborFittings((color,x,y,z,w,h,d)=>put(x,y,z,w,h,d,PALETTE[color]));
     reactorLandmarks((shape,color,x,y,z,w,h,d)=>put(x,y,z,w,h,d,PALETTE[color]));
     for(const [bi,b] of BLOCKS.entries()){
       const {x,z,w,h,d}=b,col=b.kind==='building'?PALETTE.concrete:b.kind==='crate'?PALETTE.blue:b.kind==='barrier'?PALETTE.side:PALETTE.white;
@@ -896,6 +961,7 @@ class DeckView {
       this.floor(s*9,0,.11,49,'#d3d9c9');this.floor(s*3.3,0,.16,45,'#6b818b');
       this.floor(s*19.7,0,.16,54,'#e0ab74');
     }
+    for(const r of ROUTE_MARKS)this.floor(r.x,r.z,r.w,r.d,PALETTE[r.color]);
     for(const site of SITES){
       this.floor(site.x,site.z,3.25,3.25,site.id==='A'?PALETTE.lime:PALETTE.coral);
       this.floor(site.x,site.z,2.78,2.78,PALETTE.steel);
