@@ -1,7 +1,7 @@
 import { BLOCKS, GATE, TERMINAL, BOUNDS, SITES, HEROES, weaponOf } from './world.js?v=economy01';
 import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js';
 
-import { updateWorldFX, clearWorldFX } from './specfx.js?v=vfx01';
+import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=vector02';
 import { WEAPON_ART } from './weapon-art.js';
 
 const T = window.THREE;
@@ -833,7 +833,7 @@ export class Arena {
   updateEffects(state,local,reduced=false){
     const ids=new Set(), up=new T.Vector3(0,1,0);
     for(const e of state.effects||[]){
-      if(e.kind==='ping'&&e.team!==local.team)continue;
+      if(e.vector||(e.kind==='ping'&&e.team!==local.team))continue;
       ids.add(e.id);let o=this.fx.get(e.id);
       const ally=e.team===local.team;
       if(!o){
@@ -897,6 +897,7 @@ export class Arena {
     const local=own.alive?own:(state.players.find(p=>p.team===own.team&&p.alive)||own);
     const yaw=local===own?(view.yaw??own.yaw??0):(local.yaw||0),pitch=local===own?(view.pitch??own.pitch??0):(local.pitch||0);
     dt=clamp(dt||1/60,.001,.1);this.clock+=dt;
+    const visuals=vectorVisualState(state,this.vectorTrails,dt);this.vectorTrails=visuals.memory;state=visuals.state;
     const ads=own===local&&own.alive&&!own.reloadLeft?clamp(view.ads||0,0,1):0;
     const equipped=weaponOf(local),model=Object.hasOwn(WEAPON_ART,local.weaponId)?local.weaponId:'service',art=WEAPON_ART[model];
     const fov=69-art.zoom*ads;
@@ -1207,6 +1208,17 @@ class DeckView {
       if(e.kind==='shield')this.box({...e,y:e.h/2,col});
       else if(e.kind==='hologram')this.person(e,e.team===p.team,true);
       else if(e.kind==='ring')this.floorRing(e.x,e.z,e.radius,col);
+      else if(e.kind==='dash'&&e.vector){
+        const fade=vectorFade(e.vectorAge), tint=e.team===p.team?HERO.risco:PALETTE.coral;
+        const ink=tint+Math.round(fade*255).toString(16).padStart(2,'0');
+        const pale=(e.team===p.team?'#eafff8':'#ffdfcf')+Math.round(fade*220).toString(16).padStart(2,'0');
+        const y=(e.y||0)+.64,dx=e.x-e.fromX,dz=e.z-e.fromZ,length=Math.hypot(dx,dz);
+        if(length>.08)for(const [height,width,color] of [[y,.16,ink],[y,.046,pale],[y+.29,.065,ink],[y-.28,.065,ink]]){
+          this.poly([[e.fromX,height-width,e.fromZ],[e.fromX,height+width,e.fromZ],[e.x,height+width,e.z],[e.x,height-width,e.z]],color);
+        }
+        this.floorRing(e.fromX,e.fromZ,reduced?1.05:.55+(1-fade)*1.55,ink);
+        this.floorRing(e.x,e.z,reduced?.9:.35+(1-fade)*1.15,ink);
+      }
       else if(e.kind==='heal'||e.kind==='dash'){
         const caster=state.players.find(o=>o.id===e.owner),target=state.players.find(o=>o.id===e.target);
         const from=e.kind==='heal'?caster:{x:e.fromX,z:e.fromZ},to=e.kind==='heal'?target:e;

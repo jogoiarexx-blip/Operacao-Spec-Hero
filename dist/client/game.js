@@ -1,5 +1,5 @@
-import { Arena } from './arena.js?v=vfxweaponart01';
-import { updateHudFX, clearHudFX } from './specfx.js?v=vfx01';
+import { Arena } from './arena.js?v=vector02';
+import { updateHudFX, clearHudFX } from './specfx.js?v=vector02';
 import { weaponArt } from './weapon-art.js';
 import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=economy01';
 import { HEROES, SITES, TERMINAL, WEAPONS, ECONOMY, weaponOf, canBuy } from './world.js?v=economy01';
@@ -34,7 +34,7 @@ function keyName(code) {
 const tones = {
   duna:[147,44,.13,'sawtooth'], risco:[360,95,.065,'square'], iris:[680,160,.11,'triangle'],
   hit:[950,1410,.075,'sine'], harm:[160,68,.14,'triangle'], reload:[440,700,.1,'triangle'],
-  skill:[320,970,.19,'sine'], ping:[840,1200,.13,'sine'], round:[380,690,.28,'triangle'],
+  vector:[920,145,.26,'triangle'], skill:[320,970,.19,'sine'], ping:[840,1200,.13,'sine'], round:[380,690,.28,'triangle'],
   armed:[640,930,.11,'square'], distant:[155,65,.045,'triangle'],
   crit:[1760,2350,.09,'sine'], kill:[520,1040,.22,'triangle'], ready:[440,1320,.42,'sine'], ult:[180,620,.5,'sawtooth']
 };
@@ -534,7 +534,8 @@ export class Game {
       }
       if (p.damageTick>f.harm) this.tone('harm');
       if (p.reloadLeft>f.reload+.1) this.tone('reload');
-      if (p.cd1>f.cd1+.1 || p.cd2>f.cd2+.1) this.tone('skill');
+      if(p.hero==='risco'&&p.cd1>f.cd1+.1)this.tone('vector',.07);
+      else if (p.cd1>f.cd1+.1 || p.cd2>f.cd2+.1) this.tone('skill');
       if (this.phase!==s.phase && ['live','roundEnd'].includes(s.phase)) this.tone('round');
       if (s.phase==='armed' && f.second!==Math.ceil(s.timeLeft)) this.tone('armed',.025);
       for (const e of s.effects) {
