@@ -1,4 +1,4 @@
-import { Game } from './game.js?v=operator-motion01';
+import { Game } from './game.js?v=tactical-hud01';
 import { IRIS_MOTIONS, mountIrisPreview } from './iris-model.js?v=operator-motion01';
 let closeIrisPreview=null;
 import { weaponArt } from './weapon-art.js';
@@ -78,10 +78,11 @@ function paintSelected(){
  $('selectedAmmo').textContent=WEAPONS.service.ammo;
  $('selectedWeapon').textContent='Arma inicial gratuita · compre no mercado';
  const skills=$('deploymentSkills');if(skills){skills.innerHTML=h.skills.map((sk,i)=>'<article><kbd>'+(i===0?'Shift':'Q')+'</kbd><div><strong>'+escapeHTML(sk)+'</strong><p>'+escapeHTML(x.skills[i])+' · Recarga: '+h.cooldowns[i]+' s</p></div></article>').join('')+(h.ultimate?'<article><kbd>X</kbd><div><strong>'+escapeHTML(h.ultimate)+'</strong><p>Habilidade suprema</p></div></article>':'');}
- if($('confirmAgent'))$('confirmAgent').textContent='Confirmar '+h.name+' e jogar';
+ $('confirmAgent').textContent='Jogar com '+h.name;
+ $('inspectAgent').hidden=hero!=='iris';
 }
 function choose(id){if(!Object.hasOwn(roles,id))return;hero=id;if(!deployment)save('hero',id);paintCards();paintSelected();}
-$('cards').addEventListener('click',e=>{const id=e.target.closest('[data-hero]')?.dataset.hero;if(id){choose(id);notify(HEROES[id].name+' selecionado'+(id==='risco'?'':'a')+'.');}});
+$('cards').addEventListener('click',e=>{const id=e.target.closest('[data-hero]')?.dataset.hero;if(id){choose(id);$('cards').querySelector('[data-hero='+id+']')?.focus({preventScroll:true});}});
 function paintHead(){$('sound').innerHTML=icon(options.muted?'mute':'volume');$('sound').setAttribute('aria-pressed',String(!options.muted));$('profile').textContent=(Array.from(name)[0]||'S').toUpperCase();}
 function toggleSound(){options.muted=!options.muted;save('muted',options.muted);paintHead();notify(options.muted?'Áudio desativado.':'Áudio ativado.');}
 $('sound').onclick=toggleSound;
@@ -192,7 +193,8 @@ function confirmDeployment(){
  isTraining=true;try{enter();game.training(hero,name,match);}catch(e){home();notify('Falha ao abrir a arena: '+e.message);}
 }
 $('train').onclick=openDeployment;
-if($('confirmAgent'))$('confirmAgent').onclick=confirmDeployment;
+$('confirmAgent').onclick=confirmDeployment;
+$('inspectAgent').onclick=()=>ops(hero);
 if($('backToModes'))$('backToModes').onclick=()=>{cancelDeployment();$('train').focus();};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&deployment&&!currentDialog&&!playing){e.preventDefault();cancelDeployment();$('train').focus();}});
 function pauseMenu(){if(!playing)return;dialog('pause',isTraining?'TREINO PAUSADO':'MENU DA PARTIDA','<p>'+(isTraining?'Volte à Estação Maré Alta quando estiver pronto.':'A partida continua enquanto este menu está aberto.')+'</p><div class="btnrow">'+btn('resume','Retomar',true)+btn('keyhelp','Controles')+btn('exitMatch','Sair da partida')+'</div>');$('resume').onclick=()=>{hide();game.resume();};$('keyhelp').onclick=controls;$('exitMatch').onclick=exitMatch;}

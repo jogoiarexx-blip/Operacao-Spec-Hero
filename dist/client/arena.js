@@ -3,7 +3,7 @@ import { blastAge, blastFeedback, corePulse, WebGLBlast, CanvasBlast } from './r
 import { BLOCKS, GATE, TERMINAL, BOUNDS, SITES, HEROES, weaponOf } from './world.js?v=rupture01';
 import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js?v=iris-apply01';
 
-import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=vector02';
+import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=tactical-hud01';
 import { WEAPON_ART } from './weapon-art.js';
 import { preloadIris, attachIris, tickIris, releaseIris, OperatorViewMotion } from './iris-model.js?v=operator-motion01';
 

@@ -1,7 +1,7 @@
 import { RuptureAudio } from './rupture-audio.js?v=rupture01';
 import { blastAge, blastFeedback } from './rupture-fx.js?v=rupture01';
-import { Arena } from './arena.js?v=operator-motion01';
-import { updateHudFX, clearHudFX } from './specfx.js?v=vector02';
+import { Arena } from './arena.js?v=tactical-hud01';
+import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=tactical-hud01';
 import { weaponArt } from './weapon-art.js';
 import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=operator-motion01';
 import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy } from './world.js?v=rupture01';
@@ -45,7 +45,7 @@ const HERO_INK = { duna:'#f1a465', risco:'#8af7cf', iris:'#c5a7f6' };
 export class Game {
   constructor({ onMenu, onFinish, onNotice, settings = () => ({}), onPause } = {}) {
     Object.assign(this, {onMenu, onFinish, onNotice, settings, onPause});
-    this.ui = Object.fromEntries(['game','arena','score','status','cross','interaction','brief','vitals','loadout','ult','feed','banner','hitmark','pauseBtn','coreAlert','coreFlash'].map(id => [id,document.getElementById(id)]));
+    this.ui = Object.fromEntries(['game','arena','score','status','cross','interaction','brief','vitals','skills','loadout','ult','feed','banner','hitmark','pauseBtn','coreAlert','coreFlash'].map(id => [id,document.getElementById(id)]));
     this.running = false;
     this.paused = false;
     this.keys = new Set();
@@ -608,39 +608,75 @@ export class Game {
   drawHud(s,me) {
     const attack=me.team===s.attackTeam, role=attack?'ATAQUE':'DEFESA', enemy=1-me.team;
     const mode=s.mode || 'ruptura', rupture=mode==='ruptura';
-    const living=team=>s.players.filter(p=>p.team===team && p.alive).length;
-    this.write('score','ALIADOS <b>'+s.score[me.team]+'</b> · <b>'+s.score[enemy]+'</b> RIVAIS');
-    const format=(s.teamSize || s.players.filter(p=>p.team===me.team).length)+'v'+(s.teamSize || s.players.filter(p=>p.team===enemy).length);
-    const matchInfo = rupture ? 'RODADA '+s.round+'/6 · '+role : mode==='controle' ? '120 PONTOS' : '3 ENTREGAS';
-    this.write('status',(s.format==='versus'?'VERSUS · ':'')+MODE_NAMES[mode].toUpperCase()+' '+format+' · '+matchInfo+' &nbsp; / &nbsp; <strong>'+clock(s.timeLeft)+'</strong> &nbsp; / &nbsp; '+living(me.team)+' × '+living(enemy)+' VIVOS');
-    const mate=s.players.find(p=>p.id!==me.id && p.team===me.team && p.alive);
+    const phase=s.phase;
+    if(this.ui.game.dataset.phase!==phase)this.ui.game.dataset.phase=phase;
+    const imminent=rupture && phase==='armed' && s.timeLeft<=CORE_BLAST.warning;
+    const teamCard=(team,label,side)=>{
+      const members=s.players.filter(p=>p.team===team);
+      const alive=members.filter(p=>p.alive && p.connected!==false).length;
+      const pips=members.map(p=>'<i class="'+(p.alive&&p.connected!==false?'alive':'out')+'"></i>').join('');
+      return '<div class="team-score '+side+'"><div><span>'+label+'</span><span class="team-life" aria-label="'+
+        alive+' de '+members.length+' vivos">'+pips+'</span></div><b>'+s.score[team]+'</b></div>';
+    };
+    const timerLabel={prep:'PREPARAÇÃO',live:rupture?(attack?'ATAQUE':'DEFESA'):'EM DISPUTA',
+      armed:'NÚCLEO '+(s.core?.site||''),roundEnd:'FIM DA RODADA',finished:'ENCERRADA'}[phase]||'INICIANDO';
+    const clockClass=imminent?' danger':phase==='armed'?' armed':'';
+    const timerBar=phase==='armed'?'<i class="timer-bar" aria-hidden="true" style="--fill:'+
+      Math.ceil(clamp(s.timeLeft/CORE_BLAST.fuse,0,1)*100)+'%"></i>':'';
+    this.write('score',teamCard(me.team,'ALIADOS','allies')+'<div class="match-clock'+clockClass+'"><span>'+
+      escape(timerLabel)+'</span><strong>'+clock(s.timeLeft)+'</strong>'+timerBar+'</div>'+teamCard(enemy,'RIVAIS','rivals'));
+    const teamSize=s.teamSize || s.players.filter(p=>p.team===me.team).length;
+    const matchInfo=rupture?'RODADA '+s.round+'/6':mode==='controle'?'120 PONTOS':'3 ENTREGAS';
+    this.write('status','<span>'+(s.format==='versus'?'VERSUS · ':'')+MODE_NAMES[mode].toUpperCase()+
+      '</span><span>'+teamSize+'v'+teamSize+'</span><span>'+matchInfo+'</span>');
+    const mate=s.players.find(p=>p.id!==me.id && p.team===me.team && p.alive && p.connected!==false);
     const p=!me.alive && mate ? mate : me, hero=HEROES[p.hero], weapon=weaponOf(p);
     const key=action=>keyName(this.bindings[action]);
-    const hp=Math.ceil(p.hp);
-    // Segmented health: one pip per 25 PV.
-    const pips=Math.round(hero.hp/25), full=clamp(hp,0,hero.hp)/25;
-    const bar=Array.from({length:pips},(_,i)=>'<i style="--f:'+clamp(full-i,0,1)+'"></i>').join('');
+    const hp=Math.max(0,Math.ceil(p.hp)), color=HERO_INK[p.hero];
+    const pips=Math.ceil(hero.hp/25), full=clamp(hp,0,hero.hp);
+    const bar=Array.from({length:pips},(_,i)=>{
+      const size=Math.min(25,hero.hp-i*25);
+      return '<i style="--f:'+clamp((full-i*25)/size,0,1)+';flex:'+size+'"></i>';
+    }).join('');
     const low=hp/hero.hp<.35?' low':'';
-    this.write('vitals','<div class="credit-label">'+(me.credits??0)+' CR</div>'+(p.id!==me.id?'<small>OBSERVANDO · '+escape(p.name)+'</small>':'')+'<div class="who" style="--hero:'+HERO_INK[p.hero]+'"><strong>'+hero.name.toUpperCase()+'</strong><span>'+hp+' <em>/ '+hero.hp+'</em></span></div><div class="pips'+low+'">'+bar+'</div>');
-    const skill = (i,label) => {
-      const left=p['cd'+i]||0, total=hero.cooldowns[i-1];
-      return '<div class="skill'+(left>0?' cooling':'')+'" style="--cd:'+clamp(left/total,0,1)+'"><kbd>'+key('skill'+i)+'</kbd><span>'+label+'</span>'+(left>0?'<b>'+Math.ceil(left)+'</b>':'')+'</div>';
+    this.write('vitals','<div class="vitals-box'+low+'" style="--hero:'+color+'">'+
+      (p.id!==me.id?'<span class="observing" title="'+escape(p.name)+'">OBSERVANDO · '+escape(p.name)+'</span>':'')+
+      '<div class="vitals-meta"><b>'+hero.name.toUpperCase()+'</b><span class="credit-label">'+(me.credits??0)+' CR</span></div>'+
+      '<div class="vitals-value"><strong>'+hp+'</strong><span>/ '+hero.hp+' PV</span></div>'+
+      '<div class="pips" aria-hidden="true">'+bar+'</div></div>');
+    const skill=(i,label)=>{
+      const left=p['cd'+i]||0,total=hero.cooldowns[i-1];
+      const fill=Math.round((1-clamp(left/total,0,1))*100);
+      return '<div class="skill'+(left>0?' cooling':'')+'" title="'+escape(label)+'" style="--fill:'+fill+
+        '%;--hero:'+color+'"><div><kbd>'+key('skill'+i)+'</kbd><b>'+(left>0?Math.ceil(left)+'s':'●')+
+        '</b></div><span>'+escape(label)+'</span></div>';
     };
-    const magazine = p.reloadLeft>0 ? '<span class="reloading">RECARREGANDO</span>' : '<strong>'+p.ammo+'</strong><em>/ '+weapon.ammo+'</em>';
-    this.write('loadout','<div class="skills">'+skill(1,hero.skills[0])+skill(2,hero.skills[1])+'</div><div class="ammo'+(!p.ammo&&!p.reloadLeft?' empty':'')+'"><small>'+weapon.name.toUpperCase()+'</small>'+magazine+'</div>');
-    this.ui.game.style.setProperty('--credits',String(me.credits??0));
-    const charge=Math.floor(p.charge??0), ready=charge>=100 && !p.ultimateUsed;
-    this.write('ult','<div class="ultring'+(ready?' ready':'')+(p.ultimateUsed?' spent':'')+'" style="--u:'+(p.ultimateUsed?0:charge)+';--hero:'+HERO_INK[p.hero]+'"><span>'+(p.ultimateUsed?'—':ready?'<kbd>'+key('ultimate')+'</kbd>':charge+'%')+'</span></div><small>'+escape(hero.ultimate||'Ultimate')+'</small>');
+    this.write('skills',skill(1,hero.skills[0])+skill(2,hero.skills[1]));
+    const reloading=p.reloadLeft>0, ammo=Number(p.ammo)||0;
+    const ammoState=reloading?' reloading':!ammo?' empty':ammo<=Math.ceil(weapon.ammo*.25)?' low':'';
+    const ammoFill=Math.round((reloading?1-clamp(p.reloadLeft/weapon.reload,0,1):clamp(ammo/weapon.ammo,0,1))*100);
+    const ammoLabel=reloading?'RECARREGANDO':!ammo?'SEM MUNIÇÃO':'';
+    this.write('loadout','<div class="ammo'+ammoState+'"><small>'+escape(weapon.name.toUpperCase())+
+      '</small><div class="ammo-value"><strong>'+ammo+'</strong><span>/ '+weapon.ammo+
+      '</span></div><i aria-hidden="true" class="ammo-bar" style="--fill:'+ammoFill+'%"></i>'+
+      (ammoLabel?'<span class="ammo-state">'+ammoLabel+'</span>':'')+'</div>');
+    const charge=Math.floor(p.charge??0),ready=charge>=100 && !p.ultimateUsed;
+    const ultText=p.ultimateUsed?'Usada':ready?'Pronta':charge+'%';
+    this.write('ult','<div class="ultring'+(ready?' ready':'')+(p.ultimateUsed?' spent':'')+
+      '" style="--u:'+(p.ultimateUsed?0:charge)+';--hero:'+color+'" title="'+escape(hero.ultimate||'Ultimate')+
+      '" aria-label="'+escape(hero.ultimate||'Ultimate')+' · '+ultText+'"><div><b>'+ultText+'</b><kbd>'+
+      key('ultimate')+'</kbd></div></div><small>'+escape(hero.ultimate||'Ultimate')+'</small>');
     const use='<kbd>'+key('interact')+'</kbd>';
     const site=SITES.find(site=>distance(site,me)<=2);
-    const phase=s.phase;
-    const imminent=rupture && phase==='armed' && s.timeLeft<=CORE_BLAST.warning;
     const detonated=phase==='roundEnd' && !!s.detonation;
     const showResult=detonated && blastAge(s)>=.88;
     const alert=imminent?'DETONAÇÃO IMINENTE':showResult?'NÚCLEO DETONADO':'';
     this.ui.coreAlert.hidden=!alert;
     this.write('coreAlert',alert);
     let interaction='',brief='';
+    const held=this.keys.has(this.bindings.interact);
+    const value=interactionProgress(s,me,held);
+    const progress=value===null?null:Math.round(value*100);
     if (!this.gotSnapshot) interaction='Conectando à arena…';
     else if (phase==='finished') interaction=this.net?'Confirmando resultado da partida…':escape(s.message);
     else if (detonated) {
@@ -652,8 +688,7 @@ export class Game {
       const mission=mode==='controle'?'Ocupe a zona ativa':mode==='extracao'?'Traga a cápsula à sua base':attack?'Instale o Núcleo em A ou B':'Defenda os reatores A e B';
       interaction='<strong>PREPARAÇÃO</strong> · '+mission;
       const available=HERO_KEYS.map((hero,i)=>s.players.some(a=>a.id!==me.id && a.team===me.team && a.hero===hero && !(s.format==='versus'&&a.bot))?null:(i+1)+' '+HEROES[hero].name).filter(Boolean);
-      brief='<kbd>B</kbd> Comprar armas · '+(me.credits??0)+' CR';
-      if (available.length>1) brief+=' · Trocar operador: '+available.join(' · ');
+      if(available.length>1)brief='Trocar operador · '+available.join(' · ');
     } else if (mode==='controle') {
       const zone=s.control;
       const owner=zone.occupancy==='contested'?'EM DISPUTA':zone.occupancy===me.team?'SOB CONTROLE ALIADO':zone.occupancy===enemy?'SOB CONTROLE RIVAL':'LIVRE';
@@ -674,7 +709,7 @@ export class Game {
         if (capsule.status==='dropped') brief='Retorno ao terminal em '+Math.ceil(capsule.returnLeft)+' s';
       }
     } else if (s.interact?.id===me.id) {
-      interaction=use+' '+(s.interact.kind==='plant'?'Instalando':'Neutralizando')+' · '+Math.round(s.interact.progress*100)+'%';
+      interaction=use+' '+(s.interact.kind==='plant'?'Instalando Núcleo':'Neutralizando Núcleo');
     } else if (phase==='armed') {
       interaction=(!attack && distance(me,s.core)<=2)?'Segure '+use+' para neutralizar':'NÚCLEO ATIVO · REATOR '+escape(s.core.site);
     } else if (attack && s.core.carrier===me.id) {
@@ -688,8 +723,9 @@ export class Game {
     if(rupture && me.alive && ['live','armed'].includes(phase)){
       const gate=s.gate;
       if(gate?.remaining)brief='ALARME · Comporta abrindo em '+Math.ceil(gate.remaining)+' s';
-      else if(gate && !gate.open && distance(me,TERMINAL)<=1.85)
-        interaction='Segure '+use+' para abrir a comporta · '+Math.floor(gate.progress*50)+'%';
+      else if(gate && !gate.open && distance(me,TERMINAL)<=1.85 && !s.interact){
+        interaction='Segure '+use+' para abrir a comporta';
+      }
     }
     if (me.alive && !p.ammo && !p.reloadLeft && ['live','armed'].includes(phase)) {
       const reloadHint='<kbd>'+key('reload')+'</kbd> Recarregar';
@@ -703,8 +739,10 @@ export class Game {
       brief+=(brief?'<br>':'')+movement+' move · '+aim+' · '+key('aim')+' mira de precisão · Esc menu';
     }
     this.write('brief',brief);
+    if(progress!==null && interaction)interaction+='<div class="objective-meter" role="progressbar" aria-label="Progresso da interação" aria-valuenow="'+
+      progress+'"><i style="--fill:'+progress+'%"></i><b>'+progress+'%</b></div>';
     this.write('interaction',interaction);
     this.ui.cross.hidden=!me.alive || phase==='roundEnd' || phase==='finished';
-    this.ui.ult.hidden=this.ui.cross.hidden;
+    this.ui.ult.hidden=phase==='roundEnd' || phase==='finished';
   }
 }

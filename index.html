@@ -1,24 +1,53 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><base href="./dist/client/"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0c1019"><title>Operação Spec Hero</title><meta name="description" content="Escolha seu operador e dispute Ruptura, Controle de Setor ou Extração em equipes de dois ou três na Estação Maré Alta."><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=rupture01"></head>
+<html lang="pt-BR"><head><meta charset="utf-8"><base href="./dist/client/"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0c1019"><title>Operação Spec Hero</title><meta name="description" content="Escolha seu operador e dispute Ruptura, Controle de Setor ou Extração em equipes de dois ou três na Estação Maré Alta."><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=tactical-hud01"></head>
 <body class="command-lobby">
 <header id="top"><div class="wrap topbar"><button class="brand" id="brand" aria-label="Operação Spec Hero, início"><i class="emblem"></i><span><small>OPERAÇÃO</small><b>SPEC HERO</b></span></button><nav aria-label="Menu principal"><button data-nav="play" class="active"><i data-i="play"></i>JOGAR</button><button data-nav="operators"><i data-i="ops"></i>AGENTES</button><button data-nav="arsenal"><i data-i="layers"></i>ARSENAL</button><button data-nav="controls"><i data-i="keys"></i>OPÇÕES</button></nav><div class="headright"><button id="sound" class="iconbtn" aria-label="Ativar ou desativar áudio"></button><span class="split"></span><button id="profile" class="avatar" aria-label="Alterar indicativo do jogador">S</button></div></div></header>
 <main class="wrap" id="launcher">
 <section id="homeScreen" aria-label="Menu principal">
-<div class="command-heading"><div><small>COMANDO TÁTICO / ESTAÇÃO MARÉ ALTA</small><h1>CENTRO DE OPERAÇÕES<span>.</span></h1></div><span class="local-status"><i class="dot"></i> TREINO DISPONÍVEL</span></div>
-<div class="flow-steps"><b>01 MODO</b><i>›</i><span>02 AGENTE</span><i>›</i><span>03 PARTIDA</span></div>
-<div class="command-grid home-grid"><section class="mission-panel" aria-labelledby="missionHeading"><div><p class="panel-label">01 / CONFIGURAÇÃO</p><h2 id="missionHeading">PARTIDA</h2></div><div id="launcherSetup" class="launcher-setup"></div><p class="mode-note">Defina o modo e o tamanho da equipe. Depois escolha seu agente para entrar na partida.</p><div class="hero-actions"><button id="train" class="cta"><i data-i="playfill"></i> CONTINUAR</button><button id="online" class="secondary"><i data-i="network"></i> SALA PRIVADA</button><button id="versus" class="secondary" title="1 jogador e 2 bots em cada equipe"><i data-i="ops"></i> TREINO VERSUS 3v3</button></div></section><section class="feature" aria-labelledby="modeTitle"><div class="feature-art"></div><div class="feature-shade"></div><div class="feature-inner"><div class="eyebrow"><span class="slats">///</span> OPERAÇÃO ATIVA</div><h1 id="modeTitle"><b id="modeName">RUPTURA</b><span>.</span></h1><div class="mode-meta"><span><i data-i="ops"></i><b id="teamMeta">3 CONTRA 3</b></span><em></em><span><i data-i="layers"></i><b id="modeMeta">ATAQUE E DEFESA</b></span></div><p id="modeDescription">Instale o Núcleo ou defenda os reatores em um confronto tático na Estação Maré Alta.</p></div><div class="maptag"><i data-i="pin"></i> ESTAÇÃO MARÉ ALTA</div><div class="feature-edge"></div></section></div>
-<div class="brief-strip"><article><small>MAPA ATUAL</small><b>Estação Maré Alta</b></article><article><small>MODOS DISPONÍVEIS</small><b>Ruptura · Controle · Extração</b></article><article><small>TIPO DE PARTIDA</small><b>Treinamento com bots</b></article></div>
+<div class="home-grid">
+<section class="feature" aria-labelledby="modeTitle">
+  <div class="feature-art"></div><div class="feature-shade"></div>
+  <div class="maptag"><i data-i="pin"></i> ESTAÇÃO MARÉ ALTA</div>
+  <div class="feature-inner"><div class="mode-meta"><span><i data-i="layers"></i><b id="modeMeta">ATAQUE E DEFESA</b></span></div>
+    <h1 id="modeTitle"><b id="modeName">RUPTURA</b><span>.</span></h1>
+    <p id="modeDescription">Instale o Núcleo ou defenda os reatores em um confronto tático na Estação Maré Alta.</p>
+  </div>
 </section>
-<section id="deploymentScreen" hidden aria-labelledby="deploymentTitle">
-<div class="flow-steps"><span>01 MODO</span><i>›</i><b>02 AGENTE</b><i>›</i><span>03 PARTIDA</span></div>
-<div class="deployment-head"><div><span class="deployment-meta" id="deploymentMeta"></span><h1 id="deploymentTitle" tabindex="-1">SELEÇÃO DE AGENTES<span>.</span></h1></div><button class="secondary" id="backToModes" type="button">← Alterar modo</button></div>
-<div class="agent-layout">
-<section class="agent-roster" aria-label="Agentes disponíveis"><p class="panel-label">ESCOLHA SEU AGENTE</p><div id="cards" class="cards"></div></section>
-<aside class="operator-showcase" id="agentPanel" aria-labelledby="selectedName"><img id="selectedPortrait" src="risco.webp" alt="Retrato de Risco"><p class="panel-label">AGENTE EM DESTAQUE</p><span class="operator-role" id="selectedRole">OFENSIVA</span><h2 id="selectedName">RISCO</h2><div class="agent-stats"><span><small>VIDA</small><b id="selectedHP">210</b></span><span><small>MUNIÇÃO INICIAL</small><b id="selectedAmmo">12</b></span></div><p id="selectedWeapon">Carabina de rajadas</p></aside>
-<section class="agent-details-panel"><p class="panel-label">INFORMAÇÕES TÁTICAS</p><h2>HABILIDADES</h2><div class="skill-list" id="deploymentSkills"></div><div class="deployment-actions"><button id="confirmAgent" class="cta" type="button">Confirmar agente e jogar</button><small>O agente será confirmado para o modo e a equipe escolhidos.</small></div></section>
+<section class="mission-panel" aria-labelledby="missionHeading">
+  <header><h2 id="missionHeading">Configurar partida</h2><b id="teamMeta">3 CONTRA 3</b></header>
+  <div id="launcherSetup" class="launcher-setup"></div>
+  <div class="hero-actions">
+    <button id="train" class="cta"><i data-i="playfill"></i> Treino com bots</button>
+    <button id="online" class="secondary"><i data-i="network"></i> Sala privada</button>
+    <button id="versus" class="secondary" title="1 jogador e 2 bots em cada equipe"><i data-i="ops"></i> Treino Versus 3v3</button>
+  </div>
+</section>
 </div>
 </section>
-<footer><span><i class="dot"></i> TREINAMENTO LOCAL COM BOTS</span><span>SPEC HERO / CENTRO DE OPERAÇÕES</span></footer></main>
+<section id="deploymentScreen" hidden aria-labelledby="deploymentTitle">
+<div class="deployment-head"><div><span class="deployment-meta" id="deploymentMeta"></span><h1 id="deploymentTitle" tabindex="-1">SELEÇÃO DE AGENTES<span>.</span></h1></div><button class="secondary" id="backToModes" type="button">← Alterar modo</button></div>
+<div class="agent-layout">
+<section class="agent-roster" aria-label="Agentes disponíveis"><div id="cards" class="cards"></div></section>
+<aside class="operator-showcase" id="agentPanel" aria-labelledby="selectedName"><img id="selectedPortrait" src="risco.webp" alt="Retrato de Risco"><span class="operator-role" id="selectedRole">OFENSIVA</span><h2 id="selectedName">RISCO</h2><div class="agent-stats"><span><small>VIDA</small><b id="selectedHP">210</b></span><span><small>MUNIÇÃO INICIAL</small><b id="selectedAmmo">12</b></span></div><p id="selectedWeapon">Carabina de rajadas</p></aside>
+<section class="agent-details-panel"><h2>HABILIDADES</h2><div class="skill-list" id="deploymentSkills"></div><div class="deployment-actions"><button id="confirmAgent" class="cta" type="button">Confirmar agente e jogar</button><button id="inspectAgent" class="secondary" type="button" hidden>Ver animações da Íris</button></div></section>
+</div>
+</section>
+</main>
 <div id="overlay" class="overlay" hidden><section role="dialog" aria-modal="true" aria-labelledby="modalTitle" class="modal"><button class="close iconbtn" id="closeDialog" aria-label="Fechar">×</button><div id="modalContent"></div></section></div>
-<div id="game" hidden><canvas id="arena" tabindex="0" aria-label="Arena da Estação Maré Alta"></canvas><div id="coreFlash" aria-hidden="true"></div><div class="game-ui"><div id="coreAlert" role="status" hidden></div><div id="score"></div><div id="status"></div><div id="cross"><b></b></div><div id="interaction"></div><div id="brief"></div><div id="vitals"></div><div id="loadout"></div><div id="ult"></div><div id="feed" aria-live="polite"></div><div id="banner" aria-live="polite"></div><div id="hitmark"></div></div><button id="pauseBtn" class="game-pause" aria-label="Menu de partida">☰</button></div>
-<div id="toast" role="status"></div><script src="vendor/three.min.js"></script><script src="vendor/GLTFLoader.js"></script><script src="vendor/SkeletonUtils.js"></script><script type="module" src="app.js?v=operator-motion01"></script></body></html>
+<div id="game" hidden>
+  <canvas id="arena" tabindex="0" aria-label="Arena da Estação Maré Alta"></canvas>
+  <div id="coreFlash" aria-hidden="true"></div>
+  <div class="game-ui">
+    <div class="match-hud"><div id="score"></div><div id="status"></div><div id="coreAlert" role="status" hidden></div></div>
+    <div id="cross" aria-hidden="true"></div><div id="hitmark" aria-hidden="true"></div>
+    <div class="objective-hud"><div id="interaction"></div><div id="brief"></div></div>
+    <div class="combat-hud">
+      <div id="vitals"></div>
+      <div class="ability-hud"><div id="skills"></div><div id="ult"></div></div>
+      <div id="loadout"></div>
+    </div>
+    <div id="feed" aria-live="polite"></div><div id="banner" aria-live="polite"></div>
+  </div>
+  <button id="pauseBtn" class="game-pause" aria-label="Menu de partida">☰</button>
+</div>
+<div id="toast" role="status"></div><script src="vendor/three.min.js"></script><script src="vendor/GLTFLoader.js"></script><script src="vendor/SkeletonUtils.js"></script><script type="module" src="app.js?v=tactical-hud01"></script></body></html>

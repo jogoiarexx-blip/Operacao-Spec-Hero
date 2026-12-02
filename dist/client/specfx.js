@@ -183,7 +183,7 @@ function hud(game){
   let h=huds.get(game);if(h)return h;
   const root=game.ui.game.querySelector('.game-ui');
   const flash=document.createElement('div');flash.setAttribute('aria-hidden','true');flash.style.cssText='position:absolute;inset:0;pointer-events:none;opacity:0;';root.append(flash);
-  const note=document.createElement('div');note.setAttribute('aria-hidden','true');note.style.cssText='position:absolute;top:24%;left:50%;transform:translateX(-50%);max-width:80%;text-align:center;padding:6px 12px;background:#0c1019e6;border:1px solid currentColor;font:700 12px system-ui;letter-spacing:.08em;pointer-events:none;opacity:0;';root.append(note);
+  const note=document.createElement('div');note.setAttribute('aria-hidden','true');note.className='hud-feedback';root.append(note);
   const vector=document.createElement('div');vector.setAttribute('aria-hidden','true');
   vector.style.cssText='position:absolute;inset:0;pointer-events:none;opacity:0;overflow:hidden;';
   // Edge-only tapered streaks: leave crosshair, target and objective information clear.
@@ -211,10 +211,6 @@ export function updateHudFX(game,s,p,dt){
   }
   h.vector.style.opacity=motion?String(Math.min(1,h.vectorLeft/.65)*.78):'0';
   h.flash.style.opacity=motion?String(h.fade*.55):'0';h.note.style.opacity=h.noteLeft?String(motion?Math.min(1,h.noteLeft*5):1):'0';
-  const value=progress(s,p,game.keys.has(game.bindings?.interact)), target=game.ui.interaction;
-  let bar=target.querySelector('[data-spec-progress]');
-  if(value===null){bar?.remove();return;}
-  if(!bar){bar=document.createElement('div');bar.dataset.specProgress='1';bar.setAttribute('role','progressbar');bar.setAttribute('aria-label','Progresso da interação');bar.style.cssText='margin:7px auto 0;width:min(180px,90%);height:4px;border-radius:2px;background:#bce5f22b;overflow:hidden;';const fill=document.createElement('div');fill.style.cssText='height:100%;width:0;background:#8dfff1;box-shadow:0 0 8px #8dfff1;';bar.append(fill);target.append(bar);}
-  const pct=Math.round(value*100);bar.setAttribute('aria-valuenow',String(pct));bar.firstElementChild.style.width=pct+'%';
+
 }
-export function clearHudFX(game){const h=huds.get(game);h?.flash.remove();h?.note.remove();h?.vector.remove();game.ui.interaction?.querySelector('[data-spec-progress]')?.remove();huds.delete(game);}
+export function clearHudFX(game){const h=huds.get(game);h?.flash.remove();h?.note.remove();h?.vector.remove();huds.delete(game);}
