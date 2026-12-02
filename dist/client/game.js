@@ -1,9 +1,9 @@
 import { RuptureAudio } from './rupture-audio.js?v=rupture01';
 import { blastAge, blastFeedback } from './rupture-fx.js?v=rupture01';
-import { Arena } from './arena.js?v=combat03';
+import { Arena } from './arena.js?v=combat04';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
 import { weaponArt } from './weapon-art.js?v=combat02';
-import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=combat03';
+import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=combat04';
 import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread } from './world.js?v=combat02';
 
 const STEP = 1 / 60;
@@ -279,9 +279,11 @@ export class Game {
     } catch {}
   }
 
-  tone(name, volume=.055) {
+  tone(name, volume=.055, pan=0) {
     if (!this.audio || this.audio.state !== 'running' || this.settings()?.muted) return;
-    const [from,to,length,wave] = tones[name];
+    const [from,to,length,wave] = tones[name]||tones.distant;
+    if((this.activeTones||0)>=16)return;
+    this.activeTones=(this.activeTones||0)+1;
     const ctx = this.audio, t = ctx.currentTime;
     const osc = ctx.createOscillator(), gain = ctx.createGain();
     osc.type = wave; osc.frequency.setValueAtTime(from,t);
@@ -289,8 +291,12 @@ export class Game {
     gain.gain.setValueAtTime(.001,t);
     gain.gain.exponentialRampToValueAtTime(volume,t+.008);
     gain.gain.exponentialRampToValueAtTime(.001,t+length);
-    osc.connect(gain); gain.connect(this.coreAudio?.world || ctx.destination);
-    osc.onended = () => {osc.disconnect(); gain.disconnect();};
+    osc.connect(gain);
+    const stereo=typeof ctx.createStereoPanner==='function'?ctx.createStereoPanner():null;
+    const output=this.coreAudio?.world||ctx.destination;
+    if(stereo){stereo.pan.value=clamp(pan,-1,1);gain.connect(stereo);stereo.connect(output);}
+    else gain.connect(output);
+    osc.onended = () => {osc.disconnect(); gain.disconnect();stereo?.disconnect();this.activeTones=Math.max(0,(this.activeTones||1)-1);};
     osc.start(t); osc.stop(t+length+.01);
   }
 
@@ -562,7 +568,15 @@ export class Game {
       for (const e of s.effects) {
         if (e.id<=f.effect) continue;
         if (e.kind==='ping') this.tone('ping',.035);
-        if (e.kind==='shot' && e.owner!==p.id && distance(e,p)<19) this.tone('distant',.02);
+        if(e.kind==='shot'&&e.owner!==p.id){
+          const d=distance(e,p);
+          if(d<42){
+            const yaw=p.id===this.localId?this.yaw:p.yaw||0;
+            const pan=clamp(((e.x-p.x)*Math.cos(yaw)-(e.z-p.z)*Math.sin(yaw))/Math.max(1,d),-1,1);
+            const volume=.037*Math.pow(1-d/42,1.7)+.004;
+            this.tone(combatOf({weaponId:e.weaponId}).sound,volume,pan);
+          }
+        }
       }
     }
     f.feed=Math.max(f.feed||0,s.feed?.at(-1)?.id??0);

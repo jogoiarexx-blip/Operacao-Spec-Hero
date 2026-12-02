@@ -59,6 +59,11 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### Combat Update 4
+
+- Impactos por tipo de superfície, marcas locais reutilizáveis com limite por qualidade gráfica e feedback no renderizador Canvas. Disparos sem alvo não geram partículas de impacto.
+- Áudio de disparos por arma com distância e estéreo, limitado a 16 vozes simultâneas. Bots podem recorrer à pistola carregada quando a arma principal fica vazia e há um adversário próximo.
+
 ### Combat Update 3
 
 - Em combate, 1 seleciona a arma comprada e 2 a pistola de serviço; cada uma mantém sua própria munição. A troca cancela a recarga e tem um breve tempo de equipar.

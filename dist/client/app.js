@@ -1,5 +1,5 @@
-import { Game } from './game.js?v=combat03';
-import { botDifficultyOf } from './sim.js?v=combat03';
+import { Game } from './game.js?v=combat04';
+import { botDifficultyOf } from './sim.js?v=combat04';
 import { IRIS_MOTIONS, hasOperatorModel, mountOperatorPreview } from './iris-model.js?v=combat02';
 let closeOperatorPreview=null;
 import { weaponArt } from './weapon-art.js?v=combat02';

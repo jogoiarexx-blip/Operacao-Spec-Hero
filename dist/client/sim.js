@@ -398,6 +398,20 @@ function move(s, p, i, dt) {
 }
 
 // Traces one trigger pull from any origin. Operators take critical damage above HEAD_HEIGHT.
+// Cosmetic impact metadata comes from the same authoritative ray as damage.
+function shotImpact(target,x,y,z){
+  if(!target)return {surface:'none'};
+  if(target.alive||target.kind==='hologram')return {surface:'operator'};
+  if(target.kind==='shield')return {surface:'shield'};
+  const surface=target===GATE||target.kind==='tank'?'metal':target.kind==='crate'?'crate':'concrete';
+  const faces=[
+    [Math.abs(x-(target.x-target.w/2)),-1,0,0],[Math.abs(x-(target.x+target.w/2)),1,0,0],
+    [Math.abs(y-(target.y||0)),0,-1,0],[Math.abs(y-((target.y||0)+target.h)),0,1,0],
+    [Math.abs(z-(target.z-target.d/2)),0,0,-1],[Math.abs(z-(target.z+target.d/2)),0,0,1]
+  ];
+  const [,nx,ny,nz]=faces.reduce((best,face)=>face[0]<best[0]?face:best);
+  return {surface,nx,ny,nz};
+}
 function shoot(s, p, eye, yaw, pitch, damages, extra = {}) {
   const cfg = extra.echo ? WEAPONS.carbine : weaponOf(p), solids = obstacles(s);
   const targets = [...s.players.filter(a => a.alive && a.team !== p.team),
@@ -424,7 +438,8 @@ function shoot(s, p, eye, yaw, pitch, damages, extra = {}) {
       if (hit.target.alive) { confirmed = true; critical ||= crit; }
     }
     if (!dy && !dp) effect(s, 'shot', p, .16, { x: eye.x, y: eye.y, z: eye.z, toX: eye.x + dir.x * hit.range,
-      toY: eye.y + dir.y * hit.range, toZ: eye.z + dir.z * hit.range, hit: !!hit.target?.alive, ...extra });
+      toY: eye.y + dir.y * hit.range, toZ: eye.z + dir.z * hit.range, hit: !!hit.target?.alive,
+      weaponId:extra.echo?'carbine':p.weaponId,...shotImpact(hit.target,eye.x+dir.x*hit.range,eye.y+dir.y*hit.range,eye.z+dir.z*hit.range),...extra });
   }
   if (confirmed) { p.hits++; p.hitTick = s.tick; }
   if (critical) { p.crits++; p.critTick = s.tick; }
@@ -884,6 +899,13 @@ function botInput(s, p) {
     i.pitch-=p.recoilPitch||0;
   }
   i.reload=!i.interact&&(!p.ammo||(!foe&&p.ammo<=Math.floor(weapon.ammo*.35)));
+  // Preserve objective interactions. A bot can switch to its loaded sidearm rather than
+  // stand exposed with an empty primary; return to the primary when the threat is gone.
+  if(!i.interact&&!p.burst){
+    if(p.slot===1&&p.weaponId!=='service'&&!p.ammo&&p.sidearmAmmo>0&&foe&&distance(p,foe)<18)i.slot=2;
+    else if(p.slot===2&&(!foe||(!p.ammo&&p.holsteredAmmo>0)))i.slot=1;
+    if(i.slot){i.fire=false;i.reload=false;i.aim=false;}
+  }
   if(!i.interact){
     const allies=s.players.filter(a=>a.alive&&a.connected&&a.team===p.team);
     const injured=allies.some(a=>a!==p&&a.hp<HEROES[a.hero].hp*.78&&distance(p,a)<=13);
@@ -944,10 +966,8 @@ export function step(s, inputs = {}, dt = 1 / 60) {
       if (i.seq < p.lastSeq) i = {};
       else p.lastSeq = i.seq;
     }
-    if(!p.bot){
-      if(i.slot===1||i.slot===2)switchSlot(p,i.slot);
-      if(i.pickup===true&&!p.pressed.pickup&&!i.interact)pickupWeapon(s,p);
-    }
+    if(i.slot===1||i.slot===2)switchSlot(p,i.slot);
+    if(!p.bot&&i.pickup===true&&!p.pressed.pickup&&!i.interact)pickupWeapon(s,p);
     commands.set(p,i);
     p.cd1 = down(p.cd1,dt); p.cd2 = down(p.cd2,dt);
     p.fireLeft = down(p.fireLeft,dt); p.pingLeft = down(p.pingLeft,dt);

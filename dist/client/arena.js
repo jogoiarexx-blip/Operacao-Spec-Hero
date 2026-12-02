@@ -927,8 +927,28 @@ export class Arena {
     }
     return g;
   }
+  // Small reusable local-only marks: no extra network entities or textures.
+  impactMark(e,round){
+    if(!['metal','crate','concrete'].includes(e.surface)||![e.nx,e.ny,e.nz].every(Number.isFinite))return;
+    const cap={baixo:0,medio:16,alto:32,ultra:48}[this.qualityKey]??16;
+    if(!cap)return;
+    this.impactMarks ||= [];
+    let mark=this.impactMarks.find(m=>!m.visible);
+    if(!mark&&this.impactMarks.length<cap){
+      mark=new T.Mesh(this.cube,this.mat('dark'));this.scene.add(mark);this.impactMarks.push(mark);
+    }
+    if(!mark)mark=this.impactMarks.reduce((a,b)=>a.userData.until<b.userData.until?a:b);
+    const r=e.surface==='concrete'?.082:.052;
+    mark.scale.set(e.nx?.012:r,e.ny?.012:r,e.nz?.012:r);
+    mark.position.set(e.toX+e.nx*.012,e.toY+e.ny*.012,e.toZ+e.nz*.012);
+    mark.userData.until=this.clock+7;mark.userData.round=round;mark.visible=true;
+  }
   updateEffects(state,local,reduced=false){
     const ids=new Set(), up=new T.Vector3(0,1,0);
+    const cap={baixo:0,medio:16,alto:32,ultra:48}[this.qualityKey]??16;
+    for(const [i,mark] of (this.impactMarks||[]).entries()){
+      if(i>=cap||mark.userData.round!==state.round||mark.userData.until<=this.clock)mark.visible=false;
+    }
     for(const e of state.effects||[]){
       if(e.vector||(e.kind==='ping'&&e.team!==local.team))continue;
       ids.add(e.id);let o=this.fx.get(e.id);
@@ -937,8 +957,12 @@ export class Arena {
         o=this.effectObject(e,ally);this.fx.set(e.id,o);this.scene.add(o);
         if(e.kind==='shot'){
           const own=e.owner===local.id;
-          if(e.hit)this.sparks.burst(e.toX,e.toY,e.toZ,own?'#fff4d6':ally?PALETTE.lime:PALETTE.coral,10,3.8);
-          else if(Math.hypot(e.toX-e.x,e.toZ-e.z)<60)this.sparks.burst(e.toX,e.toY,e.toZ,'#ffd9a0',5,2.4);
+          const rich=['alto','ultra'].includes(this.qualityKey),scale=reduced?.4:rich?1:.5;
+          const palette={operator:own?'#fff4d6':ally?PALETTE.lime:PALETTE.coral,metal:'#ffc46a',crate:'#b89362',concrete:'#c3c8c7',shield:'#73dbe9'};
+          if(e.surface&&e.surface!=='none'&&Math.hypot(e.toX-local.x,e.toZ-local.z)<60){
+            this.sparks.burst(e.toX,e.toY,e.toZ,palette[e.surface]||'#ffd9a0',Math.max(1,Math.round((e.surface==='metal'?12:e.surface==='operator'?9:6)*scale)),e.surface==='metal'?4.2:2.4);
+            if(!reduced)this.impactMark(e,state.round);
+          }
         }
         if(e.kind==='dash')this.sparks.burst(e.fromX,.6,e.fromZ,ally?PALETTE.aqua:PALETTE.coral,12,2.6);
       }
@@ -1387,6 +1411,7 @@ class DeckView {
       }
       else if(e.kind==='ping' && e.team===p.team)this.box({...e,y:.65,w:.17,h:.34,d:.17,col});
       else if(e.kind==='shot'){
+        if(e.surface&&e.surface!=='none'&&e.surface!=='operator')this.box({x:e.toX,y:e.toY,z:e.toZ,w:.07,h:.07,d:.07,col:e.surface==='metal'?'#ffc46a':e.surface==='crate'?'#b89362':e.surface==='shield'?'#73dbe9':'#c3c8c7'});
         const dx=-this.cy*.03,dz=this.sy*.03;
         this.poly([[e.x+dx,e.y-.18,e.z+dz],[e.x-dx,e.y-.18,e.z-dz],[e.toX-dx,e.toY,e.toZ-dz],[e.toX+dx,e.toY,e.toZ+dz]],col);
       }
