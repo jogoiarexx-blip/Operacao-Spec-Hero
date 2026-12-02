@@ -91,7 +91,7 @@ function livingHero(s, p, hero) {
   botMemory.delete(p);
   if(p.slot===2)equipPrimary(p,p.holsteredWeapon,p.holsteredAmmo);
   Object.assign(p, { hero, hp: HEROES[hero].hp, ammo: weaponOf(p).ammo, cd1: 0, cd2: 0,
-    slot:1,sidearmAmmo:WEAPONS.service.ammo,holsteredWeapon:null,holsteredAmmo:0,aim: false, recoilPitch:0, combatMove:0, crouchAmount:0, sprintBlend:0, stamina:100, sprintLock:false, moveMode:'normal', reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
+    slot:1,sidearmAmmo:WEAPONS.service.ammo,holsteredWeapon:null,holsteredAmmo:0,aim: false, recoilPitch:0, combatMove:0, crouchAmount:0, sprintBlend:0, stamina:100, sprintLock:false, moveMode:'normal', slideLeft:0, slideCooldown:0, slideX:0, slideZ:0, landingLeft:0, landTick:-1000, footTick:-1000, footDistance:0, footKind:'walk', reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
     yaw: p.team === s.attackTeam ? 0 : Math.PI, pressed: {}, pingLeft: 0,
     contributors: {}, shotTick: -1000, hitTick: -1000, critTick: -1000, damageTick: -1000, route: null, respawnLeft: 0 });
 }
@@ -388,11 +388,34 @@ function move(s, p, i, dt) {
   const scale = Math.max(1, Math.hypot(mx, mz));
   const fast = s.effects.some(e => e.kind === 'ring' && e.team === p.team && distance(e, p) < e.radius);
   const profile=combatOf(p), grounded=p.y<=EPS;
+  p.slideCooldown=down(p.slideCooldown,dt);
+  p.landingLeft=down(p.landingLeft,dt);
+  const solids=obstacles(s);
+  if(i.crouch===true&&!p.pressed.crouch&&grounded&&p.sprintBlend>.7&&mz>.15&&p.stamina>=22&&!p.slideCooldown&&!p.slideLeft&&!i.fire&&!i.aim&&!i.interact&&!i.reload&&!p.reloadLeft&&!p.burst){
+    const length=Math.hypot(mx,mz);
+    p.slideX=(Math.cos(p.yaw)*mx-Math.sin(p.yaw)*mz)/length;
+    p.slideZ=(-Math.sin(p.yaw)*mx-Math.cos(p.yaw)*mz)/length;
+    p.slideLeft=.52;p.slideCooldown=1.35;p.stamina-=22;p.sprintBlend=0;
+    p.footTick=s.tick;p.footKind='slide';p.footDistance=0;
+  }
+  // Movement always passes through the normal swept collision routine.
+  if(p.slideLeft>0){
+    if(i.interact||i.aim||i.fire||i.jump){p.slideLeft=0;}
+    else{
+      const duration=Math.min(dt,p.slideLeft),speed=(3+5*p.slideLeft/.52)*(profile.mobility??1);
+      const x=p.x,z=p.z;
+      slide(p,p.slideX*speed*duration,p.slideZ*speed*duration,solids);
+      p.slideLeft=down(p.slideLeft,dt);
+      if(Math.hypot(p.x-x,p.z-z)<speed*duration*.25)p.slideLeft=0;
+      p.crouchAmount=clamp(p.crouchAmount+dt*10,0,1);p.moveMode='slide';p.vy=0;p.y=0;
+      return;
+    }
+  }
   const crouch=i.crouch===true&&grounded;
   const quiet=i.quiet===true&&!crouch;
   if(p.stamina<=0)p.sprintLock=true;
   if(p.stamina>=28)p.sprintLock=false;
-  const sprint=i.sprint===true&&mz>.15&&!quiet&&!crouch&&!i.aim&&!i.fire&&!i.reload&&!p.reloadLeft&&!i.interact&&!i.jump&&grounded&&!p.sprintLock&&p.stamina>0;
+  const sprint=i.sprint===true&&mz>.15&&!quiet&&!crouch&&!i.aim&&!i.fire&&!i.reload&&!p.reloadLeft&&!i.interact&&!i.jump&&grounded&&!p.landingLeft&&!p.burst&&!p.sprintLock&&p.stamina>0;
   p.stamina=clamp(p.stamina+(sprint?-MOVEMENT.drain:MOVEMENT.recover)*dt,0,MOVEMENT.staminaMax);
   if(p.stamina<=0)p.sprintLock=true;
   p.crouchAmount=clamp((p.crouchAmount||0)+(crouch?1:-1)*dt*8,0,1);
@@ -401,13 +424,16 @@ function move(s, p, i, dt) {
   p.moveMode=crouch?'crouch':quiet?'quiet':sprint?'sprint':'normal';
   const base=crouch?MOVEMENT.crouch:quiet?MOVEMENT.quiet:
     MOVEMENT.walk+(MOVEMENT.sprint-MOVEMENT.walk)*(i.fire||i.aim||i.interact?0:p.sprintBlend);
-  const speed = base * (fast ? 1.35 : 1) * (profile.mobility??1) * (i.aim===true&&!p.reloadLeft?(profile.aimSpeed??1):1) * dt / scale;
+  const speed = base * (fast ? 1.35 : 1) * (profile.mobility??1) * (i.aim===true&&!p.reloadLeft?(profile.aimSpeed??1):1) * (p.landingLeft>0?.8:1) * dt / scale;
   slide(p, (Math.cos(p.yaw) * mx - Math.sin(p.yaw) * mz) * speed,
-    (-Math.sin(p.yaw) * mx - Math.cos(p.yaw) * mz) * speed, obstacles(s));
+    (-Math.sin(p.yaw) * mx - Math.cos(p.yaw) * mz) * speed, solids);
   if (i.jump && !p.pressed.jump && p.y <= EPS && !crouch && p.crouchAmount<.1) p.vy = 5.6;
   p.vy -= dt * 17;
   p.y = Math.max(0, p.y + p.vy * dt);
-  if (p.y === 0) p.vy = 0;
+  if (p.y === 0){
+    if(!grounded){p.landingLeft=.18;p.landTick=s.tick;p.footTick=s.tick;p.footKind='land';p.footDistance=0;}
+    p.vy=0;
+  }
 }
 
 // Traces one trigger pull from any origin. Operators take critical damage above HEAD_HEIGHT.
@@ -742,7 +768,16 @@ function squadPlan(s){
   return plan;
 }
 function recordFootstep(s,p,oldX,oldZ){
-  if(!s.training||p.moveMode==='quiet'||p.moveMode==='crouch'||Math.hypot(p.x-oldX,p.z-oldZ)<.025)return;
+  const travel=Math.hypot(p.x-oldX,p.z-oldZ);
+  const quiet=p.moveMode==='quiet'||p.moveMode==='crouch';
+  if(quiet||p.y>.05||p.moveMode==='slide')p.footDistance=0;
+  else if(travel>.001&&p.footTick!==s.tick){
+    p.footDistance+=travel;
+    if(p.footDistance>=(p.moveMode==='sprint'?2.1:1.65)){
+      p.footDistance=0;p.footTick=s.tick;p.footKind=p.moveMode==='sprint'?'run':'walk';
+    }
+  }
+  if(!s.training||quiet||p.y>.05||travel<.025&&p.landTick!==s.tick)return;
   const steps=squadPlan(s).steps;
   const last=steps.get(p.id);
   if(!last||s.tick-last.tick>=24)steps.set(p.id,{team:p.team,x:p.x,z:p.z,tick:s.tick});
@@ -996,9 +1031,9 @@ export function step(s, inputs = {}, dt = 1 / 60) {
     if (i.skill1 && !p.pressed.skill1) ability(s,p,1,i);
     if (i.skill2 && !p.pressed.skill2) ability(s,p,2,i);
     if(i.ultimate && !p.pressed.ultimate)ultimate(s,p);
-    if (i.reload && !p.reloadLeft && !p.burst && p.ammo < weaponOf(p).ammo)
+    if (i.reload && !p.slideLeft && !p.reloadLeft && !p.burst && p.ammo < weaponOf(p).ammo)
       p.reloadLeft = weaponOf(p).reload;
-    p.aim=!p.reloadLeft && i.aim===true;
+    p.aim=!p.reloadLeft && !p.slideLeft && p.sprintBlend<=.25 && i.aim===true;
     if (i.ping && !p.pressed.ping && !p.pingLeft) {
       const dir = direction(p.yaw,p.pitch), eye = { ...p, y: p.y + eyeHeight(p) };
       const floor = dir.y < -EPS ? -eye.y / dir.y : 22;
@@ -1007,11 +1042,11 @@ export function step(s, inputs = {}, dt = 1 / 60) {
         y:Math.max(.1,eye.y+dir.y*hit.range), z:clamp(p.z+dir.z*hit.range,-BOUNDS.z,BOUNDS.z) });
       p.pingLeft = 1;
     }
-    p.pressed = { pickup:i.pickup===true, ultimate:!!i.ultimate, jump:!!i.jump, skill1:!!i.skill1, skill2:!!i.skill2, ping:!!i.ping };
+    p.pressed = { crouch:i.crouch===true,pickup:i.pickup===true, ultimate:!!i.ultimate, jump:!!i.jump, skill1:!!i.skill1, skill2:!!i.skill2, ping:!!i.ping };
   }
   const damages = [];
   for (const [p,i] of commands) {
-    if (p.reloadLeft || p.fireLeft || p.sprintBlend>.25 || !p.ammo || !(i.fire || p.burst)) continue;
+    if (p.reloadLeft || p.fireLeft || p.sprintBlend>.25 || p.slideLeft>0 || p.moveMode==='slide' || !p.ammo || !(i.fire || p.burst)) continue;
     if (weaponOf(p).burst>1 && !p.burst) p.burst = Math.min(weaponOf(p).burst,p.ammo);
     fire(s,p,damages); p.burst = Math.max(0,p.burst-1);
     p.fireLeft = p.burst ? .08 : weaponOf(p).cadence;
@@ -1060,7 +1095,7 @@ export function publicState(s,team) {
     core: hidden ? { x:null, z:null, carrier:null, site:null } : s.core && { ...s.core },
     interact: s.interact && !(hidden && s.interact.kind === 'plant') ? { ...s.interact } : null,
     effects:s.effects.filter(e => e.kind !== 'ping' || e.team === team).map(e => ({ ...e })),
-    players:s.players.map(({ route, pressed, contributors, burst, fireLeft, pingLeft, vy, ...p }) => ({ ...p })) };
+    players:s.players.map(({ route, pressed, contributors, burst, fireLeft, pingLeft, vy, slideX,slideZ,slideCooldown,footDistance,sprintLock, ...p }) => ({ ...p })) };
   if (control) {
     const zone = CONTROL_ZONES[control.index];
     const owner = control.occupancy;

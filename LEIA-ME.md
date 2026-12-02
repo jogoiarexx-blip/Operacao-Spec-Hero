@@ -59,6 +59,11 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### Movement Update 2
+
+- Pressionar C durante a corrida para frente inicia um deslize de até 0,52 s, com custo de 22 de energia e recuperação de 1,35 s. O deslize respeita as colisões e termina ao mirar, disparar, saltar ou interagir.
+- Pousos têm recuperação breve de movimento, resposta visual e sonora. Passos são emitidos pela distância percorrida, com sons de caminhada, corrida, pouso e deslize; agachar e andar silenciosamente não emitem passos regulares. O áudio usa o mesmo limite de vozes e estéreo já existente.
+
 ### Movement Update 1
 
 - V + avançar ativa corrida com aceleração, recuperação e energia; C agacha e Z anda silenciosamente. WASD normal permanece imediato. A corrida cede a mira, disparos e interações. Agachar reduz a altura de câmera e colisão dos tiros; não permite atravessar obstáculos.

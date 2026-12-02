@@ -1,9 +1,9 @@
 import { RuptureAudio } from './rupture-audio.js?v=rupture01';
 import { blastAge, blastFeedback } from './rupture-fx.js?v=rupture01';
-import { Arena } from './arena.js?v=move01';
+import { Arena } from './arena.js?v=move02';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
 import { weaponArt } from './weapon-art.js?v=combat02';
-import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=move01';
+import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=move02';
 import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread } from './world.js?v=move01';
 
 const STEP = 1 / 60;
@@ -34,6 +34,7 @@ function keyName(code) {
   return escape(names[code] || String(code).replace(/^(Key|Digit)/,''));
 }
 const tones = {
+  footWalk:[105,53,.055,'triangle'],footRun:[128,49,.075,'triangle'],footLand:[82,32,.12,'triangle'],footSlide:[150,48,.24,'sawtooth'],
   smg:[360,120,0.065,"square"],assault:[240,65,0.09,"sawtooth"],marksman:[110,36,0.23,"triangle"],heavy:[180,48,0.1,"sawtooth"],
   service:[430,125,.08,'triangle'], arc:[780,190,.12,'triangle'], fragment:[125,39,.16,'sawtooth'], carbine:[290,75,.075,'square'],
   duna:[147,44,.13,'sawtooth'], risco:[360,95,.065,'square'], iris:[680,160,.11,'triangle'],
@@ -205,7 +206,7 @@ export class Game {
   }
 
   aiming(me=this.state?.players.find(p=>p.id===this.localId)) {
-    return !!(this.running && !this.paused && !this.shopping && !this.finished && me?.alive && !me.reloadLeft && !(me.sprintBlend>.25) &&
+    return !!(this.running && !this.paused && !this.shopping && !this.finished && me?.alive && !me.reloadLeft && !(me.sprintBlend>.25) && !me.slideLeft &&
       !['roundEnd','finished'].includes(this.state.phase) && this.keys.has(this.bindings?.aim));
   }
 
@@ -336,7 +337,7 @@ export class Game {
     this.needsAim = false;
     this.pendingHero = null;
     this.clearInput(); this.peers.clear();
-    this.feedback = {};
+    this.feedback = {};this.footMemory=new Map();this.footRound=null;
   }
 
   chooseHero(hero) {
@@ -542,6 +543,7 @@ export class Game {
       f.feed ??= s.feed?.at(-1)?.id ?? 0;
     }
     if (!this.paused) {
+      this.footAudio(s,p);
       if(s.gate?.remaining>0 && Math.ceil(s.gate.remaining)!==f.gateSecond)this.tone('armed',.035);
       f.gateSecond=Math.ceil(s.gate?.remaining||0);
       if (p.shotTick>f.shot) this.tone(combatOf(p).sound);
@@ -590,6 +592,22 @@ export class Game {
     if (this.hud.get('hurt')!==hurt) {
       this.ui.game.querySelector('.game-ui').style.boxShadow=hurt?'inset 0 0 0 4px #ff8064a8, inset 0 0 38px #ff6b4040':'';
       this.hud.set('hurt',hurt);
+    }
+  }
+
+  footAudio(s,listener){
+    this.footMemory ||= new Map();
+    if(this.footRound!==s.round){this.footMemory.clear();this.footRound=s.round;}
+    for(const p of s.players){
+      const tick=p.footTick??-1000,old=this.footMemory.get(p.id)??-1000;
+      this.footMemory.set(p.id,tick);
+      if(tick<=old||s.tick-tick>12||!p.alive)continue;
+      const own=p.id===listener.id,d=distance(p,listener),range=p.footKind==='walk'?12:18;
+      if(!own&&d>=range)continue;
+      const yaw=listener.id===this.localId?this.yaw:listener.yaw||0;
+      const pan=own?0:clamp(((p.x-listener.x)*Math.cos(yaw)-(p.z-listener.z)*Math.sin(yaw))/Math.max(1,d),-1,1);
+      const key={walk:'footWalk',run:'footRun',land:'footLand',slide:'footSlide'}[p.footKind]||'footWalk';
+      this.tone(key,own?.027:Math.max(.003,.032*(1-d/range)),pan);
     }
   }
 
@@ -773,7 +791,7 @@ export class Game {
     const moveKey=stamina+'|'+motion;
     if(this.hud.get('movementMeter')!==moveKey){
       this.hud.set('movementMeter',moveKey);
-      meter.innerHTML='<span>'+({normal:'ENERGIA',sprint:'CORRIDA',quiet:'SILENCIOSO',crouch:'AGACHADO'}[motion]||'ENERGIA')+'</span><i style="--energy:'+stamina+'%"></i><b>'+stamina+'%</b>';
+      meter.innerHTML='<span>'+({normal:'ENERGIA',sprint:'CORRIDA',quiet:'SILENCIOSO',crouch:'AGACHADO',slide:'DESLIZANDO'}[motion]||'ENERGIA')+'</span><i style="--energy:'+stamina+'%"></i><b>'+stamina+'%</b>';
     }
     meter.hidden=!me.alive||phase==='prep'||phase==='roundEnd'||phase==='finished'||(stamina===100&&motion==='normal');
     const gap=Math.round(18+Math.min(.12,combatSpread(me))*320);

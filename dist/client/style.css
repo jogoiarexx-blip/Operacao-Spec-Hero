@@ -401,3 +401,5 @@ body.command-lobby{background:#0d121a}
 
 /* Compact locomotion feedback, only when useful. */
 .movement-meter{position:absolute;bottom:clamp(100px,15vh,150px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:#101c29bf;border:1px solid #536675;padding:6px 10px;color:#dcebe5;font:700 10px var(--mono);white-space:nowrap}.movement-meter[hidden]{display:none}.movement-meter i{display:block;width:72px;height:4px;background:linear-gradient(90deg,#bcff76 var(--energy),#344453 var(--energy))}.movement-meter b{font-size:10px}
+
+#game[data-move-mode="slide"] .movement-meter{border-color:#7de4d5;color:#a9ffed}

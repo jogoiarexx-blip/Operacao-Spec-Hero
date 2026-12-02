@@ -1056,7 +1056,8 @@ export class Arena {
     const jitter=this.shake*this.shake*.022*motion;
     this.camera.rotation.order='YXZ';
     this.camera.rotation.set(pitch+(Math.random()-.5)*jitter,yaw+(Math.random()-.5)*jitter,(Math.random()-.5)*jitter*.6,'YXZ');
-    this.camera.position.set(local.x,(local.y||0)+eyeHeight(local)+Math.cos((this.stride||0)*2)*.012*this.walk*motion,local.z);this.camera.updateMatrixWorld();this.sky.position.copy(this.camera.position);
+    const landDip=Math.max(0,1-(state.tick-(local.landTick??-1000))/12)*.045*motion;
+    this.camera.position.set(local.x,(local.y||0)+eyeHeight(local)+Math.cos((this.stride||0)*2)*.012*this.walk*motion-landDip,local.z);this.camera.updateMatrixWorld();this.sky.position.copy(this.camera.position);
     if(!this.gun||this.gunHero!==model){
       if(this.gun)this.weaponScene.remove(this.gun);
       if(!this.weapons.has(model))this.weapons.set(model,weapon(this,model));
@@ -1082,6 +1083,10 @@ export class Arena {
     }
     this.gun.position.y-=.16*(local.sprintBlend||0)*(1-ads)*motion;
     this.gun.rotation.x-=.22*(local.sprintBlend||0)*(1-ads)*motion;
+    const slidePose=local.moveMode==='slide'?1:0;
+    this.gun.position.y-=.12*slidePose*motion;
+    this.gun.rotation.z-=.16*slidePose*motion;
+    this.gun.position.y-=landDip*1.6;
     this.gun.visible=!!local.alive;
     const flash=this.gun.userData.flash;flash.visible=this.kick>.55;
     if(flash.visible){flash.rotation.z=Math.random()*Math.PI;flash.scale.set(.07+Math.random()*.05,.06+Math.random()*.04,.16+Math.random()*.1);}
@@ -1312,7 +1317,7 @@ class DeckView {
     g.save();g.translate(this.w*.5,this.h*.5);g.scale(scale,scale);
     g.translate(215*(1-ads),108*(1-ads)+48*reload*motion+(shot?6:0)*motion+65*(p.sprintBlend||0)*motion*(1-ads));
     if(operatorPose)g.translate(operatorPose.x*420,-operatorPose.y*420);
-    g.rotate(.36*(1-ads)+reload*.12*motion-(operatorPose?.rz||0));
+    g.rotate(.36*(1-ads)+reload*.12*motion-(operatorPose?.rz||0)+(p.moveMode==='slide'?.16*motion:0));
     const draw=(color,pts)=>{g.fillStyle=color;g.strokeStyle='#13212c';g.lineWidth=1.3;g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();g.stroke();};
     // Stylized perspective projection of the same profiles used by the 3D model.
     const origin=art.length<.8?96:94;
