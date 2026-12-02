@@ -365,3 +365,15 @@ body.command-lobby{background:#0d121a}
 
 /* Direct WebRTC invite exchange */
 .modal textarea{width:100%;min-height:72px;resize:vertical;background:#0c1520;color:#dbe5ef;border:1px solid #4b5b6c;padding:10px;font:12px/1.4 var(--mono);overflow-wrap:anywhere;box-sizing:border-box}.modal textarea:focus-visible{outline:2px solid #ff806b;outline-offset:2px}.modal textarea[readonly]{color:#bddec7}
+
+/* P2P social hub */
+.p2p-profile,.recent-player{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid #425363;background:#111d2a}
+.p2p-profile div,.recent-player div{display:grid;gap:5px;min-width:0}
+.p2p-profile small,.p2p-live small{font:700 10px var(--mono);letter-spacing:.8px;color:#ff9d88}
+.p2p-profile strong,.recent-player strong{font:700 20px var(--head);overflow-wrap:anywhere}
+.recent-player small{font:11px/1.4 Arial,sans-serif;color:#9daebe}
+.recent-list{display:grid;gap:6px;max-height:250px;overflow:auto}
+.peer-presence{font:10px var(--mono);text-align:right;color:#bac6d2;flex-shrink:0}
+.p2p-live{border:1px solid #62846d;background:#172c29;padding:13px;margin:14px 0}
+.p2p-live h3{margin:6px 0;color:#c8f2d4}.p2p-live p{margin:7px 0}
+.p2p-profile .secondary{font-size:12px;white-space:nowrap;padding:8px}
