@@ -362,3 +362,6 @@ body.command-lobby{background:#0d121a}
   .command-lobby .agent-roster .card{height:83px}
   .command-lobby .agent-layout .operator-showcase{grid-row:2;min-height:235px}
 }
+
+/* Direct WebRTC invite exchange */
+.modal textarea{width:100%;min-height:72px;resize:vertical;background:#0c1520;color:#dbe5ef;border:1px solid #4b5b6c;padding:10px;font:12px/1.4 var(--mono);overflow-wrap:anywhere;box-sizing:border-box}.modal textarea:focus-visible{outline:2px solid #ff806b;outline-offset:2px}.modal textarea[readonly]{color:#bddec7}
