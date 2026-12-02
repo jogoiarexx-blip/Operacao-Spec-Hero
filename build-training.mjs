@@ -20,7 +20,8 @@ for (const name of ['app','game','arena','look','world','sim','net','specfx','we
   // Data-URL modules resolve their shared imports through the document import map.
   source = source.replace(/from (['"])\.\/([a-z-]+)\.js\1/g, "from 'spec-hero/$2'");
   if (name === 'app') {
-    source = 'const portraits = '+JSON.stringify(portraits)+';\n' + source.replaceAll("'+id+'.webp", "'+portraits[id]+'");
+    source = 'const portraits = '+JSON.stringify(portraits)+';\n' + source.replaceAll("'+id+'.webp", "'+portraits[id]+'")
+      .replace("hero+'.webp'", "portraits[hero]");
   }
   modules['spec-hero/'+name] = dataUri(name+'.js',source);
 }
@@ -33,6 +34,7 @@ for (const match of [...css.matchAll(/url\(([^)]+)\)/g)]) {
 const irisAsset=dataUri('iris.glb',await read('assets/iris.glb'));
 const irisMotion=dataUri('iris-motion.glb',await read('assets/iris-motion.glb'));
 const html = (await read('index.html','utf8'))
+  .replace(/src="(risco|duna|iris)\.webp"/g, (_,hero)=>'src="'+portraits[hero]+'"')
   .replace('href="icon.svg"', 'href="'+dataUri('icon.svg',await read('icon.svg'))+'"')
   .replace(/<link rel="stylesheet" href="style\.css(?:\?v=[a-zA-Z0-9_-]+)?">/,()=>'<style>'+css+'\n#online,#versus{display:none}</style>')
   .replace('src="vendor/three.min.js"', 'src="'+dataUri('three.js',await read('vendor/three.min.js'))+'"')
