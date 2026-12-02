@@ -641,6 +641,54 @@ function waypoint(s, p, dest) {
 }
 // Host-only tactical memory; no network payload or external AI.
 const botMemory = new WeakMap();
+const squadMemory = new WeakMap();
+function squadPlan(s){
+  let plan=squadMemory.get(s);
+  if(!plan||plan.round!==s.round){
+    plan={round:s.round,site:SITES[(s.round-1)%2],next:0,contacts:[new Map(),new Map()]};
+    squadMemory.set(s,plan);
+  }
+  return plan;
+}
+function reportContact(s,p,target){
+  if(target.kind==='hologram')return;
+  const contacts=squadPlan(s).contacts[p.team];
+  contacts.set(target.id,{x:target.x,z:target.z,tick:s.tick});
+}
+function chooseSquadSite(s,carrier,plan){
+  if(s.tick<plan.next||s.interact?.kind==='plant'||s.timeLeft<15)return plan.site;
+  plan.next=s.tick+150;
+  const members=s.players.filter(a=>a.alive&&a.connected&&a.team===carrier.team);
+  const contacts=[...plan.contacts[carrier.team].values()].filter(c=>s.tick-c.tick<360);
+  const cost=site=>distance(carrier,site)+members.reduce((n,a)=>n+distance(a,site)*.10,0)
+    +contacts.reduce((n,c)=>n+Math.max(0,18-distance(c,site))*1.3,0);
+  const alt=SITES.find(a=>a!==plan.site);
+  if(alt&&distance(carrier,plan.site)>5&&cost(alt)+10<cost(plan.site))plan.site=alt;
+  return plan.site;
+}
+function supportPosition(origin,slot,solids,heading=0,reach=2.8){
+  const side=slot%2?1:-1;
+  for(const angle of [heading+side*1.1,heading-side*1.1,heading+side*2,heading-side*2,heading+Math.PI]){
+    const d=direction(angle),c={x:origin.x+d.x*reach,z:origin.z+d.z*reach};
+    if(open(c.x,c.z,solids,.6))return c;
+  }
+  return {x:origin.x,z:origin.z};
+}
+function recoverBot(s,p,m,dest,solids){
+  if(s.tick<(m.progressAt||0))return;
+  const stuck=m.progress&&distance(p,m.progress)<.45&&distance(p,dest)>1.5;
+  m.progress={x:p.x,z:p.z};m.progressAt=s.tick+45;
+  if(!stuck)return;
+  p.route=null;m.way=null;m.navAt=0;
+  // Local escape only when the last intended movement failed; never teleport.
+  const heading=toward(p,dest);
+  for(const angle of [1.57,-1.57,2.35,-2.35,Math.PI]){
+    const d=direction(heading+angle),candidate={x:p.x+d.x*1.8,z:p.z+d.z*1.8};
+    if(open(candidate.x,candidate.z,solids,.5)&&clearWalk(p,candidate,solids)){
+      m.escape=candidate;m.escapeUntil=s.tick+28;break;
+    }
+  }
+}
 function botSeed(id){
   let seed=0;
   for(const c of String(id))seed=(Math.imul(seed,31)+c.charCodeAt(0))>>>0;
@@ -663,18 +711,28 @@ function botInput(s, p) {
   const guard=SITES[slot%2];
   let m=botMemory.get(p);
   if(!m){m={seed:botSeed(p.id),scan:0,foe:null,react:0,navAt:0,site:SITES[(s.round-1)%2]};botMemory.set(p,m);}
-  const site=m.site;
+  const plan=squadPlan(s);
   const solids=obstacles(s);
   if(s.tick>=m.scan){
     const old=m.foe;
     const targets=[...s.players.filter(a=>a.alive&&a.connected),...s.effects.filter(e=>e.kind==='hologram'&&e.hp>0)];
     m.foe=targets.filter(a=>a.team!==p.team&&distance(p,a)<28&&visible(p,a,solids))
       .sort((a,b)=>(distance(p,a)-(a===old?2:0))-(distance(p,b)-(b===old?2:0)))[0]||null;
-    if(m.foe&&m.foe!==old)m.react=s.tick+12+m.seed%9;
+    if(m.foe){
+      if(m.foe!==old)m.react=s.tick+12+m.seed%9;
+      reportContact(s,p,m.foe);
+    }else{
+      // Investigate a nearby audible shot, not a hidden enemy's live coordinates.
+      const sound=s.effects.filter(e=>e.kind==='shot'&&e.team!==p.team&&distance(p,e)<16)
+        .sort((a,b)=>distance(p,a)-distance(p,b))[0];
+      if(sound)m.heard={x:sound.x,z:sound.z,tick:s.tick};
+    }
     m.scan=s.tick+8+m.seed%4;
   }
   const foe=m.foe&&(m.foe.kind==='hologram'?s.effects.includes(m.foe)&&m.foe.hp>0:m.foe.alive&&m.foe.connected)?m.foe:null;
   const carrier = s.players.find(a => a.id === (s.core || s.capsule)?.carrier);
+  if(s.mode==='ruptura'&&attacking&&carrier?.bot&&carrier===p)chooseSquadSite(s,carrier,plan);
+  const site=plan.site;
   const i = { yaw: p.yaw, pitch: 0, moveX: 0, moveZ: 0 };
   let dest, canShoot = true;
   if (s.mode === 'controle') {
@@ -682,14 +740,19 @@ function botInput(s, p) {
     dest = { x: zone.x + (slot - 1) * 1.1, z: zone.z + (p.team ? -.65 : .65) };
   } else if (s.mode === 'extracao') {
     if (carrier === p) dest = DELIVERY_BASES[p.team];
-    else if (carrier?.team === p.team) dest = {x:carrier.x+(slot%2?1.8:-1.8),z:carrier.z+1.5};
+    else if (carrier?.team === p.team) dest = supportPosition(carrier,slot,solids,toward(carrier,DELIVERY_BASES[p.team]));
     else if (!carrier && s.capsule.status !== 'waiting') {
       dest = s.capsule;
       i.interact = distance(p, dest) <= 1.85;
     } else dest = CAPSULE_SPAWN;
   } else if (s.phase === 'armed') {
-    if (!attacking) { dest = s.core; i.interact = distance(p,dest) <= 1.85; }
-    else dest = { x: s.core.x + (slot ? 2.8 : -2.8), z: s.core.z + 1.8 };
+    if (!attacking) {
+      const defuser=s.players.find(a=>a.id===s.interact?.id&&a.alive&&a.connected&&a.team===p.team)
+        ||s.players.filter(a=>a.bot&&a.alive&&a.connected&&a.team===p.team)
+          .sort((a,b)=>distance(a,s.core)-distance(b,s.core)||String(a.id).localeCompare(String(b.id)))[0];
+      if(defuser===p||s.timeLeft<9){dest=s.core;i.interact=distance(p,dest)<=1.85;}
+      else dest=supportPosition(s.core,slot,solids,0,3.4);
+    } else dest=supportPosition(s.core,slot,solids,Math.PI,3.5);
   } else if (attacking && !carrier) {
     dest = s.core;
     const human = s.players.find(a => !a.bot && a.team === p.team && a.alive);
@@ -697,8 +760,18 @@ function botInput(s, p) {
     i.interact = !waitForHuman && distance(p,dest) <= 1.85;
   } else if (carrier === p) {
     dest = site; i.interact = distance(p,site) <= 1.85;
-  } else if (attacking) dest = { x: site.x + (slot ? 2.6 : -2.6), z: site.z + 2.4 };
-  else dest = { x:guard.x + (slot ? 1 : -1), z:guard.z - 3 };
+  } else if (attacking) {
+    // One escort follows the carrier; another advances to the chosen site.
+    const support=s.players.filter(a=>a.bot&&a.alive&&a.connected&&a.team===p.team&&a!==carrier)
+      .sort((a,b)=>distance(a,carrier)-distance(b,carrier)||String(a.id).localeCompare(String(b.id)));
+    const escort=support[0]===p&&distance(carrier,site)>8;
+    dest=escort?supportPosition(carrier,slot,solids,toward(carrier,site),3.2):
+      supportPosition(site,slot,solids,Math.PI,3.5);
+  } else {
+    dest={x:guard.x+(slot?1:-1),z:guard.z-3};
+    if(!foe&&m.heard&&s.tick-m.heard.tick<150&&distance(m.heard,guard)<14)
+      dest={x:m.heard.x,z:m.heard.z};
+  }
   if (i.interact) canShoot = false;
   const critical=carrier===p||s.mode==='ruptura'&&(s.phase==='armed'&&!attacking||attacking&&!carrier)||s.mode==='extracao'&&!carrier;
   const low=p.hp<HEROES[p.hero].hp*.35;
@@ -707,6 +780,10 @@ function botInput(s, p) {
     if(m.cover)dest=m.cover;
   }else m.cover=null;
   let heading = p.yaw;
+  if(!i.interact&&distance(p,dest)>1.5){
+    recoverBot(s,p,m,dest,solids);
+    if(m.escape&&s.tick<m.escapeUntil&&distance(p,m.escape)>.55)dest=m.escape;
+  }else{m.progress=null;m.escape=null;}
   if (!i.interact && distance(p,dest) > .55) {
     if(!m.way||s.tick>=m.navAt||distance(m.dest,dest)>1.5||m.gate!==s.gate.open||distance(p,m.way)<.5){
       if(m.gate!==s.gate.open)p.route=null;
