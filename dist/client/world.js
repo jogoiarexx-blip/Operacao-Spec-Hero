@@ -62,11 +62,16 @@ export const COMBAT_PROFILES=Object.freeze({
   heavy:Object.freeze({"move":0.045,"air":0.085,"recoil":0.02,"settle":0.1,"cap":0.12,"ads":0.57,"mobility":0.77,"aimSpeed":0.58,"label":"Munição alta · mobilidade baixa","sound":"heavy"})
 });
 export const combatOf=p=>Object.hasOwn(COMBAT_PROFILES,p?.weaponId)?COMBAT_PROFILES[p.weaponId]:COMBAT_PROFILES.service;
+// Locomotion is host-authoritative, including the same stance dimensions used by the renderer.
+export const MOVEMENT=Object.freeze({walk:5.5,sprint:7.5,quiet:2.75,crouch:2.35,staminaMax:100,drain:18,recover:24});
+export const stanceScale=p=>1-.34*Math.max(0,Math.min(1,Number(p?.crouchAmount)||0));
+export const eyeHeight=p=>1.55*stanceScale(p);
+export const bodyHeight=p=>1.8*stanceScale(p);
 export function combatSpread(p){
   const c=combatOf(p);
   const motion=Math.max(0,Math.min(1,Number(p?.combatMove)||0));
   const recoil=Math.max(0,Math.min(c.cap,Number(p?.recoilPitch)||0));
-  return (motion*c.move+(p?.y>.05?c.air:0)+recoil*.28)*(p?.aim?c.ads:1);
+  return (motion*c.move+(p?.y>.05?c.air:0)+recoil*.28)*(p?.aim?c.ads:1)*(p?.crouchAmount>.9&&!(p.y>.05)?.8:1);
 }
 export const weaponOf = p => Object.hasOwn(WEAPONS,p?.weaponId)?WEAPONS[p.weaponId]:WEAPONS.service;
 export const canBuy = (s,p) => !!(p?.connected && (s.phase==='prep' && p.alive ||

@@ -1,10 +1,10 @@
 import { RuptureAudio } from './rupture-audio.js?v=rupture01';
 import { blastAge, blastFeedback } from './rupture-fx.js?v=rupture01';
-import { Arena } from './arena.js?v=combat04';
+import { Arena } from './arena.js?v=move01';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
 import { weaponArt } from './weapon-art.js?v=combat02';
-import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=combat04';
-import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread } from './world.js?v=combat02';
+import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=move01';
+import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread } from './world.js?v=move01';
 
 const STEP = 1 / 60;
 const SEND_RATE = 1 / 30;
@@ -14,7 +14,7 @@ const MODE_NAMES = { ruptura: 'Ruptura', controle: 'Controle de Setor', extracao
 const DIRECTIONS = ['↑','↗','→','↘','↓','↙','←','↖'];
 export const DEFAULT_BINDINGS = Object.freeze({
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space',
-  fire: 'Mouse0', aim: 'Mouse2', reload: 'KeyR', interact: 'KeyE', skill1: 'ShiftLeft', skill2: 'KeyQ', ultimate:'KeyX', ping: 'Mouse1', primary:'Digit1', secondary:'Digit2', pickup:'KeyF'
+  fire: 'Mouse0', aim: 'Mouse2', reload: 'KeyR', interact: 'KeyE', skill1: 'ShiftLeft', skill2: 'KeyQ', ultimate:'KeyX', ping: 'Mouse1', primary:'Digit1', secondary:'Digit2', pickup:'KeyF', sprint:'KeyV', crouch:'KeyC', quiet:'KeyZ'
 });
 const ACTIONS = ['fire', 'reload', 'interact', 'skill1', 'skill2', 'ultimate', 'ping', 'jump'];
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
@@ -205,7 +205,7 @@ export class Game {
   }
 
   aiming(me=this.state?.players.find(p=>p.id===this.localId)) {
-    return !!(this.running && !this.paused && !this.shopping && !this.finished && me?.alive && !me.reloadLeft &&
+    return !!(this.running && !this.paused && !this.shopping && !this.finished && me?.alive && !me.reloadLeft && !(me.sprintBlend>.25) &&
       !['roundEnd','finished'].includes(this.state.phase) && this.keys.has(this.bindings?.aim));
   }
 
@@ -220,7 +220,7 @@ export class Game {
 
   clearInput() {
     this.keys.clear(); this.taps.clear();
-    this.ads=0;this.ui.game.classList.remove('ads-active','scope-active');
+    this.ads=0;this.ui.game.classList.remove('ads-active','scope-active','sprint-active');
     this.drag = false; this.lastPointer = null;
   }
 
@@ -309,6 +309,7 @@ export class Game {
     if(used(this.bindings.primary))data.slot=1;
     else if(used(this.bindings.secondary))data.slot=2;
     data.pickup=used(this.bindings.pickup);
+    data.sprint=held('sprint');data.crouch=held('crouch');data.quiet=held('quiet');
     data.aim=held('aim')&&!this.paused&&!this.shopping;
     data.ping ||= used('KeyG') && !this.bindingKeys.has('KeyG');
     data.skill1 ||= this.bindings.skill1 === 'ShiftLeft' && used('ShiftRight');
@@ -517,6 +518,7 @@ export class Game {
     this.ads=this.reduceMotion?target:this.ads+(target-this.ads)*(1-Math.exp(-Math.max(0,dt)*18));
     if(Math.abs(target-this.ads)<.005)this.ads=target;
     this.ui.game.classList.toggle('ads-active',this.ads>.65);
+    this.ui.game.classList.toggle('sprint-active',me.alive&&me.moveMode==='sprint');
     this.ui.game.classList.toggle('scope-active',me.alive&&me.weaponId==='marksman'&&this.ads>=.85&&!this.shopping&&!this.paused);
     this.renderer.render(viewState,this.localId,{yaw:this.yaw,pitch:this.pitch,reduceMotion:this.reduceMotion,ads:this.ads},dt);
     const local=viewState.players.find(p=>p.id===me.id);
@@ -764,6 +766,16 @@ export class Game {
     const dropped=me.alive&&['live','armed'].includes(phase)&&s.effects.find(e=>e.kind==='weapon-drop'&&distance(e,me)<=1.7);
     if(dropped&&WEAPONS[dropped.weaponId])interaction+=(interaction?'<br>':'')+'<kbd>'+key('pickup')+'</kbd> Recolher '+escape(WEAPONS[dropped.weaponId].name)+' · '+dropped.ammo+' munições';
     this.write('interaction',interaction);
+    const stamina=Math.round(clamp(me.stamina??100,0,100)),motion=me.moveMode||'normal';
+    this.ui.game.dataset.moveMode=motion;
+    let meter=this.ui.game.querySelector('.movement-meter');
+    if(!meter){meter=document.createElement('div');meter.className='movement-meter';meter.setAttribute('aria-hidden','true');this.ui.game.querySelector('.game-ui').append(meter);}
+    const moveKey=stamina+'|'+motion;
+    if(this.hud.get('movementMeter')!==moveKey){
+      this.hud.set('movementMeter',moveKey);
+      meter.innerHTML='<span>'+({normal:'ENERGIA',sprint:'CORRIDA',quiet:'SILENCIOSO',crouch:'AGACHADO'}[motion]||'ENERGIA')+'</span><i style="--energy:'+stamina+'%"></i><b>'+stamina+'%</b>';
+    }
+    meter.hidden=!me.alive||phase==='prep'||phase==='roundEnd'||phase==='finished'||(stamina===100&&motion==='normal');
     const gap=Math.round(18+Math.min(.12,combatSpread(me))*320);
     if(this.hud.get('crossGap')!==gap){this.hud.set('crossGap',gap);this.ui.cross.style.setProperty('--combat-cross',gap+'px');}
     this.ui.cross.hidden=!me.alive || phase==='roundEnd' || phase==='finished';

@@ -1,4 +1,4 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy, combatOf, combatSpread } from './world.js?v=combat02';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight } from './world.js?v=move01';
 
 // Difficulty applies symmetrically to both teams in solo training.
 // Versus stays on normal so the host cannot select a unilateral advantage.
@@ -91,7 +91,7 @@ function livingHero(s, p, hero) {
   botMemory.delete(p);
   if(p.slot===2)equipPrimary(p,p.holsteredWeapon,p.holsteredAmmo);
   Object.assign(p, { hero, hp: HEROES[hero].hp, ammo: weaponOf(p).ammo, cd1: 0, cd2: 0,
-    slot:1,sidearmAmmo:WEAPONS.service.ammo,holsteredWeapon:null,holsteredAmmo:0,aim: false, recoilPitch:0, combatMove:0, reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
+    slot:1,sidearmAmmo:WEAPONS.service.ammo,holsteredWeapon:null,holsteredAmmo:0,aim: false, recoilPitch:0, combatMove:0, crouchAmount:0, sprintBlend:0, stamina:100, sprintLock:false, moveMode:'normal', reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
     yaw: p.team === s.attackTeam ? 0 : Math.PI, pressed: {}, pingLeft: 0,
     contributors: {}, shotTick: -1000, hitTick: -1000, critTick: -1000, damageTick: -1000, route: null, respawnLeft: 0 });
 }
@@ -291,7 +291,7 @@ function coverRay(a, d, limit, solids) {
   return { target, range };
 }
 function visible(a, b, solids) {
-  const eyeY = a.y + EYE, destY = (b.y || 0) + 1.2;
+  const eyeY = (a.y||0) + eyeHeight(a), destY = (b.y || 0) + 1.2*stanceScale(b);
   const len = Math.hypot(b.x - a.x, destY - eyeY, b.z - a.z);
   if (!len) return true;
   const dir = { x: (b.x - a.x) / len, y: (destY - eyeY) / len, z: (b.z - a.z) / len };
@@ -387,11 +387,24 @@ function move(s, p, i, dt) {
   const mz = finite(i.moveZ) ? clamp(i.moveZ, -1, 1) : 0;
   const scale = Math.max(1, Math.hypot(mx, mz));
   const fast = s.effects.some(e => e.kind === 'ring' && e.team === p.team && distance(e, p) < e.radius);
-  const profile=combatOf(p);
-  const speed = 5.5 * (fast ? 1.35 : 1) * (profile.mobility??1) * (i.aim===true&&!p.reloadLeft?(profile.aimSpeed??1):1) * dt / scale;
+  const profile=combatOf(p), grounded=p.y<=EPS;
+  const crouch=i.crouch===true&&grounded;
+  const quiet=i.quiet===true&&!crouch;
+  if(p.stamina<=0)p.sprintLock=true;
+  if(p.stamina>=28)p.sprintLock=false;
+  const sprint=i.sprint===true&&mz>.15&&!quiet&&!crouch&&!i.aim&&!i.fire&&!i.reload&&!p.reloadLeft&&!i.interact&&!i.jump&&grounded&&!p.sprintLock&&p.stamina>0;
+  p.stamina=clamp(p.stamina+(sprint?-MOVEMENT.drain:MOVEMENT.recover)*dt,0,MOVEMENT.staminaMax);
+  if(p.stamina<=0)p.sprintLock=true;
+  p.crouchAmount=clamp((p.crouchAmount||0)+(crouch?1:-1)*dt*8,0,1);
+  const target=sprint?1:0;
+  p.sprintBlend=clamp((p.sprintBlend||0)+clamp(target-(p.sprintBlend||0),-dt*7,dt*5),0,1);
+  p.moveMode=crouch?'crouch':quiet?'quiet':sprint?'sprint':'normal';
+  const base=crouch?MOVEMENT.crouch:quiet?MOVEMENT.quiet:
+    MOVEMENT.walk+(MOVEMENT.sprint-MOVEMENT.walk)*(i.fire||i.aim||i.interact?0:p.sprintBlend);
+  const speed = base * (fast ? 1.35 : 1) * (profile.mobility??1) * (i.aim===true&&!p.reloadLeft?(profile.aimSpeed??1):1) * dt / scale;
   slide(p, (Math.cos(p.yaw) * mx - Math.sin(p.yaw) * mz) * speed,
     (-Math.sin(p.yaw) * mx - Math.cos(p.yaw) * mz) * speed, obstacles(s));
-  if (i.jump && !p.pressed.jump && p.y <= EPS) p.vy = 5.6;
+  if (i.jump && !p.pressed.jump && p.y <= EPS && !crouch && p.crouchAmount<.1) p.vy = 5.6;
   p.vy -= dt * 17;
   p.y = Math.max(0, p.y + p.vy * dt);
   if (p.y === 0) p.vy = 0;
@@ -429,11 +442,11 @@ function shoot(s, p, eye, yaw, pitch, damages, extra = {}) {
   for (const [dy, dp] of spread) {
     const dir = direction(yaw + dy*pelletScale+driftX, pitch + dp*pelletScale+driftY), hit = coverRay(eye, dir, range, solids);
     for (const a of targets) {
-      const t = rayBox(eye, dir, a.x, a.z, .77, .77, a.y || 0, (a.y || 0) + 1.8);
+      const t = rayBox(eye, dir, a.x, a.z, .77, .77, a.y || 0, (a.y || 0) + bodyHeight(a));
       if (t < hit.range) { hit.range = t; hit.target = a; }
     }
     if (hit.target && typeof hit.target.hp === 'number') {
-      const crit = !hit.target.kind && eye.y + dir.y * hit.range >= (hit.target.y || 0) + HEAD_HEIGHT;
+      const crit = !hit.target.kind && eye.y + dir.y * hit.range >= (hit.target.y || 0) + HEAD_HEIGHT*stanceScale(hit.target);
       damages.push({ target: hit.target, from: p, amount: cfg.damage * (crit ? cfg.crit : 1), crit });
       if (hit.target.alive) { confirmed = true; critical ||= crit; }
     }
@@ -446,7 +459,7 @@ function shoot(s, p, eye, yaw, pitch, damages, extra = {}) {
 }
 function fire(s, p, damages) {
   const c=combatOf(p);
-  shoot(s,p,{x:p.x,y:p.y+EYE,z:p.z},p.yaw,clamp(p.pitch+p.recoilPitch,-1.48,1.48),damages);
+  shoot(s,p,{x:p.x,y:p.y+eyeHeight(p),z:p.z},p.yaw,clamp(p.pitch+p.recoilPitch,-1.48,1.48),damages);
   p.recoilPitch=Math.min(c.cap,p.recoilPitch+c.recoil*(p.aim?.72:1));
   p.ammo--; p.shots++; p.shotTick = s.tick;
 }
@@ -462,7 +475,7 @@ function echo(s, damages, dt) {
     const foe = s.players.filter(a => a.alive && a.team !== e.team && distance(e, a) < 40 &&
       visible({ x: e.x, y: 0, z: e.z }, a, obstacles(s))).sort((a, b) => distance(e, a) - distance(e, b))[0];
     const yaw = foe ? toward(e, foe) : e.yaw || 0;
-    const pitch = foe ? Math.atan2((foe.y || 0) + 1.15 - EYE, Math.max(.01, distance(e, foe))) : 0;
+    const pitch = foe ? Math.atan2((foe.y || 0) + 1.15*stanceScale(foe) - EYE, Math.max(.01, distance(e, foe))) : 0;
     e.yaw = yaw;
     shoot(s, p, eye, yaw, pitch, damages, { echo: true });
     e.echoShots--; e.echoLeft = .08;
@@ -729,7 +742,7 @@ function squadPlan(s){
   return plan;
 }
 function recordFootstep(s,p,oldX,oldZ){
-  if(!s.training||Math.hypot(p.x-oldX,p.z-oldZ)<.025)return;
+  if(!s.training||p.moveMode==='quiet'||p.moveMode==='crouch'||Math.hypot(p.x-oldX,p.z-oldZ)<.025)return;
   const steps=squadPlan(s).steps;
   const last=steps.get(p.id);
   if(!last||s.tick-last.tick>=24)steps.set(p.id,{team:p.team,x:p.x,z:p.z,tick:s.tick});
@@ -892,7 +905,7 @@ function botInput(s, p) {
     &&(foe.bot||foe.kind==='hologram'||(s.tick+m.seed%83)%320<cfg.humanWindow)){
     const error=Math.sin(s.tick*.037+m.seed%101)*cfg.error;
     i.yaw=toward(p,foe)+error;
-    i.pitch=Math.atan2((foe.y||0)+1.15-p.y-EYE,Math.max(.01,distance(p,foe)))+error*.35;
+    i.pitch=Math.atan2((foe.y||0)+1.15*stanceScale(foe)-p.y-eyeHeight(p),Math.max(.01,distance(p,foe)))+error*.35;
     if(i.moveZ){i.moveZ=Math.cos(heading-i.yaw);i.moveX=-Math.sin(heading-i.yaw);}
     i.fire=visible(p,foe,solids);
     i.aim=i.fire&&(p.weaponId==='marksman'||distance(p,foe)>12);
@@ -987,7 +1000,7 @@ export function step(s, inputs = {}, dt = 1 / 60) {
       p.reloadLeft = weaponOf(p).reload;
     p.aim=!p.reloadLeft && i.aim===true;
     if (i.ping && !p.pressed.ping && !p.pingLeft) {
-      const dir = direction(p.yaw,p.pitch), eye = { ...p, y: p.y + EYE };
+      const dir = direction(p.yaw,p.pitch), eye = { ...p, y: p.y + eyeHeight(p) };
       const floor = dir.y < -EPS ? -eye.y / dir.y : 22;
       const hit = coverRay(eye,dir,Math.min(floor,22),obstacles(s));
       effect(s,'ping',p,4,{ x:clamp(p.x+dir.x*hit.range,-BOUNDS.x,BOUNDS.x),
@@ -998,7 +1011,7 @@ export function step(s, inputs = {}, dt = 1 / 60) {
   }
   const damages = [];
   for (const [p,i] of commands) {
-    if (p.reloadLeft || p.fireLeft || !p.ammo || !(i.fire || p.burst)) continue;
+    if (p.reloadLeft || p.fireLeft || p.sprintBlend>.25 || !p.ammo || !(i.fire || p.burst)) continue;
     if (weaponOf(p).burst>1 && !p.burst) p.burst = Math.min(weaponOf(p).burst,p.ammo);
     fire(s,p,damages); p.burst = Math.max(0,p.burst-1);
     p.fireLeft = p.burst ? .08 : weaponOf(p).cadence;

@@ -59,6 +59,11 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### Movement Update 1
+
+- V + avançar ativa corrida com aceleração, recuperação e energia; C agacha e Z anda silenciosamente. WASD normal permanece imediato. A corrida cede a mira, disparos e interações. Agachar reduz a altura de câmera e colisão dos tiros; não permite atravessar obstáculos.
+- Indicador contextual de energia e postura; ajustes de primeira e terceira pessoa e Canvas. Bots não investigam passos silenciosos registrados por C/Z.
+
 ### Combat Update 4
 
 - Impactos por tipo de superfície, marcas locais reutilizáveis com limite por qualidade gráfica e feedback no renderizador Canvas. Disparos sem alvo não geram partículas de impacto.

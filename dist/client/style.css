@@ -398,3 +398,6 @@ body.command-lobby{background:#0d121a}
 .short-code small{display:block;font:700 10px var(--mono);letter-spacing:1.5px;color:#aebdcd}
 .short-code strong{display:block;font:700 clamp(28px,8vw,50px) var(--mono);letter-spacing:.13em;color:#f1f4fa;margin-top:9px;user-select:all}
 .modal details summary{color:#aebdcd;font-size:12px;cursor:pointer}
+
+/* Compact locomotion feedback, only when useful. */
+.movement-meter{position:absolute;bottom:clamp(100px,15vh,150px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;background:#101c29bf;border:1px solid #536675;padding:6px 10px;color:#dcebe5;font:700 10px var(--mono);white-space:nowrap}.movement-meter[hidden]{display:none}.movement-meter i{display:block;width:72px;height:4px;background:linear-gradient(90deg,#bcff76 var(--energy),#344453 var(--energy))}.movement-meter b{font-size:10px}

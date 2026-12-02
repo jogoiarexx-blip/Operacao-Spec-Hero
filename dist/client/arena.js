@@ -1,6 +1,6 @@
 import { OperatorRetarget } from './operator-rig.js?v=nexo01';
 import { blastAge, blastFeedback, corePulse, WebGLBlast, CanvasBlast } from './rupture-fx.js?v=rupture01';
-import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf } from './world.js?v=combat02';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf, stanceScale, eyeHeight } from './world.js?v=move01';
 import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js?v=iris-apply01';
 
 import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=nexo01';
@@ -848,6 +848,7 @@ export class Arena {
       if(!this.players.has(o)){
         this.scene.add(o);this.players.set(o,{pace:0});o.position.set(p.x,p.y||0,p.z);o.rotation.y=p.yaw||0;
       }
+      o.scale.y=stanceScale(p);
       const walk=this.players.get(o), prev=o.position.clone();
       const snap=prev.distanceToSquared(new T.Vector3(p.x,p.y||0,p.z))>13;
       o.position.lerp(new T.Vector3(p.x,p.y||0,p.z),snap?1:t);
@@ -1030,7 +1031,7 @@ export class Arena {
     const visuals=vectorVisualState(state,this.vectorTrails,dt);this.vectorTrails=visuals.memory;state=visuals.state;
     const ads=own===local&&own.alive&&!own.reloadLeft?clamp(view.ads||0,0,1):0;
     const equipped=weaponOf(local),model=Object.hasOwn(WEAPON_ART,local.weaponId)?local.weaponId:'service',art=WEAPON_ART[model];
-    const fov=69-art.zoom*ads;
+    const fov=69-art.zoom*ads+(view.reduceMotion?0:5*(local.sprintBlend||0)*(1-ads));
     this.operatorView ||= new OperatorViewMotion();
     const operatorPose=this.operatorView?.update(local,state,dt,ads,!!view.reduceMotion);
     if(this.software){this.software.render(state,local,yaw,pitch,this.clock,!!view.reduceMotion,ads,fov,this.qualityKey,operatorPose);return;}
@@ -1055,7 +1056,7 @@ export class Arena {
     const jitter=this.shake*this.shake*.022*motion;
     this.camera.rotation.order='YXZ';
     this.camera.rotation.set(pitch+(Math.random()-.5)*jitter,yaw+(Math.random()-.5)*jitter,(Math.random()-.5)*jitter*.6,'YXZ');
-    this.camera.position.set(local.x,(local.y||0)+eye+Math.cos((this.stride||0)*2)*.012*this.walk*motion,local.z);this.camera.updateMatrixWorld();this.sky.position.copy(this.camera.position);
+    this.camera.position.set(local.x,(local.y||0)+eyeHeight(local)+Math.cos((this.stride||0)*2)*.012*this.walk*motion,local.z);this.camera.updateMatrixWorld();this.sky.position.copy(this.camera.position);
     if(!this.gun||this.gunHero!==model){
       if(this.gun)this.weaponScene.remove(this.gun);
       if(!this.weapons.has(model))this.weapons.set(model,weapon(this,model));
@@ -1079,6 +1080,8 @@ export class Arena {
       this.gun.rotation.y+=operatorPose.ry;
       this.gun.rotation.z+=operatorPose.rz;
     }
+    this.gun.position.y-=.16*(local.sprintBlend||0)*(1-ads)*motion;
+    this.gun.rotation.x-=.22*(local.sprintBlend||0)*(1-ads)*motion;
     this.gun.visible=!!local.alive;
     const flash=this.gun.userData.flash;flash.visible=this.kick>.55;
     if(flash.visible){flash.rotation.z=Math.random()*Math.PI;flash.scale.set(.07+Math.random()*.05,.06+Math.random()*.04,.16+Math.random()*.1);}
@@ -1288,8 +1291,8 @@ class DeckView {
   person(p,ally,holo=false,fall=0){
     const main=holo?PALETTE.aqua:(HERO[p.hero]||HERO.risco), team=ally?PALETTE.lime:PALETTE.coral;
     const b=(dx,dy,dz,w,h,d,col)=>this.box({
-      x:p.x+dx+fall*dy*Math.sin(p.yaw||0),y:(p.y||0)+dy*(1-.82*fall),z:p.z+dz+fall*dy*Math.cos(p.yaw||0),
-      w,h:h*(1-.78*fall),d,col
+      x:p.x+dx+fall*dy*Math.sin(p.yaw||0),y:(p.y||0)+dy*stanceScale(p)*(1-.82*fall),z:p.z+dz+fall*dy*Math.cos(p.yaw||0),
+      w,h:h*stanceScale(p)*(1-.78*fall),d,col
     });
     const width=p.hero==='duna'?.59:.43;
     for(const s of [-1,1]){
@@ -1307,7 +1310,7 @@ class DeckView {
     const shot=state.tick-p.shotTick<6,reload=operatorPose?0:clamp(p.reloadLeft||0,0,1);
     const motion=reduced?0:1;
     g.save();g.translate(this.w*.5,this.h*.5);g.scale(scale,scale);
-    g.translate(215*(1-ads),108*(1-ads)+48*reload*motion+(shot?6:0)*motion);
+    g.translate(215*(1-ads),108*(1-ads)+48*reload*motion+(shot?6:0)*motion+65*(p.sprintBlend||0)*motion*(1-ads));
     if(operatorPose)g.translate(operatorPose.x*420,-operatorPose.y*420);
     g.rotate(.36*(1-ads)+reload*.12*motion-(operatorPose?.rz||0));
     const draw=(color,pts)=>{g.fillStyle=color;g.strokeStyle='#13212c';g.lineWidth=1.3;g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();g.stroke();};
@@ -1324,7 +1327,7 @@ class DeckView {
     const g=this.ctx;if(!g)return;
     const w=this.canvas.clientWidth||window.innerWidth,h=this.canvas.clientHeight||window.innerHeight;
     if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}
-    this.w=w;this.h=h;this.f=h/(2*Math.tan(fov*Math.PI/360));this.p=p;this.height=(p.y||0)+eye;
+    this.w=w;this.h=h;this.f=h/(2*Math.tan(fov*Math.PI/360));this.p=p;this.height=(p.y||0)+eyeHeight(p);
     this.cy=Math.cos(yaw);this.sy=Math.sin(yaw);this.cp=Math.cos(pitch);this.sp=Math.sin(pitch);this.polys=[];
     const horizon=h/2+this.f*Math.tan(pitch);
     const grad=g.createLinearGradient(0,horizon-h*.83,0,horizon+h*.19);
