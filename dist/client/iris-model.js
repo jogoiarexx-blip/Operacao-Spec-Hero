@@ -66,7 +66,7 @@ const MOUNT='IrisWeaponMount';
 const wristBone='Bone_024';
 const T=()=>window.THREE;
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
-let template=null, loading=null;
+let template=null, loading=null, motionAsset=null, motionLoading=null;
 const warn=(e)=>console.warn('[Íris GLB]',e);
 const partNames={
   hips:['hips','hip','pelvis','rootpelvis'],spine:['spine','spine01','spine1','lowerback'],chest:['chest','upperchest','spine2','spine02','spine3','spine03','thorax'],
@@ -191,12 +191,21 @@ function stripRootMotion(clip){
   });
   return new th.AnimationClip(clip.name,clip.duration,tracks);
 }
+function loadIrisMotion(){
+  const th=T();
+  if(!th?.GLTFLoader)return Promise.resolve(null);
+  motionLoading ||= new th.GLTFLoader().loadAsync(window.__SPEC_IRIS_MOTION_GLTF__||new URL(MOTION,document.baseURI).href)
+    .then(asset=>{motionAsset=asset;return asset;})
+    .catch(error=>{warn(error);return null;});
+  return motionLoading;
+}
+
 export function preloadIris(){
   if(loading)return loading;
   const th=T();if(!th?.GLTFLoader||!th?.SkeletonUtils)return Promise.resolve(null);
   const loader=new th.GLTFLoader();
   const load=(embedded,path)=>loader.loadAsync(embedded||new URL(path,document.baseURI).href);
-  const motions=load(window.__SPEC_IRIS_MOTION_GLTF__,MOTION).catch(error=>{warn(error);return null;});
+  const motions=loadIrisMotion();
   loading=Promise.all([load(window.__SPEC_IRIS_GLB__,MODEL),motions]).then(([gltf,motion])=>{
     let root=normalize(gltf.scene),skinned=false;
     root.traverse(o=>{if(o.isSkinnedMesh)skinned=true;});
@@ -246,14 +255,18 @@ function makeWeapon(){
   add(0,.02,.07,.105,.095,.15,dark);add(0,.085,-.12,.075,.05,.095,trim);
   return g;
 }
-function makeInstance(ally=true,preview=false){
-  if(!template)return null;
-  const th=T(),root=new th.Group(),model=th.SkeletonUtils.clone(template.root);root.add(model);
-  const mixer=new th.AnimationMixer(model),actions={};
-  for(const clip of template.clips){
+function animationState(model,clips){
+  const mixer=new (T().AnimationMixer)(model), actions={};
+  for(const clip of clips){
     const kind=clipKind(clip.name);
     if(kind&&!actions[kind])actions[kind]=mixer.clipAction(clip);
   }
+  return {model,mixer,actions,kind:null,action:null,time:0,gait:0,speed:0,castLeft:0,cast:'',last:null};
+}
+function makeInstance(ally=true,preview=false){
+  if(!template)return null;
+  const th=T(),root=new th.Group(),model=th.SkeletonUtils.clone(template.root);root.add(model);
+  const animation=animationState(model,template.clips);
   const parts=resolvePose(model);
   const weapon=makeWeapon();root.add(weapon);weapon.visible=false;
   let marker=null;
@@ -261,7 +274,7 @@ function makeInstance(ally=true,preview=false){
     marker=new th.Group();const mat=new th.MeshBasicMaterial({color:ally?0xc8f557:0xff8d68});
     for(const z of [-.205,.205]){const m=new th.Mesh(new th.BoxGeometry(.18,.045,.025),mat);m.position.set(0,1.38,z);marker.add(m);}root.add(marker);
   }
-  return {root,model,mixer,actions,parts,weapon,marker,mount:model.getObjectByName(MOUNT),preview,binding:template.binding,kind:null,action:null,time:0,gait:0,speed:0,castLeft:0,cast:'',last:null};
+  return {...animation,root,parts,weapon,marker,mount:model.getObjectByName(MOUNT),preview,binding:template.binding};
 }
 function poseBone(part,x,y,z,alpha){
   if(!part)return;
@@ -323,7 +336,7 @@ function animate(v,input,dt,reduced=false){
       next.clampWhenFinished=!loop;
       next.play();
       const blend=['fire','jump','land','hit','death'].includes(kind)?.075:.15;
-      if(old&&old!==next)old.crossFadeTo(next,blend,false);else next.fadeIn(blend);
+      if(old&&old!==next)old.crossFadeTo(next,blend,false);else if(!v.cameraOnly)next.fadeIn(blend);
       v.action=next;
     }else{v.mixer.stopAllAction();v.action=null;}
   }
@@ -343,7 +356,8 @@ function animate(v,input,dt,reduced=false){
     }
     v.mixer.update(dt);
     v.model.position.y*=Math.exp(-dt*10);v.model.rotation.x*=Math.exp(-dt*10);v.model.rotation.z*=Math.exp(-dt*10);
-  }else procedural(v,kind,dt,v.speed,v.clock,input.pitch||0,reduced);
+  }else if(!v.cameraOnly)procedural(v,kind,dt,v.speed,v.clock,input.pitch||0,reduced);
+  if(v.cameraOnly)return;
   // The separate prop follows the wrist; it never controls aim or collision.
   v.weapon.visible=!input.dead&&!UNARMED.has(kind)&&(!v.preview||['aim','fire','reload'].includes(kind));
   if(v.marker)v.marker.visible=!input.dead;
@@ -383,13 +397,17 @@ export function tickIris(actor,p,state,dt,motion={},reduced=false,dead=false){
   if(actor.userData.irisFailed)return false;
   const v=actor.userData.irisModel;
   if(!v)return false;
+  advanceIris(v,p,state,dt,motion,reduced,dead);
+  return true;
+}
+function advanceIris(v,p,state,dt,motion,reduced,dead){
   const old=v.last, sameRound=old?.round===state.round, same=sameRound&&old.alive===p.alive;
   const airborne=(p.y||0)>.06;
   if(!same){
     v.castLeft=0;v.cast='';v.landLeft=0;
     if(p.alive && old){
       v.mixer.stopAllAction();v.action=null;v.kind=null;v.speed=0;
-      v.model.position.set(0,0,0);v.model.rotation.set(0,0,0);
+      v.model.position.set(0,0,0);v.model.rotation.set(0,v.cameraOnly?Math.PI:0,0);
     }
   }
   const castEffect=state.effects?.find(e=>e.owner===p.id && e.kind==='surge');
@@ -409,10 +427,84 @@ export function tickIris(actor,p,state,dt,motion={},reduced=false,dead=false){
   const interaction=state.interact?.id===p.id?state.interact:null;
   const interact=interaction?.kind || (state.gate?.operator===p.id?'interact':'');
   animate(v,{...motion,dead,retrigger,airborne,land:v.landLeft>0,cast:v.castLeft>0?v.cast:'',
-    reload:p.reloadLeft>0,reloadLeft:p.reloadLeft,reloadDuration:weaponOf(p).reload,aim:!!p.aim,longGun:p.weaponId==='carbine'||p.weaponId==='fragment',
+    reload:p.reloadLeft>0,reloadLeft:p.reloadLeft,reloadDuration:weaponOf(p).reload,aim:motion.aim??!!p.aim,longGun:p.weaponId==='carbine'||p.weaponId==='fragment',
     fire:state.tick-(p.shotTick??-1000)<12,hit:state.tick-(p.damageTick??-1000)<13,
     interact,progress:interaction?.progress,pitch:p.pitch||0},dt,reduced);
-  return true;
+}
+// First person samples the authored wrist socket on the animation-only rig. No body mesh is drawn.
+export class IrisViewMotion {
+  constructor(){
+    this.mode={speed:0,forward:0,side:0};
+    this.pose={x:0,y:0,z:0,rx:0,ry:0,rz:0};
+    loadIrisMotion();
+  }
+  build(){
+    if(!motionAsset)return;
+    const th=T(),model=motionAsset.scene.clone(),socket=model.getObjectByName(MOUNT);
+    if(!socket)return;
+    model.rotation.y=Math.PI;
+    const parents=new Set();
+    for(let joint=socket;joint;joint=joint.parent)parents.add(joint.name);
+    const tracks=motionAsset.animations.map(clip=>
+      new th.AnimationClip(clip.name,clip.duration,clip.tracks.filter(track=>parents.has(track.name.split('.')[0]))));
+
+    this.rig={...animationState(model,tracks),cameraOnly:true};
+    this.socket=socket;
+    this.position=new th.Vector3();
+    this.rotation=new th.Quaternion();
+    this.neutral=new th.Vector3();
+    this.inverseNeutral=new th.Quaternion();
+    this.euler=new th.Euler(0,0,0,'YXZ');
+    this.rig.actions.idle.play();
+    this.rig.mixer.update(.2);
+    socket.getWorldPosition(this.neutral);
+    socket.getWorldQuaternion(this.inverseNeutral).invert();
+    this.reset();
+  }
+  update(p,state,dt,ads=0,reduced=false){
+    if(p.hero!=='iris' || !p.alive){
+      if(this.player!==null)this.reset();
+      return null;
+    }
+    if(!this.rig)this.build();
+    if(!this.rig)return null;
+    if(this.player!==p.id || this.round!==state.round){
+      this.reset();this.player=p.id;this.round=state.round;
+      this.x=p.x;this.z=p.z;
+    }
+    const dx=p.x-this.x,dz=p.z-this.z,travel=Math.hypot(dx,dz),seconds=Math.max(dt,.001);
+    this.x=p.x;this.z=p.z;
+    const cosine=Math.cos(p.yaw||0),sine=Math.sin(p.yaw||0);
+    this.mode.speed=travel>2?0:Math.min(7,travel/seconds);
+    this.mode.forward=(-dx*sine-dz*cosine)/seconds;
+    this.mode.side=(dx*cosine-dz*sine)/seconds;
+    this.mode.aim=ads>.65;
+    advanceIris(this.rig,p,state,dt,this.mode,reduced,false);
+    const move=(reduced?.28:1)*(1-ads);
+    this.socket.getWorldPosition(this.position).sub(this.neutral);
+    this.socket.getWorldQuaternion(this.rotation).multiply(this.inverseNeutral);
+    this.euler.setFromQuaternion(this.rotation,'YXZ');
+    const gesture=UNARMED.has(this.rig.kind);
+    const envelope=gesture?Math.sin(Math.PI*clamp(this.rig.time/.55)):0;
+    this.pose.x=clamp(this.position.x,-.14,.14)*.55*move;
+    this.pose.y=(clamp(this.position.y,-.42,.12)*.55-.085*envelope)*move;
+    this.pose.z=clamp(this.position.z,-.20,.20)*.5*move;
+    this.pose.rx=clamp(this.euler.x,-.55,.55)*.62*move;
+    this.pose.ry=clamp(this.euler.y,-.5,.5)*.58*move;
+    this.pose.rz=clamp(this.euler.z,-.55,.55)*.64*move;
+    return this.pose;
+  }
+  reset(){
+    if(this.rig){
+      this.rig.mixer.stopAllAction();
+      Object.assign(this.rig,{action:null,kind:null,last:null,time:0,speed:0,cast:'',castLeft:0,landLeft:0});
+    }
+    this.player=null;
+  }
+  dispose(){
+    this.reset();
+    this.rig?.mixer.uncacheRoot(this.rig.model);
+  }
 }
 export function releaseIris(actor){
   const v=actor.userData.irisModel;if(!v)return;

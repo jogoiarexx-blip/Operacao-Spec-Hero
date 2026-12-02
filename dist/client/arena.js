@@ -1,10 +1,10 @@
 import { blastAge, blastFeedback, corePulse, WebGLBlast, CanvasBlast } from './rupture-fx.js?v=rupture01';
 import { BLOCKS, GATE, TERMINAL, BOUNDS, SITES, HEROES, weaponOf } from './world.js?v=rupture01';
-import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js?v=rupture01';
+import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js?v=iris-apply01';
 
 import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=vector02';
 import { WEAPON_ART } from './weapon-art.js';
-import { preloadIris, attachIris, tickIris, releaseIris } from './iris-model.js?v=iris-motion01';
+import { preloadIris, attachIris, tickIris, releaseIris, IrisViewMotion } from './iris-model.js?v=iris-apply01';
 
 const T = window.THREE;
 const CORE_INKS = Array.from({length:17}, (_, i) => '#ff'+(48+10*i).toString(16)+'41');
@@ -949,7 +949,9 @@ export class Arena {
     const ads=own===local&&own.alive&&!own.reloadLeft?clamp(view.ads||0,0,1):0;
     const equipped=weaponOf(local),model=Object.hasOwn(WEAPON_ART,local.weaponId)?local.weaponId:'service',art=WEAPON_ART[model];
     const fov=69-art.zoom*ads;
-    if(this.software){this.software.render(state,local,yaw,pitch,this.clock,!!view.reduceMotion,ads,fov,this.qualityKey);return;}
+    if(local.hero==='iris')this.irisView ||= new IrisViewMotion();
+    const irisPose=this.irisView?.update(local,state,dt,ads,!!view.reduceMotion);
+    if(this.software){this.software.render(state,local,yaw,pitch,this.clock,!!view.reduceMotion,ads,fov,this.qualityKey,irisPose);return;}
     this.resize();
     if(Math.abs(this.camera.fov-fov)>.001){this.camera.fov=fov;this.camera.updateProjectionMatrix();}
     this.gate.visible=!state.gate?.open;
@@ -981,12 +983,20 @@ export class Arena {
     this.kick=Math.max(0,(this.kick||0)-dt*7.2);
     if(local.shotTick!==this.lastShot&&local.shotTick>=0){this.kick=1;this.recoil=Math.min(1.6,(this.recoil||0)+.55);}
     this.lastShot=local.shotTick;
-    const reload=local.reloadLeft>0?Math.min(1,Math.sin(Math.min(1,local.reloadLeft/equipped.reload)*Math.PI)*1.9):0;
+    const reload=!irisPose&&local.reloadLeft>0?Math.min(1,Math.sin(Math.min(1,local.reloadLeft/equipped.reload)*Math.PI)*1.9):0;
     const hip=1-ads;
     this.gun.position.set((.315*hip+Math.sin(this.stride)*.012*this.walk*motion-this.sway*.6*hip)*Math.min(1,this.camera.aspect/1.25),
       -.245*hip-art.sight*ads+(Math.cos(this.stride*2)*.007*this.walk+.003*Math.sin(this.clock*1.6)-reload*.13)*motion,
       -.54-.10*ads+this.kick*.067*motion);
     this.gun.rotation.set(.018*hip+(this.kick*.073-reload*.34)*motion,.14*hip+reload*.24*motion+this.sway*hip,-.055*hip+reload*.42*motion+this.sway*1.4*hip);
+    if(irisPose){
+      this.gun.position.x+=irisPose.x;
+      this.gun.position.y+=irisPose.y;
+      this.gun.position.z+=irisPose.z;
+      this.gun.rotation.x+=irisPose.rx;
+      this.gun.rotation.y+=irisPose.ry;
+      this.gun.rotation.z+=irisPose.rz;
+    }
     this.gun.visible=!!local.alive;
     const flash=this.gun.userData.flash;flash.visible=this.kick>.55;
     if(flash.visible){flash.rotation.z=Math.random()*Math.PI;flash.scale.set(.07+Math.random()*.05,.06+Math.random()*.04,.16+Math.random()*.1);}
@@ -1036,6 +1046,7 @@ export class Arena {
   }
   dispose() {
     clearWorldFX(this);
+    this.irisView?.dispose();
     if(this.software){this.software.dispose();return;}
     const gs=new Set([this.dot,this.ring,this.sphere,this.rounded]),ms=new Set([...this.defaults.values(),...this.gears.values()]),tx=new Set([this.envMap]);
     this.blast.dispose();
@@ -1206,13 +1217,14 @@ class DeckView {
     if(p.hero==='risco')b(0,1.2,.2,.29,.12,.19,team);
     b(.18,1.07,-.18,.12,.13,.48,PALETTE.dark);
   }
-  gun(p,state,time,reduced,ads=0){
+  gun(p,state,time,reduced,ads=0,irisPose){
     const g=this.ctx,scale=this.h/720,art=WEAPON_ART[p.weaponId]||WEAPON_ART.service;
-    const shot=state.tick-p.shotTick<6,reload=clamp(p.reloadLeft||0,0,1);
+    const shot=state.tick-p.shotTick<6,reload=irisPose?0:clamp(p.reloadLeft||0,0,1);
     const motion=reduced?0:1;
     g.save();g.translate(this.w*.5,this.h*.5);g.scale(scale,scale);
     g.translate(215*(1-ads),108*(1-ads)+48*reload*motion+(shot?6:0)*motion);
-    g.rotate(.36*(1-ads)+reload*.12*motion);
+    if(irisPose)g.translate(irisPose.x*420,-irisPose.y*420);
+    g.rotate(.36*(1-ads)+reload*.12*motion-(irisPose?.rz||0));
     const draw=(color,pts)=>{g.fillStyle=color;g.strokeStyle='#13212c';g.lineWidth=1.3;g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();g.stroke();};
     // Stylized perspective projection of the same profiles used by the 3D model.
     const origin=art.length<.8?96:94;
@@ -1223,7 +1235,7 @@ class DeckView {
     if(shot){const x=(origin-Math.max(...art.parts.flatMap(p=>p[1].map(q=>q[0]))))*k;draw('#ffe49c',[[x,30],[x-28,18],[x-18,38],[x-38,50],[x,46]]);}
     g.restore();
   }
-  render(state,p,yaw,pitch,time,reduced,ads=0,fov=69,quality='alto'){
+  render(state,p,yaw,pitch,time,reduced,ads=0,fov=69,quality='alto',irisPose){
     const g=this.ctx;if(!g)return;
     const w=this.canvas.clientWidth||window.innerWidth,h=this.canvas.clientHeight||window.innerHeight;
     if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}
@@ -1324,7 +1336,7 @@ class DeckView {
       g.fillStyle=a.col;g.beginPath();a.flat.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();
     }
     for(const marker of markers)this.objectiveLabel(marker);
-    if(p.alive)this.gun(p,state,time,reduced,ads);
+    if(p.alive)this.gun(p,state,time,reduced,ads,irisPose);
   }
   dispose(){this.fixed.length=0;this.inks.clear();this.blast=null;this.polys=[];this.overlay?.remove();}
 }

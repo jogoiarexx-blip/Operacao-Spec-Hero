@@ -69,10 +69,7 @@ export function heroic(material, rim) {
 
 const quadVS = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const brightFS = `uniform sampler2D tColor;uniform float threshold;varying vec2 vUv;
-void main(){
- vec2 uv=vUv;
- if(heat>0.) uv+=heat*vec2(sin(vUv.y*65.+heat*180.),cos(vUv.x*62.+heat*250.))*(1.-smoothstep(.15,.7,length(vUv-.5)));
- vec3 c=texture2D(tColor,uv).rgb;float m=max(c.r,max(c.g,c.b));
+void main(){vec3 c=texture2D(tColor,vUv).rgb;float m=max(c.r,max(c.g,c.b));
  float k=clamp((m-threshold)/.18,0.,1.);gl_FragColor=vec4(c*k*k,1.);}`;
 const blurFS = `uniform sampler2D tColor;uniform vec2 step;varying vec2 vUv;
 void main(){vec3 c=texture2D(tColor,vUv).rgb*.227;
