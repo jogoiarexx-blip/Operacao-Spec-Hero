@@ -4,7 +4,8 @@ import { IRIS_MOTIONS, hasOperatorModel, mountOperatorPreview } from './iris-mod
 let closeOperatorPreview=null;
 import { weaponArt } from './weapon-art.js?v=combat02';
 import { RoomNet } from './net.js?v=versus01';
-import { DirectVersus } from './direct-versus.js?v=2';
+import { DirectVersus } from './direct-versus.js?v=3';
+import { ShortVersus, normalizeCode } from './short-versus.js?v=1';
 import { readSocial,saveSocial,rememberOpponent,inviteLink,unpackInvite,roomLabel } from './p2p-social.js?v=1';
 import { HEROES, WEAPONS, combatOf } from './world.js?v=combat02';
 import { QUALITY, qualityOf } from './look.js?v=iris-apply01';
@@ -105,7 +106,7 @@ function dialog(key,title,html){
 function hide(){closeOperatorPreview?.();closeOperatorPreview=null;currentDialog='';$('overlay').hidden=true;if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});lastFocus=null;}
 function dismiss(){if(currentDialog==='result'){if(net?.isHost&&room?.result&&!room?.closed){run(()=>net.rematch());return;}if(net){leaveRoom();return;}}
  if(currentDialog==='pause'){hide();game.resume();return;}if(playing&&currentDialog==='controls'){pauseMenu();return;}
- if(currentDialog==='lobby'&&net?.direct){hide();return;}if(currentDialog==='lobby'||currentDialog==='direct-pair'){leaveRoom();return;}hide();}
+ if(currentDialog==='lobby'&&net?.direct){hide();return;}if(currentDialog==='lobby'||currentDialog==='direct-pair'||currentDialog==='short-room'){leaveRoom();return;}hide();}
 $('closeDialog').onclick=dismiss;
 $('overlay').onclick=e=>{if(e.target===$('overlay'))dismiss();};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&currentDialog){e.preventDefault();e.stopImmediatePropagation();dismiss();}else if(e.key==='Tab'&&currentDialog){const items=[...$('overlay').querySelectorAll('button:not(:disabled),input,select,textarea')];if(!items.length)return;if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus();}}},true);
@@ -235,11 +236,13 @@ function directMenu(){
  const recent=social.recent.map(p=>'<article class="recent-player"><div><strong>'+escapeHTML(p.name)+'</strong><small>'+p.played+' partida(s) · '+escapeHTML(modes[knownMode(p.mode)].name)+' · '+new Date(p.at).toLocaleDateString('pt-BR')+'</small></div><span class="peer-presence">'+(peer?.profileId===p.id?(active?'Sala aberta':'Conectado'):'Status desconhecido')+'</span></article>').join('');
  dialog('direct-menu','CENTRAL P2P 3v3','<div class="p2p-profile"><div><small>PERFIL LOCAL · '+roomLabel(social.id)+'</small><strong>'+escapeHTML(name)+'</strong></div>'+btn('p2pProfile','Alterar nome')+'</div>'+
  '<p>Você e dois bots contra um amigo e dois bots. Sem conta externa ou servidor de salas.</p>'+
- (connected?'<section class="p2p-live"><small>CONEXÃO ATIVA · '+roomLabel(room.code)+'</small><h3>'+escapeHTML(peer.name)+'</h3><p>'+(active?'Sala disponível para jogar.':room.result?'Partida encerrada.':'Partida em andamento.')+'</p><div class="btnrow">'+(active?btn('resumeP2P','Entrar na sala',true):room.result&&net.isHost?btn('newP2PMatch','Abrir revanche',true):'')+btn('disconnectP2P','Desconectar')+'</div></section>':
- setupControls('direct',true)+'<div class="btnrow">'+btn('directHost','Abrir sala',true)+btn('directGuest','Entrar por convite')+'</div>')+
+ (connected?'<section class="p2p-live"><small>CONEXÃO ATIVA · '+(net.short?escapeHTML(room.code):roomLabel(room.code))+'</small><h3>'+escapeHTML(peer.name)+'</h3><p>'+(active?'Sala disponível para jogar.':room.result?'Partida encerrada.':'Partida em andamento.')+'</p><div class="btnrow">'+(active?btn('resumeP2P','Entrar na sala',true):room.result&&net.isHost?btn('newP2PMatch','Abrir revanche',true):'')+btn('disconnectP2P','Desconectar')+'</div></section>':
+ setupControls('direct',true)+'<div class="btnrow">'+btn('shortHost','Criar sala',true)+'</div><form id="shortJoin"><label for="shortCode">Código da sala</label><div class="short-join"><input id="shortCode" maxlength="7" placeholder="48T1SX3" autocomplete="off" spellcheck="false" autocapitalize="characters" required>'+btn('shortJoinBtn','Entrar',true)+'</div></form><p class="smallnote">Códigos curtos usam sinalização pública PeerJS. A partida continua P2P, sem servidor próprio.</p><details><summary>Convite manual (sem sinalização pública)</summary><div class="btnrow">'+btn('directHost','Criar link')+btn('directGuest','Receber link')+'</div></details>')+
  '<h3>Jogadores recentes</h3><div class="recent-list">'+(recent||'<p class="smallnote">Após jogar uma partida, seus adversários aparecerão aqui.</p>')+'</div>'+
  '<p class="smallnote">Apenas conexões diretas existentes têm status em tempo real. Para reencontrar alguém desconectado, compartilhe um novo convite. Nenhuma sala remota é anunciada sem sinalização externa.</p>');
  $('p2pProfile').onclick=()=>profile(directMenu);
+ if($('shortHost'))$('shortHost').onclick=()=>shortPair(true);
+ if($('shortJoin')){$('shortCode').oninput=e=>{e.target.value=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,7);};$('shortJoin').onsubmit=e=>{e.preventDefault();try{shortPair(false,normalizeCode($('shortCode').value));}catch(err){notify(err.message);}};}
  if($('directHost'))$('directHost').onclick=()=>directPair(true);
  if($('directGuest'))$('directGuest').onclick=()=>directPair(false);
  if($('resumeP2P'))$('resumeP2P').onclick=()=>lobby(room);
@@ -250,6 +253,25 @@ function rememberMatch(client,roster){
  const match=client.room?.matchId;if(!match||seenMatch===match)return;seenMatch=match;
  const opponent=roster.find(p=>p.id!==client.id);
  social=rememberOpponent(social,opponent,client.room.mode);saveSocial(social);
+}
+function shortPair(host,code=''){
+ if(net)return;
+ if(!globalThis.RTCPeerConnection){notify('Este navegador não oferece WebRTC.');return;}
+ const client=new ShortVersus({
+  onLobby(data){if(net!==client)return;room=data;if(!data.matchId&&!playing&&!data.closed){if(currentDialog==='direct-menu')directMenu();else if(['short-room','lobby','result'].includes(currentDialog))lobby(data);}},
+  onStart(roster){if(net!==client)return;rememberMatch(client,roster);isTraining=false;try{enter();game.online(roster,client,client.id);}catch(e){leaveRoom();notify('Falha ao abrir a arena: '+e.message);}},
+  onInput:(id,input)=>game.receiveInput(id,input),onState:state=>game.receiveState(state),
+  onStatus:msg=>notify(msg),onResult:r=>{if(net===client){room=client.room;result(r,true);}},
+  onEnd:msg=>{if(net===client){leaveRoom();directMenu();notify(msg);}}
+ });
+ client.heroes=Object.keys(HEROES);net=client;
+ const settings={name,hero,mode:setup.mode,profileId:social.id};
+ dialog('short-room',host?'SALA P2P':'ENTRANDO NA SALA','<div class="short-code"><small>'+ (host?'SEU CÓDIGO':'CÓDIGO DA SALA')+'</small><strong id="shortDisplay">'+(host?'·······':escapeHTML(code))+'</strong></div><p id="shortStatus" role="status">'+(host?'Reservando código…':'Conectando ao anfitrião…')+'</p><div class="btnrow">'+(host?'<button id="copyShort" class="cta" disabled>Copiar código</button>':'')+btn('cancelShort','Cancelar')+'</div><p class="smallnote">Mantenha o jogo aberto. Se a conexão falhar, volte e use o convite manual.</p>');
+ $('cancelShort').onclick=()=>{leaveRoom();directMenu();};
+ if(host)$('copyShort').onclick=async()=>{try{await navigator.clipboard.writeText(client.code);notify('Código copiado.');}catch{notify('Código da sala: '+client.code);}};
+ const fail=err=>{if(net!==client)return;client.close();net=null;room=null;directMenu();notify(err.message||'Não foi possível conectar.');};
+ if(host)client.hostCode(settings).then(c=>{if(net!==client)return;if($('shortDisplay')){$('shortDisplay').textContent=c;$('copyShort').disabled=false;$('shortStatus').textContent='Envie este código ao seu amigo. Aguardando jogador…';}}).catch(fail);
+ else client.joinCode(code,settings).catch(fail);
 }
 function directPair(host,initialCode=''){
  if(net)return;
@@ -326,7 +348,7 @@ function lobby(data){
  const roomStatus = waitingForNetwork ? 'Conectando jogadores…' :
    (me.ready?'Sua prontidão está confirmada.':'Confirme a prontidão para iniciar.');
  dialog('lobby',versus?'TREINO VERSUS':'SALA PRIVADA','<p class="lobby-mode">'+mode.name+' <span>'+teamSize+'v'+teamSize+'</span></p>'+(versus?'<p>Duelo entre dois jogadores. Cada equipe recebe dois bots automaticamente.</p>':'')+
-   (net.direct?'<p class="smallnote">Conexão P2P direta · dois jogadores conectados</p>':'<p>Código de convite <button id="copyCode" class="roomcode">'+escapeHTML(data.code)+'</button></p>')+
+   (net.direct?'<p class="smallnote">Conexão P2P direta · dois jogadores conectados'+(net.short?' · Sala '+escapeHTML(data.code):'')+'</p>':'<p>Código de convite <button id="copyCode" class="roomcode">'+escapeHTML(data.code)+'</button></p>')+
    '<div class="teamlist">'+teams+'</div><p class="panel-label">SELECIONE SEU AGENTE</p><div class="room-agent-grid" role="group" aria-label="Operadores da sala">'+heroOptions+'</div>'+
    '<div class="btnrow">'+btn('ready',me.ready?'Cancelar prontidão':'Estou pronto',!me.ready)+(versus?'':btn('swap','Trocar equipe'))+
    (net.direct?btn('browseP2P','Menu P2P')+btn('leaveP2P','Sair da sala'):btn('invite','Copiar convite'))+'</div>'+(net.isHost?'<div class="btnrow"><button id="startRoom" class="cta" '+
