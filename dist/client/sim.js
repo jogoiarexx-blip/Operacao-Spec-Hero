@@ -91,7 +91,7 @@ function livingHero(s, p, hero) {
   botMemory.delete(p);
   if(p.slot===2)equipPrimary(p,p.holsteredWeapon,p.holsteredAmmo);
   Object.assign(p, { hero, hp: HEROES[hero].hp, ammo: weaponOf(p).ammo, cd1: 0, cd2: 0,
-    slot:1,sidearmAmmo:WEAPONS.service.ammo,holsteredWeapon:null,holsteredAmmo:0,aim: false, recoilPitch:0, combatMove:0, crouchAmount:0, sprintBlend:0, stamina:100, sprintLock:false, moveMode:'normal', slideLeft:0, slideCooldown:0, slideX:0, slideZ:0, landingLeft:0, landTick:-1000, footTick:-1000, footDistance:0, footKind:'walk', reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
+    slot:1,sidearmAmmo:WEAPONS.service.ammo,holsteredWeapon:null,holsteredAmmo:0,aim: false, recoilPitch:0, combatMove:0, crouchAmount:0, sprintBlend:0, stamina:100, sprintLock:false, moveMode:'normal', slideLeft:0, slideCooldown:0, slideX:0, slideZ:0, landingLeft:0, landTick:-1000, footTick:-1000, footDistance:0, footKind:'walk', vault:null, vaultLeft:0, reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
     yaw: p.team === s.attackTeam ? 0 : Math.PI, pressed: {}, pingLeft: 0,
     contributors: {}, shotTick: -1000, hitTick: -1000, critTick: -1000, damageTick: -1000, route: null, respawnLeft: 0 });
 }
@@ -380,6 +380,42 @@ function ability(s, p, which, input) {
   p[cd] = HEROES[p.hero].cooldowns[which - 1];
 }
 
+// Vaults are restricted to mapped low barriers, with a verified corridor and landing.
+function startVault(p,solids,mx,mz){
+  if(p.stamina<18||mz<.35||Math.abs(mx)>.45)return false;
+  const d=direction(p.yaw),axis=Math.abs(d.x)>Math.abs(d.z)?'x':'z',cross=axis==='x'?'z':'x';
+  if(Math.abs(d[axis])<.93)return false;
+  const sign=Math.sign(d[axis]),size=axis==='x'?'w':'d',width=cross==='x'?'w':'d';
+  for(const b of BLOCKS){
+    if(b.kind!=='barrier'||b.h>1.4||b[size]>1.5)continue;
+    if(Math.abs(p[cross]-b[cross])>b[width]/2-.2)continue;
+    const near=b[axis]-sign*b[size]/2,gap=(near-p[axis])*sign;
+    if(gap<RADIUS-.01||gap>1.05)continue;
+    const end={x:p.x,z:p.z};
+    end[axis]=b[axis]+sign*(b[size]/2+RADIUS+.16);
+    if(!open(end.x,end.z,solids,.4))continue;
+    const rest=solids.filter(o=>o!==b);
+    if(!clearWalk(p,end,rest))continue;
+    p.vault={x:p.x,z:p.z,tx:end.x,tz:end.z,h:b.h+.09,block:b.id};
+    p.vaultLeft=.68;p.stamina-=18;p.sprintBlend=0;p.crouchAmount=0;p.vy=0;
+    return true;
+  }
+  return false;
+}
+function advanceVault(p,solids,dt,s){
+  const v=p.vault,b=BLOCKS.find(a=>a.id===v.block);
+  const rest=solids.filter(a=>a!==b);
+  // A new shield across the reserved corridor invalidates the traversal.
+  if(!clearWalk({x:v.x,z:v.z},{x:v.tx,z:v.tz},rest)){
+    p.x=v.x;p.z=v.z;p.y=0;p.vault=null;p.vaultLeft=0;p.moveMode='normal';return;
+  }
+  p.vaultLeft=down(p.vaultLeft,dt);
+  const t=1-p.vaultLeft/.68;
+  const progress=clamp((t-.22)/.56,0,1);
+  p.x=v.x+(v.tx-v.x)*progress;p.z=v.z+(v.tz-v.z)*progress;
+  p.y=v.h*Math.min(1,t/.22,(1-t)/.22);p.moveMode='vault';p.vy=0;
+  if(!p.vaultLeft){p.vault=null;p.y=0;p.landingLeft=.18;p.landTick=s.tick;p.footTick=s.tick;p.footKind='land';p.footDistance=0;}
+}
 function move(s, p, i, dt) {
   if (finite(i.yaw)) p.yaw = i.yaw % (2 * Math.PI);
   if (finite(i.pitch)) p.pitch = clamp(i.pitch, -1.48, 1.48);
@@ -391,6 +427,8 @@ function move(s, p, i, dt) {
   p.slideCooldown=down(p.slideCooldown,dt);
   p.landingLeft=down(p.landingLeft,dt);
   const solids=obstacles(s);
+  if(p.vault){advanceVault(p,solids,dt,s);return;}
+  if(!p.bot&&i.jump===true&&!p.pressed.jump&&grounded&&!p.slideLeft&&!i.crouch&&!i.interact&&!i.fire&&!i.aim&&!p.reloadLeft&&!p.burst&&startVault(p,solids,mx,mz)){advanceVault(p,solids,dt,s);return;}
   if(i.crouch===true&&!p.pressed.crouch&&grounded&&p.sprintBlend>.7&&mz>.15&&p.stamina>=22&&!p.slideCooldown&&!p.slideLeft&&!i.fire&&!i.aim&&!i.interact&&!i.reload&&!p.reloadLeft&&!p.burst){
     const length=Math.hypot(mx,mz);
     p.slideX=(Math.cos(p.yaw)*mx-Math.sin(p.yaw)*mz)/length;
@@ -947,6 +985,11 @@ function botInput(s, p) {
     i.pitch-=p.recoilPitch||0;
   }
   i.reload=!i.interact&&(!p.ammo||(!foe&&p.ammo<=Math.floor(weapon.ammo*.35)));
+  // Higher-difficulty bots use the existing movement rules, never special speed.
+  if(['hard','expert'].includes(s.botDifficulty)&&!i.interact){
+    i.sprint=!foe&&!i.reload&&i.moveZ>.7&&distance(p,dest)>9&&p.stamina>35;
+    i.crouch=!!i.fire&&!critical&&distance(p,foe)>12&&Math.abs(i.moveZ)<.1&&Math.abs(i.moveX)<.1;
+  }
   // Preserve objective interactions. A bot can switch to its loaded sidearm rather than
   // stand exposed with an empty primary; return to the primary when the threat is gone.
   if(!i.interact&&!p.burst){
@@ -1025,6 +1068,7 @@ export function step(s, inputs = {}, dt = 1 / 60) {
     }
     const oldX=p.x,oldZ=p.z;
     move(s,p,i,dt);
+    if(p.moveMode==='vault'){i={...i,fire:false,aim:false,interact:false,skill1:false,skill2:false,ultimate:false,reload:false,ping:false};commands.set(p,i);}
     recordFootstep(s,p,oldX,oldZ);
     p.combatMove=clamp(Math.hypot(p.x-oldX,p.z-oldZ)/Math.max(.001,5.5*dt),0,1);
     p.recoilPitch=Math.max(0,(p.recoilPitch||0)-combatOf(p).settle*dt);
@@ -1046,7 +1090,7 @@ export function step(s, inputs = {}, dt = 1 / 60) {
   }
   const damages = [];
   for (const [p,i] of commands) {
-    if (p.reloadLeft || p.fireLeft || p.sprintBlend>.25 || p.slideLeft>0 || p.moveMode==='slide' || !p.ammo || !(i.fire || p.burst)) continue;
+    if (p.reloadLeft || p.fireLeft || p.sprintBlend>.25 || p.slideLeft>0 || p.moveMode==='slide' || p.moveMode==='vault' || !p.ammo || !(i.fire || p.burst)) continue;
     if (weaponOf(p).burst>1 && !p.burst) p.burst = Math.min(weaponOf(p).burst,p.ammo);
     fire(s,p,damages); p.burst = Math.max(0,p.burst-1);
     p.fireLeft = p.burst ? .08 : weaponOf(p).cadence;
@@ -1095,7 +1139,7 @@ export function publicState(s,team) {
     core: hidden ? { x:null, z:null, carrier:null, site:null } : s.core && { ...s.core },
     interact: s.interact && !(hidden && s.interact.kind === 'plant') ? { ...s.interact } : null,
     effects:s.effects.filter(e => e.kind !== 'ping' || e.team === team).map(e => ({ ...e })),
-    players:s.players.map(({ route, pressed, contributors, burst, fireLeft, pingLeft, vy, slideX,slideZ,slideCooldown,footDistance,sprintLock, ...p }) => ({ ...p })) };
+    players:s.players.map(({ route, pressed, contributors, burst, fireLeft, pingLeft, vy, slideX,slideZ,slideCooldown,footDistance,sprintLock,vault, ...p }) => ({ ...p })) };
   if (control) {
     const zone = CONTROL_ZONES[control.index];
     const owner = control.occupancy;

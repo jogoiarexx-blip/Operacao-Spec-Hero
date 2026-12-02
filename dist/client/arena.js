@@ -849,6 +849,8 @@ export class Arena {
         this.scene.add(o);this.players.set(o,{pace:0});o.position.set(p.x,p.y||0,p.z);o.rotation.y=p.yaw||0;
       }
       o.scale.y=stanceScale(p);
+      const tilt=p.moveMode==='slide'?.16:p.moveMode==='vault'?-.09:p.moveMode==='sprint'?-.055:0;
+      o.rotation.x=reduced?0:tilt;
       const walk=this.players.get(o), prev=o.position.clone();
       const snap=prev.distanceToSquared(new T.Vector3(p.x,p.y||0,p.z))>13;
       o.position.lerp(new T.Vector3(p.x,p.y||0,p.z),snap?1:t);
@@ -1087,6 +1089,8 @@ export class Arena {
     this.gun.position.y-=.12*slidePose*motion;
     this.gun.rotation.z-=.16*slidePose*motion;
     this.gun.position.y-=landDip*1.6;
+    const vaultPose=local.moveMode==='vault'?Math.sin(Math.PI*clamp((local.vaultLeft||0)/.68,0,1)):0;
+    this.gun.position.y-=.3*vaultPose*motion;this.gun.rotation.x-=.35*vaultPose*motion;
     this.gun.visible=!!local.alive;
     const flash=this.gun.userData.flash;flash.visible=this.kick>.55;
     if(flash.visible){flash.rotation.z=Math.random()*Math.PI;flash.scale.set(.07+Math.random()*.05,.06+Math.random()*.04,.16+Math.random()*.1);}
@@ -1317,7 +1321,7 @@ class DeckView {
     g.save();g.translate(this.w*.5,this.h*.5);g.scale(scale,scale);
     g.translate(215*(1-ads),108*(1-ads)+48*reload*motion+(shot?6:0)*motion+65*(p.sprintBlend||0)*motion*(1-ads));
     if(operatorPose)g.translate(operatorPose.x*420,-operatorPose.y*420);
-    g.rotate(.36*(1-ads)+reload*.12*motion-(operatorPose?.rz||0)+(p.moveMode==='slide'?.16*motion:0));
+    g.rotate(.36*(1-ads)+reload*.12*motion-(operatorPose?.rz||0)+(p.moveMode==='slide'?.16*motion:0)+(p.moveMode==='vault'?.22*motion:0));
     const draw=(color,pts)=>{g.fillStyle=color;g.strokeStyle='#13212c';g.lineWidth=1.3;g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();g.stroke();};
     // Stylized perspective projection of the same profiles used by the 3D model.
     const origin=art.length<.8?96:94;

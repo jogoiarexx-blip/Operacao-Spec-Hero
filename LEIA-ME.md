@@ -59,6 +59,11 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### Movement Update 3
+
+- W + Espaço diante de barreiras baixas permite transposição controlada de até 0,68 s, com custo de 18 de energia e verificação de corredor/aterrissagem. Paredes, comporta e divisor de reatores continuam sólidos. Disparos e interações são bloqueados durante a ação.
+- Bots Difícil/Especialista podem correr em trajetos longos livres de ameaça e agachar em combate parado. Clientes P2P interpolam rotação e postura. Ajustes procedurais de arma/corpo durante as novas ações.
+
 ### Movement Update 2
 
 - Pressionar C durante a corrida para frente inicia um deslize de até 0,52 s, com custo de 22 de energia e recuperação de 1,35 s. O deslize respeita as colisões e termina ao mirar, disparar, saltar ou interagir.

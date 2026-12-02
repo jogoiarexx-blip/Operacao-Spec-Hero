@@ -1,9 +1,9 @@
 import { RuptureAudio } from './rupture-audio.js?v=rupture01';
 import { blastAge, blastFeedback } from './rupture-fx.js?v=rupture01';
-import { Arena } from './arena.js?v=move02';
+import { Arena } from './arena.js?v=move03';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
 import { weaponArt } from './weapon-art.js?v=combat02';
-import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=move02';
+import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=move03';
 import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread } from './world.js?v=move01';
 
 const STEP = 1 / 60;
@@ -206,7 +206,7 @@ export class Game {
   }
 
   aiming(me=this.state?.players.find(p=>p.id===this.localId)) {
-    return !!(this.running && !this.paused && !this.shopping && !this.finished && me?.alive && !me.reloadLeft && !(me.sprintBlend>.25) && !me.slideLeft &&
+    return !!(this.running && !this.paused && !this.shopping && !this.finished && me?.alive && !me.reloadLeft && !(me.sprintBlend>.25) && !me.slideLeft && !me.vaultLeft &&
       !['roundEnd','finished'].includes(this.state.phase) && this.keys.has(this.bindings?.aim));
   }
 
@@ -457,7 +457,8 @@ export class Game {
     return {...state, players:state.players.map(p=>{
       const old=previous.players.find(q=>q.id===p.id);
       if (!old || old.alive!==p.alive || distance(p,old)>2) return p;
-      return {...p,x:old.x+(p.x-old.x)*factor,y:old.y+(p.y-old.y)*factor,z:old.z+(p.z-old.z)*factor};
+      const yawDelta=Math.atan2(Math.sin(p.yaw-old.yaw),Math.cos(p.yaw-old.yaw));
+      return {...p,x:old.x+(p.x-old.x)*factor,y:old.y+(p.y-old.y)*factor,z:old.z+(p.z-old.z)*factor,yaw:old.yaw+yawDelta*factor,crouchAmount:(old.crouchAmount||0)+((p.crouchAmount||0)-(old.crouchAmount||0))*factor,sprintBlend:(old.sprintBlend||0)+((p.sprintBlend||0)-(old.sprintBlend||0))*factor};
     })};
   }
 
@@ -791,7 +792,7 @@ export class Game {
     const moveKey=stamina+'|'+motion;
     if(this.hud.get('movementMeter')!==moveKey){
       this.hud.set('movementMeter',moveKey);
-      meter.innerHTML='<span>'+({normal:'ENERGIA',sprint:'CORRIDA',quiet:'SILENCIOSO',crouch:'AGACHADO',slide:'DESLIZANDO'}[motion]||'ENERGIA')+'</span><i style="--energy:'+stamina+'%"></i><b>'+stamina+'%</b>';
+      meter.innerHTML='<span>'+({normal:'ENERGIA',sprint:'CORRIDA',quiet:'SILENCIOSO',crouch:'AGACHADO',slide:'DESLIZANDO',vault:'TRANSPONDO'}[motion]||'ENERGIA')+'</span><i style="--energy:'+stamina+'%"></i><b>'+stamina+'%</b>';
     }
     meter.hidden=!me.alive||phase==='prep'||phase==='roundEnd'||phase==='finished'||(stamina===100&&motion==='normal');
     const gap=Math.round(18+Math.min(.12,combatSpread(me))*320);
