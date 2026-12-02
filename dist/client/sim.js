@@ -36,6 +36,7 @@ function botPurchase(s,p){
   if(id)buyWeapon(s,p.id,id);
 }
 function livingHero(s, p, hero) {
+  botMemory.delete(p);
   Object.assign(p, { hero, hp: HEROES[hero].hp, ammo: weaponOf(p).ammo, cd1: 0, cd2: 0,
     aim: false, reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
     yaw: p.team === s.attackTeam ? 0 : Math.PI, pressed: {}, pingLeft: 0,
@@ -638,10 +639,41 @@ function waypoint(s, p, dest) {
   while (p.route.path.length && distance(p, p.route.path[0]) < .45) p.route.path.shift();
   return p.route.path[0] || dest;
 }
+// Host-only tactical memory; no network payload or external AI.
+const botMemory = new WeakMap();
+function botSeed(id){
+  let seed=0;
+  for(const c of String(id))seed=(Math.imul(seed,31)+c.charCodeAt(0))>>>0;
+  return seed;
+}
+function botCover(p,foe,solids){
+  const yaw=toward(foe,p);
+  let best=null,bestScore=-Infinity;
+  for(const angle of [0,.7,-.7,1.4,-1.4]){
+    const d=direction(yaw+angle),c={x:p.x+d.x*3,z:p.z+d.z*3,y:p.y};
+    if(!open(c.x,c.z,solids,.5)||!clearWalk(p,c,solids))continue;
+    const score=(!visible(c,foe,solids)?10:0)+distance(c,foe)*.1-Math.abs(angle);
+    if(score>bestScore){best=c;bestScore=score;}
+  }
+  return best;
+}
 function botInput(s, p) {
   const attacking = p.team === s.attackTeam;
   const slot = s.players.filter(a => a.team === p.team).indexOf(p);
-  const site = SITES[(s.round - 1) % 2], guard = SITES[slot % 2];
+  const guard=SITES[slot%2];
+  let m=botMemory.get(p);
+  if(!m){m={seed:botSeed(p.id),scan:0,foe:null,react:0,navAt:0,site:SITES[(s.round-1)%2]};botMemory.set(p,m);}
+  const site=m.site;
+  const solids=obstacles(s);
+  if(s.tick>=m.scan){
+    const old=m.foe;
+    const targets=[...s.players.filter(a=>a.alive&&a.connected),...s.effects.filter(e=>e.kind==='hologram'&&e.hp>0)];
+    m.foe=targets.filter(a=>a.team!==p.team&&distance(p,a)<28&&visible(p,a,solids))
+      .sort((a,b)=>(distance(p,a)-(a===old?2:0))-(distance(p,b)-(b===old?2:0)))[0]||null;
+    if(m.foe&&m.foe!==old)m.react=s.tick+12+m.seed%9;
+    m.scan=s.tick+8+m.seed%4;
+  }
+  const foe=m.foe&&(m.foe.kind==='hologram'?s.effects.includes(m.foe)&&m.foe.hp>0:m.foe.alive&&m.foe.connected)?m.foe:null;
   const carrier = s.players.find(a => a.id === (s.core || s.capsule)?.carrier);
   const i = { yaw: p.yaw, pitch: 0, moveX: 0, moveZ: 0 };
   let dest, canShoot = true;
@@ -650,7 +682,7 @@ function botInput(s, p) {
     dest = { x: zone.x + (slot - 1) * 1.1, z: zone.z + (p.team ? -.65 : .65) };
   } else if (s.mode === 'extracao') {
     if (carrier === p) dest = DELIVERY_BASES[p.team];
-    else if (carrier?.team === p.team) dest = carrier;
+    else if (carrier?.team === p.team) dest = {x:carrier.x+(slot%2?1.8:-1.8),z:carrier.z+1.5};
     else if (!carrier && s.capsule.status !== 'waiting') {
       dest = s.capsule;
       i.interact = distance(p, dest) <= 1.85;
@@ -668,24 +700,52 @@ function botInput(s, p) {
   } else if (attacking) dest = { x: site.x + (slot ? 2.6 : -2.6), z: site.z + 2.4 };
   else dest = { x:guard.x + (slot ? 1 : -1), z:guard.z - 3 };
   if (i.interact) canShoot = false;
+  const critical=carrier===p||s.mode==='ruptura'&&(s.phase==='armed'&&!attacking||attacking&&!carrier)||s.mode==='extracao'&&!carrier;
+  const low=p.hp<HEROES[p.hero].hp*.35;
+  if(!critical&&!i.interact&&foe&&low){
+    if(s.tick>=(m.coverAt||0)){m.cover=botCover(p,foe,solids);m.coverAt=s.tick+40;}
+    if(m.cover)dest=m.cover;
+  }else m.cover=null;
   let heading = p.yaw;
   if (!i.interact && distance(p,dest) > .55) {
-    heading = toward(p, waypoint(s,p,dest)); i.yaw = heading; i.moveZ = 1;
+    if(!m.way||s.tick>=m.navAt||distance(m.dest,dest)>1.5||m.gate!==s.gate.open||distance(p,m.way)<.5){
+      if(m.gate!==s.gate.open)p.route=null;
+      m.way=waypoint(s,p,dest);m.dest={x:dest.x,z:dest.z};m.navAt=s.tick+10;m.gate=s.gate.open;
+    }
+    heading=toward(p,m.way);i.yaw=heading;i.moveZ=1;
   }
-  // Training opponents pause between volleys; a learner has time to move or return fire.
-  const targets = [...s.players.filter(a => a.alive), ...s.effects.filter(e => e.kind === 'hologram')];
-  const foe = targets.filter(a => a.team !== p.team && distance(p,a) < 28 &&
-    visible(p,a,obstacles(s))).sort((a,b) => distance(p,a)-distance(p,b))[0];
-  if (canShoot && foe && s.tick % 180 < 24 && (foe.bot || foe.kind === 'hologram' || s.tick % 320 < 48)) {
-    i.yaw = toward(p,foe);
-    i.pitch = Math.atan2(foe.y + 1.15 - p.y - EYE, Math.max(.01,distance(p,foe)));
-    if (i.moveZ) { i.moveZ = Math.cos(heading - i.yaw); i.moveX = -Math.sin(heading - i.yaw); }
-    i.fire = true;
+  const weapon=weaponOf(p);
+  const cycle=(s.tick+m.seed%137)%180;
+  // Independent bursts, reaction delay, and bounded aim error keep practice fair.
+  if(canShoot&&foe&&s.tick>=m.react&&cycle<27&&distance(p,foe)<Math.min(28,weapon.range)
+    &&(foe.bot||foe.kind==='hologram'||(s.tick+m.seed%83)%320<60)){
+    const error=Math.sin(s.tick*.037+m.seed%101)*.018;
+    i.yaw=toward(p,foe)+error;
+    i.pitch=Math.atan2((foe.y||0)+1.15-p.y-EYE,Math.max(.01,distance(p,foe)))+error*.35;
+    if(i.moveZ){i.moveZ=Math.cos(heading-i.yaw);i.moveX=-Math.sin(heading-i.yaw);}
+    i.fire=visible(p,foe,solids);
+    i.aim=i.fire&&distance(p,foe)>12;
   }
-  if (!p.ammo) i.reload = true;
-  if(p.hero==='duna' && p.charge===100 && !i.interact && i.fire)i.ultimate=true;
-  if(p.hero==='iris' && p.charge===100 && s.players.some(a=>a.alive && a.team===p.team && distance(a,p)<6 && a.hp<HEROES[a.hero].hp*.55))i.ultimate=true;
-  if (p.hero === 'iris' && !i.interact && s.tick % 120 === 0) i.skill1 = true;
+  i.reload=!i.interact&&(!p.ammo||(!foe&&p.ammo<=Math.floor(weapon.ammo*.35)));
+  if(!i.interact){
+    const allies=s.players.filter(a=>a.alive&&a.connected&&a.team===p.team);
+    const injured=allies.some(a=>a!==p&&a.hp<HEROES[a.hero].hp*.78&&distance(p,a)<=13);
+    const closeAlly=allies.some(a=>a!==p&&distance(p,a)<7);
+    if(p.hero==='iris'){
+      i.skill1=injured&&!p.cd1;
+      i.skill2=!!foe&&closeAlly&&!p.cd2&&low;
+      i.ultimate=p.charge>=100&&allies.some(a=>distance(a,p)<6&&a.hp<HEROES[a.hero].hp*.55);
+    }else if(p.hero==='duna'){
+      i.skill1=!!foe&&i.fire&&low&&!p.cd1&&!critical;
+      i.ultimate=p.charge>=100&&!!i.fire&&!critical;
+    }else if(p.hero==='risco'){
+      i.skill2=!!foe&&i.fire&&!p.cd2;
+      i.ultimate=p.charge>=100&&!!foe&&s.effects.some(e=>e.kind==='hologram'&&e.owner===p.id&&e.hp>0);
+    }else if(p.hero==='nexo'){
+      i.skill1=!!foe&&distance(p,foe)<=14&&!p.cd1;
+      i.ultimate=p.charge>=100&&closeAlly&&!!foe;
+    }
+  }
   return i;
 }
 
