@@ -59,6 +59,11 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### Combat Update 1
+
+- As quatro armas recebem perfis individuais de recuo, recuperação, dispersão ao caminhar e saltar e precisão em ADS. A simulação do anfitrião calcula o resultado deterministicamente; o cliente não informa acertos.
+- A mira de quadril acompanha a dispersão, o visor acompanha o recuo e o mercado descreve as diferenças. Sons sintetizados distintos por arma.
+
 ### Tactical AI V3
 
 - O treino offline oferece Fácil, Normal, Difícil e Especialista, com tempos de reação, precisão, rajadas e recuo diferentes. O Versus mantém a IA Normal para ambos os lados.

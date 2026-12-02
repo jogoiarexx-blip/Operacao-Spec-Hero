@@ -377,3 +377,7 @@ body.command-lobby{background:#0d121a}
 .p2p-live{border:1px solid #62846d;background:#172c29;padding:13px;margin:14px 0}
 .p2p-live h3{margin:6px 0;color:#c8f2d4}.p2p-live p{margin:7px 0}
 .p2p-profile .secondary{font-size:12px;white-space:nowrap;padding:8px}
+
+/* Combat bloom follows the authoritative spread; ADS retains a compact reticle. */
+#game .game-ui #cross{width:var(--combat-cross,18px);height:var(--combat-cross,18px)}
+#game.ads-active .game-ui #cross{width:4px;height:4px}

@@ -1,10 +1,10 @@
 import { RuptureAudio } from './rupture-audio.js?v=rupture01';
 import { blastAge, blastFeedback } from './rupture-fx.js?v=rupture01';
-import { Arena } from './arena.js?v=nexo01';
+import { Arena } from './arena.js?v=combat01';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
 import { weaponArt } from './weapon-art.js';
-import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=botai03';
-import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy } from './world.js?v=nexo01';
+import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=combat01';
+import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread } from './world.js?v=combat01';
 
 const STEP = 1 / 60;
 const SEND_RATE = 1 / 30;
@@ -34,6 +34,7 @@ function keyName(code) {
   return escape(names[code] || String(code).replace(/^(Key|Digit)/,''));
 }
 const tones = {
+  service:[430,125,.08,'triangle'], arc:[780,190,.12,'triangle'], fragment:[125,39,.16,'sawtooth'], carbine:[290,75,.075,'square'],
   duna:[147,44,.13,'sawtooth'], risco:[360,95,.065,'square'], iris:[680,160,.11,'triangle'],
   hit:[950,1410,.075,'sine'], harm:[160,68,.14,'triangle'], reload:[440,700,.1,'triangle'],
   vector:[920,145,.26,'triangle'], skill:[320,970,.19,'sine'], ping:[840,1200,.13,'sine'], round:[380,690,.28,'triangle'],
@@ -491,7 +492,7 @@ export class Game {
     this.shop.querySelector('.buy-summary').innerHTML='<div><small>CRÉDITOS DISPONÍVEIS</small><strong>'+me.credits+' CR</strong></div><div><small>JANELA DE COMPRA</small><strong>'+seconds+' s</strong></div>';
     this.shop.querySelector('.buy-grid').innerHTML=Object.entries(WEAPONS).map(([id,w])=>{
       const equipped=me.weaponId===id,affordable=me.credits>=w.price;
-      return '<button type="button" class="buy-card'+(equipped?' equipped':'')+'" data-buy="'+id+'" '+(equipped||!affordable||this.pendingBuy?'disabled':'')+'>'+weaponArt(id)+'<small>'+w.category+'</small><strong>'+escape(w.name)+'</strong><span>'+w.ammo+' munições · '+w.damage+' dano'+(w.pellets>1?' × '+w.pellets:'')+'</span><span>Recarga '+w.reload+' s · alcance '+w.range+' m</span><b>'+(equipped?'EQUIPADA':!affordable?'SEM CRÉDITOS · '+w.price+' CR':w.price?w.price+' CR':'GRÁTIS')+'</b></button>';
+      return '<button type="button" class="buy-card'+(equipped?' equipped':'')+'" data-buy="'+id+'" '+(equipped||!affordable||this.pendingBuy?'disabled':'')+'>'+weaponArt(id)+'<small>'+w.category+'</small><strong>'+escape(w.name)+'</strong><span>'+w.ammo+' munições · '+w.damage+' dano'+(w.pellets>1?' × '+w.pellets:'')+'</span><span>Recarga '+w.reload+' s · alcance '+w.range+' m</span><span>'+combatOf({weaponId:id}).label+'</span><b>'+(equipped?'EQUIPADA':!affordable?'SEM CRÉDITOS · '+w.price+' CR':w.price?w.price+' CR':'GRÁTIS')+'</b></button>';
     }).join('');
     this.shop.querySelector('.buy-feedback').textContent=this.pendingBuy?'Aguardando confirmação da compra…':me.buyResult||'Escolha uma arma de acordo com seu saldo.';
   }
@@ -530,7 +531,7 @@ export class Game {
     if (!this.paused) {
       if(s.gate?.remaining>0 && Math.ceil(s.gate.remaining)!==f.gateSecond)this.tone('armed',.035);
       f.gateSecond=Math.ceil(s.gate?.remaining||0);
-      if (p.shotTick>f.shot) this.tone(weaponOf(p).model);
+      if (p.shotTick>f.shot) this.tone(combatOf(p).sound);
       if (p.critTick>f.crit) {this.tone('crit',.07); this.marker('crit');}
       else if (p.hitTick>f.hit) {this.tone('hit'); this.marker('hit');}
       const ready=(p.charge??0)>=100 && !p.ultimateUsed;
@@ -742,6 +743,8 @@ export class Game {
     if(progress!==null && interaction)interaction+='<div class="objective-meter" role="progressbar" aria-label="Progresso da interação" aria-valuenow="'+
       progress+'"><i style="--fill:'+progress+'%"></i><b>'+progress+'%</b></div>';
     this.write('interaction',interaction);
+    const gap=Math.round(18+Math.min(.12,combatSpread(me))*320);
+    if(this.hud.get('crossGap')!==gap){this.hud.set('crossGap',gap);this.ui.cross.style.setProperty('--combat-cross',gap+'px');}
     this.ui.cross.hidden=!me.alive || phase==='roundEnd' || phase==='finished';
     this.ui.ult.hidden=phase==='roundEnd' || phase==='finished';
   }

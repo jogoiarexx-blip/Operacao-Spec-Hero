@@ -46,6 +46,20 @@ export const WEAPONS = Object.freeze({
   fragment: Object.freeze({name:'Conversor de fragmentos',price:900,category:'Escopeta',model:'duna',ammo:12,damage:18,cadence:.39,reload:1.65,crit:1.5,range:16,pellets:5,burst:1}),
   carbine: Object.freeze({name:'Carabina de rajadas',price:1600,category:'Carabina',model:'risco',ammo:27,damage:30,cadence:.34,reload:1.55,crit:1.75,range:65,pellets:1,burst:3})
 });
+// Fictional gameplay tuning, in radians. The first settled stationary shot retains its accuracy.
+export const COMBAT_PROFILES=Object.freeze({
+  service:Object.freeze({move:.018,air:.042,recoil:.013,settle:.10,cap:.045,ads:.58,label:'Precisão equilibrada',sound:'service'}),
+  arc:Object.freeze({move:.014,air:.034,recoil:.010,settle:.12,cap:.040,ads:.50,label:'Recuo leve',sound:'arc'}),
+  fragment:Object.freeze({move:.026,air:.055,recoil:.024,settle:.13,cap:.075,ads:.72,label:'Impacto alto · curta distância',sound:'fragment'}),
+  carbine:Object.freeze({move:.025,air:.060,recoil:.012,settle:.085,cap:.065,ads:.46,label:'Rajadas · melhor com mira',sound:'carbine'})
+});
+export const combatOf=p=>COMBAT_PROFILES[p?.weaponId]||COMBAT_PROFILES.service;
+export function combatSpread(p){
+  const c=combatOf(p);
+  const motion=Math.max(0,Math.min(1,Number(p?.combatMove)||0));
+  const recoil=Math.max(0,Math.min(c.cap,Number(p?.recoilPitch)||0));
+  return (motion*c.move+(p?.y>.05?c.air:0)+recoil*.28)*(p?.aim?c.ads:1);
+}
 export const weaponOf = p => Object.hasOwn(WEAPONS,p?.weaponId)?WEAPONS[p.weaponId]:WEAPONS.service;
 export const canBuy = (s,p) => !!(p?.connected && (s.phase==='prep' && p.alive ||
   s.mode!=='ruptura' && s.phase==='live' && !p.alive && p.respawnLeft>0));

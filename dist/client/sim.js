@@ -1,4 +1,4 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy } from './world.js?v=nexo01';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy, combatOf, combatSpread } from './world.js?v=combat01';
 
 // Difficulty applies symmetrically to both teams in solo training.
 // Versus stays on normal so the host cannot select a unilateral advantage.
@@ -36,6 +36,7 @@ export function buyWeapon(s,id,weaponId,request=0){
   const w=WEAPONS[weaponId];
   if(p.credits<w.price)return reject('Créditos insuficientes');
   p.credits-=w.price;p.weaponId=weaponId;p.ammo=w.ammo;p.reloadLeft=0;p.fireLeft=0;p.burst=0;
+  p.recoilPitch=0;p.combatMove=0;
   p.buyResult='Adquirida: '+w.name;return true;
 }
 function botPurchase(s,p){
@@ -47,7 +48,7 @@ function botPurchase(s,p){
 function livingHero(s, p, hero) {
   botMemory.delete(p);
   Object.assign(p, { hero, hp: HEROES[hero].hp, ammo: weaponOf(p).ammo, cd1: 0, cd2: 0,
-    aim: false, reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
+    aim: false, recoilPitch:0, combatMove:0, reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
     yaw: p.team === s.attackTeam ? 0 : Math.PI, pressed: {}, pingLeft: 0,
     contributors: {}, shotTick: -1000, hitTick: -1000, critTick: -1000, damageTick: -1000, route: null, respawnLeft: 0 });
 }
@@ -357,11 +358,18 @@ function shoot(s, p, eye, yaw, pitch, damages, extra = {}) {
   const cfg = extra.echo ? WEAPONS.carbine : weaponOf(p), solids = obstacles(s);
   const targets = [...s.players.filter(a => a.alive && a.team !== p.team),
     ...s.effects.filter(e => e.kind === 'hologram' && e.team !== p.team)];
+  const scatter=extra.echo?0:combatSpread(p);
+  // Reproducible spread per shot; never trust a client-provided hit or random value.
+  const seed=botSeed(p.id)+Math.imul(p.shots+1,7919)+Math.imul(s.round,104729);
+  const angle=((seed>>>0)%6283)/1000;
+  const radius=scatter*(.35+((seed>>>8)%100)/153);
+  const driftX=Math.cos(angle)*radius,driftY=Math.sin(angle)*radius;
+  const pelletScale=p.aim&&!extra.echo?.72:1;
   const spread = cfg.pellets>1 ? [[0,0],[.022,0],[-.022,0],[0,.022],[0,-.022]] : [[0,0]];
   const range = cfg.range;
   let confirmed = false, critical = false;
   for (const [dy, dp] of spread) {
-    const dir = direction(yaw + dy, pitch + dp), hit = coverRay(eye, dir, range, solids);
+    const dir = direction(yaw + dy*pelletScale+driftX, pitch + dp*pelletScale+driftY), hit = coverRay(eye, dir, range, solids);
     for (const a of targets) {
       const t = rayBox(eye, dir, a.x, a.z, .77, .77, a.y || 0, (a.y || 0) + 1.8);
       if (t < hit.range) { hit.range = t; hit.target = a; }
@@ -378,7 +386,9 @@ function shoot(s, p, eye, yaw, pitch, damages, extra = {}) {
   if (critical) { p.crits++; p.critTick = s.tick; }
 }
 function fire(s, p, damages) {
-  shoot(s, p, { x: p.x, y: p.y + EYE, z: p.z }, p.yaw, p.pitch, damages);
+  const c=combatOf(p);
+  shoot(s,p,{x:p.x,y:p.y+EYE,z:p.z},p.yaw,clamp(p.pitch+p.recoilPitch,-1.48,1.48),damages);
+  p.recoilPitch=Math.min(c.cap,p.recoilPitch+c.recoil*(p.aim?.72:1));
   p.ammo--; p.shots++; p.shotTick = s.tick;
 }
 function echo(s, damages, dt) {
@@ -827,6 +837,7 @@ function botInput(s, p) {
     if(i.moveZ){i.moveZ=Math.cos(heading-i.yaw);i.moveX=-Math.sin(heading-i.yaw);}
     i.fire=visible(p,foe,solids);
     i.aim=i.fire&&distance(p,foe)>12;
+    i.pitch-=p.recoilPitch||0;
   }
   i.reload=!i.interact&&(!p.ammo||(!foe&&p.ammo<=Math.floor(weapon.ammo*.35)));
   if(!i.interact){
@@ -899,6 +910,8 @@ export function step(s, inputs = {}, dt = 1 / 60) {
     const oldX=p.x,oldZ=p.z;
     move(s,p,i,dt);
     recordFootstep(s,p,oldX,oldZ);
+    p.combatMove=clamp(Math.hypot(p.x-oldX,p.z-oldZ)/Math.max(.001,5.5*dt),0,1);
+    p.recoilPitch=Math.max(0,(p.recoilPitch||0)-combatOf(p).settle*dt);
     if (i.skill1 && !p.pressed.skill1) ability(s,p,1,i);
     if (i.skill2 && !p.pressed.skill2) ability(s,p,2,i);
     if(i.ultimate && !p.pressed.ultimate)ultimate(s,p);

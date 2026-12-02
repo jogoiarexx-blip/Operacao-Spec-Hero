@@ -1,6 +1,6 @@
 import { OperatorRetarget } from './operator-rig.js?v=nexo01';
 import { blastAge, blastFeedback, corePulse, WebGLBlast, CanvasBlast } from './rupture-fx.js?v=rupture01';
-import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf } from './world.js?v=nexo01';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf } from './world.js?v=combat01';
 import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js?v=iris-apply01';
 
 import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=nexo01';
@@ -986,6 +986,7 @@ export class Arena {
     const age=blastAge(state), focusBlast=age<1.35;
     const local=own.alive||focusBlast?own:(state.players.find(p=>p.team===own.team&&p.alive)||own);
     let yaw=local===own?(view.yaw??own.yaw??0):(local.yaw||0),pitch=local===own?(view.pitch??own.pitch??0):(local.pitch||0);
+    pitch=clamp(pitch+(local.recoilPitch||0),-1.48,1.48);
     const impact=blastFeedback(state,local,view.reduceMotion);
     const shake=impact.shake;
     if(shake){
@@ -1021,7 +1022,7 @@ export class Arena {
     this.sway=((this.sway||0)+clamp(turn/dt,-6,6)*.004*motion)*Math.exp(-dt*10);
     const jitter=this.shake*this.shake*.022*motion;
     this.camera.rotation.order='YXZ';
-    this.camera.rotation.set(pitch+this.recoil*.007*motion+(Math.random()-.5)*jitter,yaw+(Math.random()-.5)*jitter,(Math.random()-.5)*jitter*.6,'YXZ');
+    this.camera.rotation.set(pitch+(Math.random()-.5)*jitter,yaw+(Math.random()-.5)*jitter,(Math.random()-.5)*jitter*.6,'YXZ');
     this.camera.position.set(local.x,(local.y||0)+eye+Math.cos((this.stride||0)*2)*.012*this.walk*motion,local.z);this.camera.updateMatrixWorld();this.sky.position.copy(this.camera.position);
     if(!this.gun||this.gunHero!==model){
       if(this.gun)this.weaponScene.remove(this.gun);
@@ -1030,7 +1031,7 @@ export class Arena {
     }
     if(fresh)this.lastShot=local.shotTick;
     this.kick=Math.max(0,(this.kick||0)-dt*7.2);
-    if(local.shotTick!==this.lastShot&&local.shotTick>=0){this.kick=1;this.recoil=Math.min(1.6,(this.recoil||0)+.55);}
+    if(local.shotTick!==this.lastShot&&local.shotTick>=0){this.kick=Math.min(1.5,.65+combatOf(local).recoil*25);this.recoil=0;}
     this.lastShot=local.shotTick;
     const reload=!operatorPose&&local.reloadLeft>0?Math.min(1,Math.sin(Math.min(1,local.reloadLeft/equipped.reload)*Math.PI)*1.9):0;
     const hip=1-ads;
