@@ -3,7 +3,8 @@ import { IRIS_MOTIONS, hasOperatorModel, mountOperatorPreview } from './iris-mod
 let closeOperatorPreview=null;
 import { weaponArt } from './weapon-art.js';
 import { RoomNet } from './net.js?v=versus01';
-import { DirectVersus } from './direct-versus.js?v=1';
+import { DirectVersus } from './direct-versus.js?v=2';
+import { readSocial,saveSocial,rememberOpponent,inviteLink,unpackInvite,roomLabel } from './p2p-social.js?v=1';
 import { HEROES, WEAPONS } from './world.js?v=nexo01';
 import { QUALITY, qualityOf } from './look.js?v=iris-apply01';
 
@@ -67,6 +68,7 @@ const setup = {
 const options={muted:!!read('muted',false),sensitivity:Number(read('sensitivity',1))||1,adsSensitivity:Math.max(.2,Math.min(1,Number(read('adsSensitivity',.6))||.6)),reduceMotion:!!read('reduceMotion',false),quality:qualityOf(read('quality','alto')),bindings:read('bindings',{})};
 const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let currentDialog='',lastFocus=null,net=null,room=null,playing=false,isTraining=false,toastTimer,profileNext=null;
+let social=readSocial();saveSocial(social);let seenMatch=null;
 function notify(msg){if(!msg)return;$('toast').textContent=msg;$('toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('show'),3400);}
 function paintCards(){
  $('cards').innerHTML=Object.entries(roles).map(([id,x])=>'<button type="button" data-hero="'+id+'" class="card '+(id===hero?'selected':'')+'" style="--accent:'+x.accent+';--tint:'+x.tint+'" aria-pressed="'+(id===hero)+'" aria-label="Selecionar '+HEROES[id].name+'"><img src="'+id+'.webp" alt=""><span class="role-icon">'+icon(x.icon)+'</span><strong>'+HEROES[id].name.toLocaleUpperCase('pt-BR')+'</strong><small>'+x.role+'</small>'+(id===hero?'<span class="selected-tag">✓</span>':'')+'</button>').join('');
@@ -101,7 +103,7 @@ function dialog(key,title,html){
 function hide(){closeOperatorPreview?.();closeOperatorPreview=null;currentDialog='';$('overlay').hidden=true;if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});lastFocus=null;}
 function dismiss(){if(currentDialog==='result'){if(net?.isHost&&room?.result&&!room?.closed){run(()=>net.rematch());return;}if(net){leaveRoom();return;}}
  if(currentDialog==='pause'){hide();game.resume();return;}if(playing&&currentDialog==='controls'){pauseMenu();return;}
- if(currentDialog==='lobby'||currentDialog==='direct-pair'){leaveRoom();return;}hide();}
+ if(currentDialog==='lobby'&&net?.direct){hide();return;}if(currentDialog==='lobby'||currentDialog==='direct-pair'){leaveRoom();return;}hide();}
 $('closeDialog').onclick=dismiss;
 $('overlay').onclick=e=>{if(e.target===$('overlay'))dismiss();};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&currentDialog){e.preventDefault();e.stopImmediatePropagation();dismiss();}else if(e.key==='Tab'&&currentDialog){const items=[...$('overlay').querySelectorAll('button:not(:disabled),input,select,textarea')];if(!items.length)return;if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus();}}},true);
@@ -224,46 +226,64 @@ function onlineMenu(invite='',format='standard') {
   $('joinForm').onsubmit=e=>{e.preventDefault();connect(false,$('roomCode').value.trim().toUpperCase(),format);};
 }
 function directMenu(){
- if(net?.direct&&room?.players.length===2){lobby(room);return;}
- if(net)return;
- dialog('direct-menu','TREINO VERSUS P2P','<p>Você e dois bots contra um amigo e dois bots. A conexão é direta entre navegadores, sem servidor de salas.</p>'+setupControls('direct',true)+'<p class="smallnote">Troque o convite e a resposta por mensagem. Algumas redes podem bloquear WebRTC sem um servidor TURN.</p><div class="btnrow">'+btn('directHost','Criar convite',true)+btn('directGuest','Receber convite')+'</div>');
- $('directHost').onclick=()=>directPair(true);
- $('directGuest').onclick=()=>directPair(false);
+ if(net&&!net.direct){notify('Saia da sala atual primeiro.');return;}
+ const connected=net?.direct&&net.connected&&!net.closed&&room?.players.length===2;
+ const peer=connected?room.players.find(p=>p.id!==net.id):null;
+ const active=connected&&!room.matchId;
+ const recent=social.recent.map(p=>'<article class="recent-player"><div><strong>'+escapeHTML(p.name)+'</strong><small>'+p.played+' partida(s) · '+escapeHTML(modes[knownMode(p.mode)].name)+' · '+new Date(p.at).toLocaleDateString('pt-BR')+'</small></div><span class="peer-presence">'+(peer?.profileId===p.id?(active?'Sala aberta':'Conectado'):'Status desconhecido')+'</span></article>').join('');
+ dialog('direct-menu','CENTRAL P2P 3v3','<div class="p2p-profile"><div><small>PERFIL LOCAL · '+roomLabel(social.id)+'</small><strong>'+escapeHTML(name)+'</strong></div>'+btn('p2pProfile','Alterar nome')+'</div>'+
+ '<p>Você e dois bots contra um amigo e dois bots. Sem conta externa ou servidor de salas.</p>'+
+ (connected?'<section class="p2p-live"><small>CONEXÃO ATIVA · '+roomLabel(room.code)+'</small><h3>'+escapeHTML(peer.name)+'</h3><p>'+(active?'Sala disponível para jogar.':room.result?'Partida encerrada.':'Partida em andamento.')+'</p><div class="btnrow">'+(active?btn('resumeP2P','Entrar na sala',true):room.result&&net.isHost?btn('newP2PMatch','Abrir revanche',true):'')+btn('disconnectP2P','Desconectar')+'</div></section>':
+ setupControls('direct',true)+'<div class="btnrow">'+btn('directHost','Abrir sala',true)+btn('directGuest','Entrar por convite')+'</div>')+
+ '<h3>Jogadores recentes</h3><div class="recent-list">'+(recent||'<p class="smallnote">Após jogar uma partida, seus adversários aparecerão aqui.</p>')+'</div>'+
+ '<p class="smallnote">Apenas conexões diretas existentes têm status em tempo real. Para reencontrar alguém desconectado, compartilhe um novo convite. Nenhuma sala remota é anunciada sem sinalização externa.</p>');
+ $('p2pProfile').onclick=()=>profile(directMenu);
+ if($('directHost'))$('directHost').onclick=()=>directPair(true);
+ if($('directGuest'))$('directGuest').onclick=()=>directPair(false);
+ if($('resumeP2P'))$('resumeP2P').onclick=()=>lobby(room);
+ if($('newP2PMatch'))$('newP2PMatch').onclick=()=>run(()=>net.rematch());
+ if($('disconnectP2P'))$('disconnectP2P').onclick=()=>{leaveRoom();directMenu();};
 }
-function directPair(host){
+function rememberMatch(client,roster){
+ const match=client.room?.matchId;if(!match||seenMatch===match)return;seenMatch=match;
+ const opponent=roster.find(p=>p.id!==client.id);
+ social=rememberOpponent(social,opponent,client.room.mode);saveSocial(social);
+}
+function directPair(host,initialCode=''){
  if(net)return;
  if(!globalThis.RTCPeerConnection){notify('Este navegador não oferece WebRTC.');return;}
  const client=new DirectVersus({
-  onLobby(data){if(net!==client)return;room=data;if(!data.matchId&&!playing&&!data.closed)lobby(data);},
-  onStart(roster){if(net!==client)return;isTraining=false;try{enter();game.online(roster,client,client.id);}catch(e){leaveRoom();notify('Falha ao abrir a arena: '+e.message);}},
+  onLobby(data){if(net!==client)return;room=data;if(!data.matchId&&!playing&&!data.closed){if(currentDialog==='direct-menu')directMenu();else if(currentDialog==='direct-pair'||currentDialog==='lobby'||currentDialog==='result')lobby(data);}},
+  onStart(roster){if(net!==client)return;rememberMatch(client,roster);isTraining=false;try{enter();game.online(roster,client,client.id);}catch(e){leaveRoom();notify('Falha ao abrir a arena: '+e.message);}},
   onInput:(id,input)=>game.receiveInput(id,input),onState:state=>game.receiveState(state),
   onStatus:msg=>notify(msg),onResult:r=>{if(net===client){room=client.room;result(r,true);}},
   onEnd:msg=>{if(net===client){leaveRoom();notify(msg);}}
  });
  client.heroes=Object.keys(HEROES);net=client;
- const settings={name,hero,mode:setup.mode};
+ const settings={name,hero,mode:setup.mode,profileId:social.id};
  const error=err=>{if(net!==client)return;if($('formErr'))$('formErr').textContent=err.message||'Falha na conexão.';if($('pairAction'))$('pairAction').disabled=false;};
- async function copyPair(){const out=$('pairOut');if(!out?.value)return;try{await navigator.clipboard.writeText(out.value);notify('Código copiado.');}catch{out.focus();out.select();notify('Copie o texto selecionado.');}}
+ async function copyPair(){const out=$('pairOut');if(!out?.value)return;try{await navigator.clipboard.writeText(out.value);notify('Link copiado.');}catch{out.focus();out.select();notify('Copie o link selecionado.');}}
  dialog('direct-pair',host?'CRIAR CONVITE P2P':'ENTRAR NO TREINO P2P',
-  (host?'<p>1. Envie o convite ao amigo. 2. Cole aqui a resposta que ele gerar.</p>':'<p>1. Cole o convite recebido. 2. Envie a resposta gerada de volta ao anfitrião.</p>')+
-  (host?'<label for="pairOut">Seu convite</label><textarea id="pairOut" rows="3" readonly placeholder="Gerando convite…"></textarea><div class="btnrow">'+btn('pairCopy','Copiar convite')+'</div>':'')+
+  (host?'<p>1. Copie o link da sala e envie ao amigo. 2. Cole o link de resposta aqui.</p>':'<p>1. Abra ou cole o link do convite recebido. 2. Copie e envie o link de resposta ao anfitrião.</p>')+
+  (host?'<label for="pairOut">Seu link de convite</label><textarea id="pairOut" rows="3" readonly placeholder="Gerando convite…"></textarea><div class="btnrow">'+btn('pairCopy','Copiar convite')+'</div>':'')+
   '<label for="pairIn">'+(host?'Resposta do amigo':'Convite recebido')+'</label><textarea id="pairIn" rows="3" spellcheck="false" autocomplete="off"></textarea><div class="btnrow">'+btn('pairAction',host?'Conectar':'Gerar resposta',true)+'</div>'+
-  (!host?'<label for="pairOut">Resposta para enviar ao anfitrião</label><textarea id="pairOut" rows="3" readonly></textarea><div class="btnrow">'+btn('pairCopy','Copiar resposta')+'</div>':'')+
-  '<p id="formErr" class="formerr" role="status"></p><p class="smallnote">Mantenha esta tela aberta até os dois entrarem na sala.</p>');
+  (!host?'<label for="pairOut">Link de resposta para enviar ao anfitrião</label><textarea id="pairOut" rows="3" readonly></textarea><div class="btnrow">'+btn('pairCopy','Copiar resposta')+'</div>':'')+
+  '<p id="formErr" class="formerr" role="status"></p><p class="smallnote">Mantenha a página do anfitrião aberta. A identificação curta da sala é apenas uma referência; o link completo estabelece a conexão.</p>');
  $('pairCopy').onclick=copyPair;
  $('pairAction').onclick=async()=>{
   if(net!==client)return;
-  const code=$('pairIn').value.trim();if(!code){error(Error('Cole o código completo.'));return;}
+  let code;try{code=unpackInvite($('pairIn').value,host?'answer':'offer');}catch(e){error(e);return;}if(!code){error(Error('Cole o código completo.'));return;}
   $('pairAction').disabled=true;
   try{
    if(host){await client.accept(code);if(net===client&&$('formErr'))$('formErr').textContent='Conectando…';}
-   else{const reply=await client.answer(code,settings);if(net===client&&$('pairOut')){$('pairOut').value=reply;$('formErr').textContent='Envie a resposta ao anfitrião.';}}
+   else{const reply=await client.answer(code,settings);if(net===client&&$('pairOut')){$('pairOut').value=inviteLink(reply,'answer');$('formErr').textContent='Copie o link de resposta e envie ao anfitrião.';}}
   }catch(e){error(e);}
  };
- if(host){$('pairAction').disabled=true;client.offer(settings).then(code=>{if(net===client&&$('pairOut')){$('pairOut').value=code;$('pairAction').disabled=false;}}).catch(error);}
+ if(host){$('pairAction').disabled=true;client.offer(settings).then(code=>{if(net===client&&$('pairOut')){$('pairOut').value=inviteLink(code,'offer');$('pairAction').disabled=false;$('formErr').textContent='Sala '+roomLabel(client.code)+' aberta. Envie o link.';}}).catch(error);}
+ if(!host&&initialCode){$('pairIn').value=initialCode;$('pairAction').onclick();}
 }
 $('online').onclick=()=>onlineMenu();
-$('versus').onclick=()=>onlineMenu('','versus');
+$('versus').onclick=()=>directMenu();
 async function connect(create,code='',format='standard'){
  if(net)return;
  for(const b of $('modalContent').querySelectorAll('button,input'))b.disabled=true;
@@ -307,12 +327,15 @@ function lobby(data){
    (net.direct?'<p class="smallnote">Conexão P2P direta · dois jogadores conectados</p>':'<p>Código de convite <button id="copyCode" class="roomcode">'+escapeHTML(data.code)+'</button></p>')+
    '<div class="teamlist">'+teams+'</div><p class="panel-label">SELECIONE SEU AGENTE</p><div class="room-agent-grid" role="group" aria-label="Operadores da sala">'+heroOptions+'</div>'+
    '<div class="btnrow">'+btn('ready',me.ready?'Cancelar prontidão':'Estou pronto',!me.ready)+(versus?'':btn('swap','Trocar equipe'))+
-   (net.direct?'':btn('invite','Copiar convite'))+'</div>'+(net.isHost?'<div class="btnrow"><button id="startRoom" class="cta" '+
+   (net.direct?btn('browseP2P','Menu P2P')+btn('leaveP2P','Sair da sala'):btn('invite','Copiar convite'))+'</div>'+(net.isHost?'<div class="btnrow"><button id="startRoom" class="cta" '+
      (allReady&&!waitingForNetwork?'':'disabled')+'>Iniciar partida</button></div>':'')+
    '<input id="inviteFallback" readonly hidden aria-label="Link de convite"><p class="smallnote">'+data.players.length+'/'+capacity+
    (versus?' jogadores reais · 4 bots · ':' jogadores · ')+(Number.isFinite(data.ping)?Math.round(data.ping)+' ms · ':'')+roomStatus+
    '</p><p class="formerr" role="status" id="formErr"></p>');
- if($('invite'))$('invite').onclick=copyInvite;if($('copyCode'))$('copyCode').onclick=copyInvite;$('ready').onclick=()=>run(()=>net.ready(!me.ready));if($('swap'))$('swap').onclick=()=>run(()=>net.chooseTeam(1-me.team));$('modalContent').querySelectorAll('[data-room-agent]').forEach(b=>b.onclick=()=>run(()=>net.chooseHero(b.dataset.roomAgent)));if($('startRoom'))$('startRoom').onclick=()=>run(()=>net.start());
+ if($('browseP2P'))$('browseP2P').onclick=directMenu;if($('leaveP2P'))$('leaveP2P').onclick=leaveRoom;if($('invite'))$('invite').onclick=copyInvite;if($('copyCode'))$('copyCode').onclick=copyInvite;$('ready').onclick=()=>run(()=>net.ready(!me.ready));if($('swap'))$('swap').onclick=()=>run(()=>net.chooseTeam(1-me.team));$('modalContent').querySelectorAll('[data-room-agent]').forEach(b=>b.onclick=()=>run(()=>net.chooseHero(b.dataset.roomAgent)));if($('startRoom'))$('startRoom').onclick=()=>run(()=>net.start());
 }
 paintHead();paintCards();paintSetup();paintSelected();
-const params=new URLSearchParams(location.search),invitation=params.get('sala');if(invitation)onlineMenu(invitation.toUpperCase(),params.get('treino')==='versus'?'versus':'standard');
+const params=new URLSearchParams(location.search),invitation=params.get('sala');
+if(location.hash.startsWith('#p2p-offer=')){const incoming=location.href;history.replaceState(null,'',location.pathname+location.search);if(name==='Spec'&&!read('name',''))profile(()=>directPair(false,incoming));else directPair(false,incoming);}
+else if(location.hash.startsWith('#p2p-answer=')){dialog('direct-response','RESPOSTA P2P','<p>Copie este link e cole na tela da sala original do anfitrião. Não feche a aba em que abriu a sala.</p><textarea id="responseLink" readonly rows="4"></textarea><div class="btnrow">'+btn('copyResponse','Copiar resposta',true)+'</div>');$('responseLink').value=location.href;$('copyResponse').onclick=async()=>{try{await navigator.clipboard.writeText($('responseLink').value);notify('Resposta copiada.');}catch{$('responseLink').select();}};}
+else if(invitation)onlineMenu(invitation.toUpperCase(),params.get('treino')==='versus'?'versus':'standard');
