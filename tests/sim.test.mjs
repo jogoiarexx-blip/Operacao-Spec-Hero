@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMatch, disconnect, publicState, rejoin, selectHero, step } from '../dist/client/sim.js';
-import { BLOCKS, BOUNDS, CORE_SPAWN, HEROES, SITES, SPAWNS } from '../dist/client/world.js';
+import { buyWeapon, createMatch, disconnect, publicState, rejoin, selectHero, step } from '../dist/client/sim.js';
+import { BLOCKS, BOUNDS, CORE_SPAWN, HEROES, SITES, SPAWNS, WEAPONS } from '../dist/client/world.js';
 
 const roster = [
   { id:'a', name:'Azul', team:0, hero:'risco' },
@@ -10,7 +10,14 @@ const roster = [
   { id:'d', name:'Dourado', team:1, hero:'duna' }
 ];
 const ticks = (s,n,inputs={}) => { for(let k=0;k<n;k++) step(s,inputs); };
-const launch = () => { const s=createMatch(roster); ticks(s,900); assert.equal(s.phase,'live'); return s; };
+const launch = (purchases = {}) => {
+  const s=createMatch(roster);
+  for (const [id, weapon] of Object.entries(purchases)) {
+    s.players.find(p=>p.id===id).credits=Math.max(1200,WEAPONS[weapon].price);
+    assert.ok(buyWeapon(s,id,weapon));
+  }
+  ticks(s,900); assert.equal(s.phase,'live'); return s;
+};
 function arm(s,site=SITES[0]) {
   step(s,{a:{interact:true}});
   assert.equal(s.core.carrier,'a');
@@ -97,7 +104,7 @@ test('mortes conjuntas, paredes sólidas e ausência de fogo amigo',()=>{
   assert.ok(p.z>=11.35); assert.equal(ally.hp,230);
 });
 test('munição, cadência de rajada, recarga e confirmação de sequência',()=>{
-  const s=launch(), p=s.players[0]; duel(s);
+  const s=launch({a:'carbine'}), p=s.players[0]; duel(s);
   step(s,{a:{fire:true,seq:7}}); assert.equal(p.ammo,26); assert.equal(p.hits,1);
   ticks(s,12,{a:{seq:8}}); assert.equal(p.ammo,24); assert.equal(p.shots,3);
   step(s,{a:{reload:true,seq:7}}); assert.equal(p.reloadLeft,0);
@@ -106,7 +113,7 @@ test('munição, cadência de rajada, recarga e confirmação de sequência',()=
   p.ammo=0; step(s,{a:{fire:true}}); assert.equal(p.shots,3);
 });
 test('placa destrutível intercepta disparos e Tranco respeita obstáculos',()=>{
-  const s=launch(), p=s.players[3], q=s.players[0];
+  const s=launch({a:'carbine'}), p=s.players[3], q=s.players[0];
   Object.assign(p,{x:-12,z:14,yaw:Math.PI}); Object.assign(q,{x:-12,z:21,yaw:0});
   step(s,{d:{skill1:true}}); assert.equal(p.cd1,12);
   const shield=s.effects.find(e=>e.kind==='shield'); assert.ok(shield);
@@ -116,7 +123,7 @@ test('placa destrutível intercepta disparos e Tranco respeita obstáculos',()=>
   assert.ok(p.z>=11.35); assert.equal(p.cd2,10);
 });
 test('impulso lateral, prisma destrutível, cura em linha de visão, anel e marcações da equipe',()=>{
-  const s=launch(), [p,ally,q]=s.players;
+  const s=launch({c:'carbine'}), [p,ally,q]=s.players;
   step(s,{a:{skill1:true,moveX:-1,ping:true},b:{skill2:true},c:{ping:true}});
   assert.ok(p.x < -4); assert.equal(p.cd1,8); assert.equal(ally.cd2,15);
   assert.ok(publicState(s,0).effects.filter(e=>e.kind==='ping').every(e=>e.team===0));
@@ -126,7 +133,7 @@ test('impulso lateral, prisma destrutível, cura em linha de visão, anel e marc
   assert.ok(s.effects.some(e=>e.kind==='hologram'));
   ticks(s,30); assert.ok(p.hp>90);
   Object.assign(q,{x:-12,z:16,yaw:Math.PI}); step(s,{c:{fire:true}});
-  ticks(s,6); assert.ok(!s.effects.some(e=>e.kind==='hologram'));
+  ticks(s,18); assert.ok(!s.effects.some(e=>e.kind==='hologram'));
   const previous=p.hp; Object.assign(ally,{x:-6.2,z:13}); Object.assign(p,{x:-6.2,z:-3});
   ticks(s,15); assert.ok(p.hp<=previous);
 });
@@ -196,7 +203,7 @@ test('ultimate da Duna preserva carga no bloqueio e cria duas placas em terreno 
 });
 
 test('disparo na cabeça causa dano crítico e a eliminação entra no feed',()=>{
-  const s=launch(),p=s.players[0],q=s.players[2];
+  const s=launch({a:'carbine'}),p=s.players[0],q=s.players[2];
   duel(s);
   // Level aim from eye height crosses the rival's head volume.
   step(s,{a:{fire:true,yaw:0,pitch:0}});

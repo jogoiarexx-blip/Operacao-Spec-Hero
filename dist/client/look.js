@@ -69,7 +69,10 @@ export function heroic(material, rim) {
 
 const quadVS = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const brightFS = `uniform sampler2D tColor;uniform float threshold;varying vec2 vUv;
-void main(){vec3 c=texture2D(tColor,vUv).rgb;float m=max(c.r,max(c.g,c.b));
+void main(){
+ vec2 uv=vUv;
+ if(heat>0.) uv+=heat*vec2(sin(vUv.y*65.+heat*180.),cos(vUv.x*62.+heat*250.))*(1.-smoothstep(.15,.7,length(vUv-.5)));
+ vec3 c=texture2D(tColor,uv).rgb;float m=max(c.r,max(c.g,c.b));
  float k=clamp((m-threshold)/.18,0.,1.);gl_FragColor=vec4(c*k*k,1.);}`;
 const blurFS = `uniform sampler2D tColor;uniform vec2 step;varying vec2 vUv;
 void main(){vec3 c=texture2D(tColor,vUv).rgb*.227;
@@ -77,9 +80,12 @@ void main(){vec3 c=texture2D(tColor,vUv).rgb*.227;
  c+=(texture2D(tColor,vUv+step*3.231).rgb+texture2D(tColor,vUv-step*3.231).rgb)*.07;
  gl_FragColor=vec4(c,1.);}`;
 const compositeFS = `uniform sampler2D tColor;uniform sampler2D tBloomA;uniform sampler2D tBloomB;uniform float strength;
-uniform float vignette;uniform vec3 hurt;varying vec2 vUv;
+uniform float vignette;uniform float heat;uniform vec3 hurt;varying vec2 vUv;
 vec3 toSRGB(vec3 c){c=max(c,vec3(0.));return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(vec3(.0031308),c));}
-void main(){vec3 c=texture2D(tColor,vUv).rgb;
+void main(){
+ vec2 uv=vUv;
+ if(heat>0.) uv+=heat*vec2(sin(vUv.y*65.+heat*180.),cos(vUv.x*62.+heat*250.))*(1.-smoothstep(.15,.7,length(vUv-.5)));
+ vec3 c=texture2D(tColor,uv).rgb;
  c+=(texture2D(tBloomA,vUv).rgb*.65+texture2D(tBloomB,vUv).rgb*.75)*strength;
  vec2 d=vUv-.5;float v=smoothstep(.85,.25,length(d*vec2(1.15,1.)));
  c*=mix(1.,v,vignette);c=mix(c,hurt,(1.-v)*length(hurt)*.8);
@@ -104,7 +110,7 @@ export class PostFX {
     this.bright = pass(brightFS, { tColor: { value: null }, threshold: { value: .96 } });
     this.blur = pass(blurFS, { tColor: { value: null }, step: { value: new T.Vector2() } });
     this.composite = pass(compositeFS, { tColor: { value: null }, tBloomA: { value: null }, tBloomB: { value: null },
-      strength: { value: .7 }, vignette: { value: .28 }, hurt: { value: new T.Color(0, 0, 0) } });
+      strength: { value: .7 }, heat: { value: 0 }, vignette: { value: .28 }, hurt: { value: new T.Color(0, 0, 0) } });
   }
   setSamples(n) { if (this.scene.samples !== undefined) this.scene.samples = this.webgl2 ? n : 0; }
   setSize(w, h) {
@@ -125,7 +131,7 @@ export class PostFX {
     u.tColor.value = src.texture; u.step.value.set(1 / src.width, 0); this.run(this.blur, tmp);
     u.tColor.value = tmp.texture; u.step.value.set(0, 1 / src.height); this.run(this.blur, src);
   }
-  finish(hurt = 0) {
+  finish(hurt = 0, heat = 0) {
     const [a, b, c, d] = this.targets;
     this.bright.uniforms.tColor.value = this.scene.texture; this.run(this.bright, a);
     this.blurPair(a, b);
@@ -133,6 +139,7 @@ export class PostFX {
     this.blurPair(c, d);
     const u = this.composite.uniforms;
     u.tColor.value = this.scene.texture; u.tBloomA.value = a.texture; u.tBloomB.value = c.texture;
+    u.heat.value = heat;
     u.hurt.value.setRGB(.55 * hurt, .04 * hurt, .02 * hurt);
     this.run(this.composite, null);
   }

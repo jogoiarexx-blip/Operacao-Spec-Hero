@@ -1,11 +1,13 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, SITES, HEROES, weaponOf } from './world.js?v=economy01';
-import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js';
+import { blastAge, blastFeedback, corePulse, WebGLBlast, CanvasBlast } from './rupture-fx.js?v=rupture01';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, SITES, HEROES, weaponOf } from './world.js?v=rupture01';
+import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js?v=rupture01';
 
 import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=vector02';
 import { WEAPON_ART } from './weapon-art.js';
 import { preloadIris, attachIris, tickIris, releaseIris } from './iris-model.js?v=iris01';
 
 const T = window.THREE;
+const CORE_INKS = Array.from({length:17}, (_, i) => '#ff'+(48+10*i).toString(16)+'41');
 // Roughness, metalness, wear scale and wear strength for each paint.
 const SURFACE = {
   concrete:[.88,0,.9,1], side:[.6,.25,1,.85], trim:[.42,.6,1.3,.7], steel:[.36,.75,1.5,.8], dark:[.5,.45,1,.75],
@@ -607,7 +609,7 @@ function paintPlate(plate,p,ally,max){
 }
 export class Arena {
   constructor(canvas,{quality='alto'}={}) {
-    this.canvas=canvas;this.clock=0;this.defaults=new Map();this.gears=new Map();this.notices=new Map();this.players=new Map();this.fx=new Map();this.weapons=new Map();this.actorCache=new Map();
+    this.qualityKey=qualityOf(quality);this.canvas=canvas;this.clock=0;this.defaults=new Map();this.gears=new Map();this.notices=new Map();this.players=new Map();this.fx=new Map();this.weapons=new Map();this.actorCache=new Map();
     this.siteSigns=[];this.objectiveSigns=new Map();this.dynamic=1;this.frames=[];this.lastAdjust=0;this.seen=new Map();
     let context;
     try { context=T && (canvas.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'}) || canvas.getContext('webgl',{antialias:true,alpha:false})); } catch {}
@@ -649,11 +651,15 @@ export class Arena {
       [this.dot,'lime',0,.45,0,.18,.23,.18],[this.cube,'aqua',0,.22,-.185,.32,.045,.022],
       [this.cube,'white',-.25,.26,0,.05,.29,.34],[this.cube,'white',.25,.26,0,.05,.29,.34]
     ]){const o=new T.Mesh(geo,this.mat(c));o.position.set(x,y,z);o.scale.set(w,h,d);this.core.add(o);}
+    this.coreEnergy=this.core.children[2];
+    this.coreIdle=this.coreEnergy.material;
+    this.coreArmed=new T.MeshBasicMaterial({color:0xff4130});
     this.scene.add(this.core);
+    this.blast=new WebGLBlast(T,this);
   }
   // Applies a preset. Shadow and bloom changes recompile only what they affect.
   setQuality(key){
-    if(this.software)return;
+    if(this.software){this.qualityKey=qualityOf(key);return;}
     key=qualityOf(key);const q=QUALITY[key],gl=this.renderer;
     const shadowsChanged=gl.shadowMap.enabled!==!!q.shadows || this.sun.shadow.mapSize.x!==q.shadows;
     this.qualityKey=key;this.dynamic=1;this.frames.length=0;
@@ -771,7 +777,7 @@ export class Arena {
     for(const p of state.players){
       if(p.id===local.id || p.connected===false)continue;
       const ally=p.team===local.team, o=this.actor(p,ally), was=this.seen.get(p.id);
-      if(was?.alive && !p.alive)this.sparks.burst(was.x,1.1,was.z,ally?PALETTE.lime:PALETTE.coral,28,4.6);
+      if(was?.alive && !p.alive && state.detonation?.tick!==p.damageTick)this.sparks.burst(was.x,1.1,was.z,ally?PALETTE.lime:PALETTE.coral,28,4.6);
       this.seen.set(p.id,{alive:p.alive,x:o.position.x,z:o.position.z});
       if(!p.alive){
         if(p.hero==='iris'&&o.userData.irisModel&&this.players.has(o)){
@@ -779,8 +785,16 @@ export class Arena {
           o.userData.deathLeft=Math.max(0,(o.userData.deathLeft||0)-dt);
           if(o.userData.deathLeft>0){o.userData.plate.visible=false;tickIris(o,p,state,dt,0,reduced,true);shown.add(o);}
         }
+        if(!o.userData.irisModel && state.detonation?.tick===p.damageTick &&
+            this.players.has(o) && blastAge(state)<.85){
+          o.userData.plate.visible=false;
+          o.position.set(p.x,p.y||0,p.z);
+          o.rotation.x=-(reduced?1:Math.min(1,blastAge(state)*3))*1.36;
+          shown.add(o);
+        }
         continue;
       }
+      o.rotation.x=0;
       o.userData.deathLeft=0;
       shown.add(o);
       const flash=Math.max(0,1-(state.tick-(p.damageTick??-1e9))/9)*.55;
@@ -908,14 +922,22 @@ export class Arena {
   render(state,localId,view={},dt=1/60) {
     if(!state?.players?.length)return;
     const own=state.players.find(p=>p.id===localId)||state.players[0];
-    const local=own.alive?own:(state.players.find(p=>p.team===own.team&&p.alive)||own);
-    const yaw=local===own?(view.yaw??own.yaw??0):(local.yaw||0),pitch=local===own?(view.pitch??own.pitch??0):(local.pitch||0);
+    const age=blastAge(state), focusBlast=age<1.35;
+    const local=own.alive||focusBlast?own:(state.players.find(p=>p.team===own.team&&p.alive)||own);
+    let yaw=local===own?(view.yaw??own.yaw??0):(local.yaw||0),pitch=local===own?(view.pitch??own.pitch??0):(local.pitch||0);
+    const impact=blastFeedback(state,local,view.reduceMotion);
+    const shake=impact.shake;
+    if(shake){
+      yaw+=Math.sin(age*62)*shake*.042;
+      pitch+=Math.cos(age*47)*shake*.057;
+    }
+    if(!local.alive && focusBlast && !view.reduceMotion) pitch-=.17*Math.min(1,age*3);
     dt=clamp(dt||1/60,.001,.1);this.clock+=dt;
     const visuals=vectorVisualState(state,this.vectorTrails,dt);this.vectorTrails=visuals.memory;state=visuals.state;
     const ads=own===local&&own.alive&&!own.reloadLeft?clamp(view.ads||0,0,1):0;
     const equipped=weaponOf(local),model=Object.hasOwn(WEAPON_ART,local.weaponId)?local.weaponId:'service',art=WEAPON_ART[model];
     const fov=69-art.zoom*ads;
-    if(this.software){this.software.render(state,local,yaw,pitch,this.clock,!!view.reduceMotion,ads,fov);return;}
+    if(this.software){this.software.render(state,local,yaw,pitch,this.clock,!!view.reduceMotion,ads,fov,this.qualityKey);return;}
     this.resize();
     if(Math.abs(this.camera.fov-fov)>.001){this.camera.fov=fov;this.camera.updateProjectionMatrix();}
     this.gate.visible=!state.gate?.open;
@@ -961,8 +983,21 @@ export class Arena {
     this.updateObjectives(state,local);
     updateWorldFX(this,state,own,dt,!!view.reduceMotion);
     const core=state.mode==='extracao' ? state.capsule : state.mode==='controle' ? null : state.core;
-    this.core.visible=placedCore(core);
-    if(this.core.visible){this.core.position.set(core.x,.08+.043*Math.sin(this.clock*2.9),core.z);this.core.rotation.y=this.clock*.8;this.core.scale.setScalar(core.site?1.3:1);}
+    const armed=state.mode==='ruptura' && state.phase==='armed';
+    this.core.visible=placedCore(core) && !state.detonation;
+    if(this.core.visible){
+      const glow=armed?corePulse(state.timeLeft).glow:0;
+      const motion=view.reduceMotion?0:1;
+      this.core.position.set(core.x,.08+motion*(armed?.034*glow:.043*Math.sin(this.clock*2.9)),core.z);
+      this.core.rotation.set(armed?motion*.05*Math.sin(this.clock*29)*glow:0,
+        armed?motion*.24*Math.sin(this.clock*7)*glow:this.clock*.8,
+        armed?motion*.06*Math.cos(this.clock*21)*glow:0);
+      this.core.scale.setScalar(core.site?1.3:1);
+      this.coreEnergy.material=armed?this.coreArmed:this.coreIdle;
+      this.coreArmed.color.setRGB(1.1+glow*1.8,.09+glow*.38,.024+glow*.17);
+      this.coreEnergy.scale.set(.18*(1+glow*.65),.23*(1+glow),.18*(1+glow*.65));
+    }
+    this.blast.update(state,local,this.qualityKey,this.camera);
     this.sparks.update(dt);
     this.water.material.uniforms.time.value=this.clock;
     const gl=this.renderer,post=QUALITY[this.qualityKey].bloom&&this.post;
@@ -971,7 +1006,9 @@ export class Arena {
     gl.clear();gl.render(this.scene,this.camera);gl.clearDepth();gl.render(this.weaponScene,this.weaponCamera);
     if(post){
       const max=HEROES[local.hero]?.hp||200, low=local.alive?clamp(1-local.hp/max/.35,0,1):0;
-      post.finish(Math.max(low*.55,this.shake*.6));
+      const heat=!view.reduceMotion&&age<1.65?Math.exp(-age*2.7)*
+        clamp(1-Math.hypot(local.x-state.detonation.x,local.z-state.detonation.z)/32,0,1):0;
+      post.finish(Math.max(low*.55,this.shake*.6),heat*(this.qualityKey==='ultra'?.013:.007));
     }
     this.adapt(dt);
   }
@@ -989,6 +1026,9 @@ export class Arena {
     clearWorldFX(this);
     if(this.software){this.software.dispose();return;}
     const gs=new Set([this.dot,this.ring,this.sphere,this.rounded]),ms=new Set([...this.defaults.values(),...this.gears.values()]),tx=new Set([this.envMap]);
+    this.blast.dispose();
+    this.coreEnergy.material=this.coreIdle;
+    this.coreArmed.dispose();
     this.post?.dispose();
     for(const actor of this.actorCache.values())releaseIris(actor);
     const collect=o=>{if(o.isInstancedMesh)o.dispose?.();if(o.geometry)gs.add(o.geometry);if(o.material)for(const m of [].concat(o.material))ms.add(m);};
@@ -1137,9 +1177,12 @@ class DeckView {
     g.fillStyle=PALETTE[marker.color];g.fillRect(x-width/2,y-10,width,2);
     g.fillText(marker.label,x,y+1);g.restore();
   }
-  person(p,ally,holo=false){
+  person(p,ally,holo=false,fall=0){
     const main=holo?PALETTE.aqua:(HERO[p.hero]||HERO.risco), team=ally?PALETTE.lime:PALETTE.coral;
-    const b=(dx,dy,dz,w,h,d,col)=>this.box({x:p.x+dx,y:(p.y||0)+dy,z:p.z+dz,w,h,d,col});
+    const b=(dx,dy,dz,w,h,d,col)=>this.box({
+      x:p.x+dx+fall*dy*Math.sin(p.yaw||0),y:(p.y||0)+dy*(1-.82*fall),z:p.z+dz+fall*dy*Math.cos(p.yaw||0),
+      w,h:h*(1-.78*fall),d,col
+    });
     const width=p.hero==='duna'?.59:.43;
     for(const s of [-1,1]){
       b(s*.13,.40,0,.17,.80,.22,PALETTE.dark);b(s*(width/2+.04),1.20,0,.16,.31,.23,main);
@@ -1168,7 +1211,7 @@ class DeckView {
     if(shot){const x=(origin-Math.max(...art.parts.flatMap(p=>p[1].map(q=>q[0]))))*k;draw('#ffe49c',[[x,30],[x-28,18],[x-18,38],[x-38,50],[x,46]]);}
     g.restore();
   }
-  render(state,p,yaw,pitch,time,reduced,ads=0,fov=69){
+  render(state,p,yaw,pitch,time,reduced,ads=0,fov=69,quality='alto'){
     const g=this.ctx;if(!g)return;
     const w=this.canvas.clientWidth||window.innerWidth,h=this.canvas.clientHeight||window.innerHeight;
     if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}
@@ -1213,9 +1256,23 @@ class DeckView {
     if(!state.gate?.open)this.box({...GATE,y:GATE.h/2+(state.gate?.remaining?(1-state.gate.remaining/2)*GATE.h:0),col:'#eb9859'});
     for(const b of this.fixed)this.box(b);
     for(const b of this.faces)this.label(b);
-    for(const o of state.players)if(o.id!==p.id&&o.alive)this.person(o,o.team===p.team);
+    const aftermath=blastAge(state);
+    for(const o of state.players){
+      if(o.id===p.id || !o.connected)continue;
+      if(o.alive)this.person(o,o.team===p.team);
+      else if(state.detonation?.tick===o.damageTick && aftermath<.75)
+        this.person(o,o.team===p.team,false,reduced?1:Math.min(1,aftermath*3));
+    }
     const item=state.mode==='extracao'?state.capsule:state.mode==='controle'?null:state.core;
-    if(placedCore(item))this.box({x:item.x,y:.30,z:item.z,w:.49,h:.46,d:.42,col:PALETTE.lime});
+    if(placedCore(item) && !state.detonation){
+      const glow=state.phase==='armed'?corePulse(state.timeLeft).glow:-1;
+      this.box({x:item.x,y:.27,z:item.z,w:.57,h:.37,d:.45,col:PALETTE.deep});
+      this.box({x:item.x,y:.47,z:item.z,w:.23,h:.21,d:.20,col:glow<0?PALETTE.lime:CORE_INKS[Math.round(glow*16)]});
+    }
+    if(state.phase==='armed'||state.detonation){
+      this.blast ||= new CanvasBlast();
+      this.blast.update(this,state,p,quality);
+    } else if(this.blast) this.blast.pool.count=0;
     const markers=objectiveMarkers(state,p);
     for(const m of markers)if(m.radius>0)this.floorRing(m.x,m.z,m.radius,PALETTE[m.color]);
     for(const e of state.effects||[]){
@@ -1250,11 +1307,12 @@ class DeckView {
     }
     this.polys.sort((a,b)=>a.stage-b.stage||(a.stage?b.z-a.z:0));
     for(const a of this.polys){
+      if(a.sprite){this.blast.draw(g,a);continue;}
       if(a.label){this.paintLabel(a);continue;}
       g.fillStyle=a.col;g.beginPath();a.flat.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();
     }
     for(const marker of markers)this.objectiveLabel(marker);
     if(p.alive)this.gun(p,state,time,reduced,ads);
   }
-  dispose(){this.fixed.length=0;this.inks.clear();this.overlay?.remove();}
+  dispose(){this.fixed.length=0;this.inks.clear();this.blast=null;this.polys=[];this.overlay?.remove();}
 }

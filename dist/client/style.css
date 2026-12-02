@@ -255,3 +255,10 @@ body.command-lobby{background:#0d121a}
 .arsenal-entry .weapon-art{height:76px;margin-bottom:7px}
 .buy-card:disabled:not(.equipped) .weapon-art{filter:saturate(.4)}
 @media(max-height:700px){.buy-card .weapon-art{height:64px}.buy-card{padding:10px;gap:5px}}
+
+#coreFlash{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 48%,#fff8db,#ff9250 140%);opacity:0;pointer-events:none}
+#coreAlert{position:absolute;top:108px;left:50%;transform:translateX(-50%);white-space:nowrap;
+  border-block:1px solid #ff986d;background:linear-gradient(90deg,#29130be8,#732920f2,#29130be8);
+  padding:8px clamp(12px,3vw,34px);color:#fff2e2;font:clamp(17px,2.6vw,29px) var(--display);
+  letter-spacing:.075em;text-align:center}
+#feed .core-cause{color:#ffba87;border-color:#e26b45}

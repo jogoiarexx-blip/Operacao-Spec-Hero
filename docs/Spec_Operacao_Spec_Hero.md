@@ -7,7 +7,7 @@
 
 Grupos de amigos entram por convite em um FPS de heróis para navegador desktop. O anfitrião escolhe equipes de dois ou três jogadores e um objetivo. O jogo precisa dar a todos o mesmo resultado de partida, inclusive quando há atraso de rede, queda de um participante ou duas ações decisivas no mesmo instante.
 
-**Versão jogável 0.4.** A arena já oferece Ruptura, Controle de Setor e Extração em 2v2 ou 3v3, com Duna, Risco e Íris. O treino solo usa bots. A tabela abaixo registra os marcos originais do projeto. A comporta interativa já funciona em Ruptura. Duna pode usar X para formar um corredor de cobertura. Os demais operadores e as outras ultimates seguem no planejamento da alfa.
+**Versão jogável 0.4.1.** A arena já oferece Ruptura, Controle de Setor e Extração em 2v2 ou 3v3, com Duna, Risco e Íris. O treino solo usa bots. A tabela abaixo registra os marcos originais do projeto. A comporta interativa já funciona em Ruptura. Duna pode usar X para formar um corredor de cobertura. Os demais operadores e as outras ultimates seguem no planejamento da alfa.
 
 ### 1. Escopo por entrega
 
@@ -45,6 +45,13 @@ A sala é privada e usa teclado e mouse. Ranqueadas, fila pública, voz, bots, p
 - Antes da instalação, a defesa vence com a expiração do tempo ou a eliminação de todos os atacantes. Mesmo com todos os defensores eliminados, o ataque precisa cumprir o objetivo. Após a instalação, a defesa vence ao neutralizar e o ataque vence se o Núcleo completar os 35 s. Eliminações posteriores à instalação não decidem o resultado.
 - Em um mesmo passo da simulação, resolvem-se mortes antes das interações. A instalação só vale se terminar antes do limite de 105 s. Uma neutralização válida concluída exatamente no prazo de 35 s vence para a defesa.
 - Na alfa, interagir por 2 s no terminal da passarela dispara o alarme e inicia a abertura da comporta, que leva mais 2 s. A passagem serve aos dois times até o fim da rodada.
+
+**Detonação do Núcleo em 0.4.1.** O aviso **DETONAÇÃO IMINENTE** aparece nos últimos 5 s. O mesmo relógio da simulação define os bipes e pulsos luminosos. Ao chegar a zero, o anfitrião registra um único evento com rodada, passo, posição, reator e intensidade por agente. O evento acompanha os snapshots da fase de encerramento e permite retomar a sequência depois de uma perda de pacote. A neutralização válida tem precedência no último passo.
+
+- O dano atinge agentes vivos de ambas as equipes num raio de 22 m. Em espaço aberto, parte de 640 PV no centro e decai com o quadrado da distância restante até o limite. Três amostras verticais consultam os sólidos da arena, a comporta e placas ativas. Com as três bloqueadas, o dano e o impulso caem 72%. O impulso dura até 0,55 s e usa a colisão normal do agente.
+- A partida registra mortes por Núcleo no feed. A equipe atacante recebe um ponto. A rodada paga 1.400 CR aos vencedores e 1.000 CR aos perdedores, respeitando o teto do saldo. O Núcleo não dá crédito de abate, assistência ou carga de ultimate. O banner **NÚCLEO DETONADO** aparece após 0,88 s de apresentação e a preparação começa ao fim da janela de 7 s.
+- WebGL agrupa os sprites numa única malha instanciada. O Canvas usa os mesmos percursos e ordena os sprites com os sólidos da arena. O pool reaproveita 112 registros e os limites por quadro são 20, 45, 78 e 112 nos níveis Baixo, Médio, Alto e Ultra. O nível Médio acrescenta luz de cena em WebGL. Alto e Ultra aplicam distorção de calor no pós-processamento WebGL, respeitando movimento reduzido. A faixa de renderização é limitada e a densidade cai com a distância.
+- A síntese sonora simula impacto, onda de pressão, reflexões industriais, fragmentos e crepitação. A proximidade intensifica o zumbido e o abafamento. Os efeitos seguem a opção de áudio e o estado de pausa.
 
 #### Controle de Setor
 

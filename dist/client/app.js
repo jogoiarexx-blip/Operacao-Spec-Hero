@@ -1,10 +1,10 @@
-import { Game } from './game.js?v=versus01';
+import { Game } from './game.js?v=rupture01';
 import { mountIrisPreview } from './iris-model.js?v=iris01';
 let closeIrisPreview=null;
 import { weaponArt } from './weapon-art.js';
 import { RoomNet } from './net.js?v=versus01';
-import { HEROES, WEAPONS } from './world.js?v=economy01';
-import { QUALITY, qualityOf } from './look.js';
+import { HEROES, WEAPONS } from './world.js?v=rupture01';
+import { QUALITY, qualityOf } from './look.js?v=rupture01';
 
 const $ = id => document.getElementById(id);
 const paths = {

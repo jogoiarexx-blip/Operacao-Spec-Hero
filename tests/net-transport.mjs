@@ -3,6 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RoomNet } from '../dist/client/net.js';
+import { createMatch, publicState, step } from '../dist/client/sim.js';
+import { CORE_BLAST, SITES } from '../dist/client/world.js';
 import { api } from '../backend/worker.js';
 import { localDatabase } from '../backend/local.mjs';
 
@@ -119,6 +121,40 @@ test(teamSize+'v'+teamSize+' '+mode+' exchanges inputs, recovers a lost link and
     host.broadcast(team=>({tick:9,round:1,phase:'live',score:[0,0],privateTeam:team}));
     host.broadcast(team=>({tick:8,round:1,phase:'live',score:[0,0],privateTeam:team}));
     for(const log of logs.slice(1)) assert.equal(log.states.at(-1).tick,9);
+    if (mode==='ruptura' && game<=2) {
+      const sim=createMatch(host.room.players,host.room), site=SITES[game-1];
+      // Start beyond the synthetic bootstrap snapshots above.
+      sim.tick=10;
+      sim.phase='armed';
+      sim.timeLeft=1/60;
+      sim.core={...site,site:site.id,carrier:null};
+      const target=sim.players.find(p=>p.team!==sim.attackTeam);
+      Object.assign(target,{x:site.x,z:site.z});
+      const currentLinks=[...host.links.values()];
+      // Drop the unreliable channel entirely at the phase transition.
+      for (const peer of currentLinks) peer.fast.bufferedAmount=50000;
+      step(sim);
+      host.broadcast(team=>publicState(sim,team));
+      for (const log of logs.slice(1)) {
+        const snapshot=log.states.at(-1);
+        assert.equal(snapshot.phase,'roundEnd');
+        assert.equal(snapshot.detonation.site,site.id);
+        assert.equal(snapshot.detonation.tick,sim.tick);
+        assert.deepEqual(snapshot.score,sim.score);
+        assert.equal(snapshot.players.find(p=>p.id===target.id).hp,0);
+      }
+      const eventTick=sim.tick;
+      step(sim);
+      host.broadcast(team=>publicState(sim,team));
+      for (const log of logs.slice(1)) assert.equal(log.states.at(-1).tick,eventTick);
+      for (const peer of currentLinks) peer.fast.bufferedAmount=0;
+      step(sim,{},CORE_BLAST.aftermath);
+      host.broadcast(team=>publicState(sim,team));
+      for (const log of logs.slice(1)) {
+        assert.equal(log.states.at(-1).phase,'prep');
+        assert.equal(log.states.at(-1).detonation,null);
+      }
+    }
     const result=await host.finish({score:game%2?[winningScore,1]:[1,1],reason:'Fim de partida.'});
     await pulse();
     for(const log of logs) {assert.equal(log.results.length,game);assert.deepEqual(log.results.at(-1),result);}

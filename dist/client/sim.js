@@ -1,4 +1,4 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy } from './world.js?v=economy01';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy } from './world.js?v=rupture01';
 
 const RADIUS = .36;
 const EYE = 1.55;
@@ -95,7 +95,10 @@ function prepare(s) {
   s.gate={open:false,remaining:0,progress:0,operator:null};
   s.interact = null;
   s.effects = [];
-  if (s.mode === 'ruptura') s.core = { ...CORE_SPAWN, carrier: null, site: null };
+  if (s.mode === 'ruptura') {
+    s.core = { ...CORE_SPAWN, carrier: null, site: null };
+    s.detonation = null;
+  }
   if (s.mode === 'controle') {
     s.control = { index: 0, rotationLeft: 60, occupancy: 'empty', fractions: [0, 0] };
   }
@@ -480,6 +483,57 @@ function continuousResult(s) {
     finishMatch(s, s.mode === 'extracao' ? 'Três cápsulas entregues' : '120 pontos de controle');
   } else if (!s.timeLeft) finishMatch(s, 'Tempo de partida encerrado');
 }
+function detonateCore(s) {
+  if (s.phase !== 'armed' || s.detonation) return;
+  const { x, z, site } = s.core;
+  const origin = { x, y: .52, z };
+  const solids = obstacles(s);
+  const impacts = [];
+  for (const p of s.players) {
+    if (!p.alive || !p.connected) continue;
+    const dx = p.x - x, dz = p.z - z, range = Math.hypot(dx, dz);
+    if (range >= CORE_BLAST.radius) continue;
+    let blocked = 0;
+    for (const height of [.38, .95, 1.52]) {
+      const dy = (p.y || 0) + height - origin.y;
+      if (coverRay(origin, { x: dx, y: dy, z: dz }, 1, solids).target) blocked++;
+    }
+    const exposure = 1 - blocked / 3 * .72;
+    const falloff = (1 - range / CORE_BLAST.radius) ** 2;
+    const damage = Math.ceil(CORE_BLAST.damage * falloff * exposure);
+    const strength = Math.sqrt(falloff) * exposure;
+    const length = range || 1;
+    const angle = s.players.indexOf(p) * 2.4;
+    const vx = (range ? dx / length : Math.cos(angle)) * strength * CORE_BLAST.push;
+    const vz = (range ? dz / length : Math.sin(angle)) * strength * CORE_BLAST.push;
+    impacts.push({ id: p.id, strength, vx, vz });
+    p.hp = Math.max(0, p.hp - damage);
+    p.damageTick = s.tick;
+    if (p.hp) continue;
+    p.alive = false;
+    p.deaths++;
+    p.weaponId = 'service';
+    s.feed = [...s.feed.slice(-5), { id: ++s.feedSeq, tick: s.tick, victim: p.id, cause: 'core' }];
+  }
+  s.detonation = { round: s.round, tick: s.tick, site, x, z, impacts };
+  endRound(s, s.attackTeam, 'Núcleo detonado');
+  s.timeLeft = CORE_BLAST.aftermath;
+}
+
+function advanceBlast(s, dt) {
+  const elapsed = CORE_BLAST.aftermath - s.timeLeft;
+  if (elapsed - dt >= CORE_BLAST.pushTime) return;
+  const start = Math.max(0, elapsed - dt);
+  const end = Math.min(elapsed, CORE_BLAST.pushTime);
+  // Integrate the decaying impulse over the whole step, even when the host catches up.
+  const impulse = (Math.exp(-6 * start) - Math.exp(-6 * end)) / 6;
+  const solids = obstacles(s);
+  for (const { id, vx, vz } of s.detonation.impacts) {
+    const player = s.players.find(p => p.id === id);
+    if (player?.connected) slide(player, vx * impulse, vz * impulse, solids);
+  }
+}
+
 function resolveObjective(s, order, commands, dt) {
   if (s.phase === 'live' && !s.players.some(p => p.alive && p.team === s.attackTeam)) {
     return endRound(s, other(s.attackTeam), 'Ataque eliminado');
@@ -511,14 +565,14 @@ function resolveObjective(s, order, commands, dt) {
       s.interact = null;
       if (kind === 'plant') {
         who.plants++; award(who,ECONOMY.objective); s.phase = 'armed'; s.core = { ...location, carrier: null, site: location.id };
-        s.timeLeft = 35; s.message = 'Núcleo ativo no reator ' + location.id;
+        s.timeLeft = CORE_BLAST.fuse; s.message = 'Núcleo ativo no reator ' + location.id;
         return;
       }
       who.defuses++; award(who,ECONOMY.objective);
       return endRound(s, other(s.attackTeam), 'Núcleo neutralizado');
     }
   }
-  if (s.phase === 'armed' && s.timeLeft === 0) endRound(s, s.attackTeam, 'Núcleo detonado');
+  if (s.phase === 'armed' && s.timeLeft === 0) detonateCore(s);
 }
 
 // A two-metre navigation grid is built lazily, only by local training participants.
@@ -632,7 +686,11 @@ export function step(s, inputs = {}, dt = 1 / 60) {
   s.timeLeft = down(s.timeLeft, dt);
   for (const e of s.effects) e.ttl = down(e.ttl, dt);
   s.effects = s.effects.filter(e => e.ttl > 0);
-  if (s.phase === 'roundEnd') { if (!s.timeLeft) nextRound(s); return; }
+  if (s.phase === 'roundEnd') {
+    if (s.detonation) advanceBlast(s, dt);
+    if (!s.timeLeft) nextRound(s);
+    return;
+  }
   if (s.phase === 'prep') {
     if (!s.timeLeft) {
       s.phase = 'live';
@@ -726,8 +784,9 @@ export function step(s, inputs = {}, dt = 1 / 60) {
 
 export function publicState(s,team) {
   const hidden = s.mode === 'ruptura' && team !== s.attackTeam && s.core.site === null;
-  const { effectSeq, feedSeq, control, capsule, ...view } = s;
+  const { effectSeq, feedSeq, control, capsule, detonation, ...view } = s;
   const result = { ...view, score: [...s.score], objective: null,
+    detonation: detonation ? { ...detonation, impacts: detonation.impacts.map(({id,strength}) => ({id,strength})) } : null,
     feed: s.feed.filter(e => s.tick - e.tick < 420).map(e => ({ ...e })),
     core: hidden ? { x:null, z:null, carrier:null, site:null } : s.core && { ...s.core },
     interact: s.interact && !(hidden && s.interact.kind === 'plant') ? { ...s.interact } : null,
@@ -750,7 +809,7 @@ export function publicState(s,team) {
     else if (item.status === 'free' || item.status === 'dropped') {
       result.objective = { x: item.x, z: item.z, radius: 2, label: 'Cápsula' };
     }
-  } else if (!hidden && s.core) {
+  } else if (!hidden && s.core && !detonation) {
     result.objective = { x: s.core.x, z: s.core.z, radius: 2, label: s.core.site ? 'Núcleo ativo' : 'Núcleo' };
   }
   return result;

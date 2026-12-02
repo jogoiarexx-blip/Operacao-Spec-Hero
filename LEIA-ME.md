@@ -57,6 +57,14 @@ O Treino Versus é online: GitHub Pages e o HTML offline não oferecem o serviç
 
 A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmissão, configure no servidor `TURN_URLS` (URLs separadas por vírgula) e `TURN_SECRET` compatível com credenciais temporárias do serviço TURN. As salas da versão Node usam SQLite e expiram após duas horas de inatividade. Use `LIMIAR_DB` para escolher o arquivo da base e `PUBLIC_ORIGIN` para indicar a origem externa ao usar proxy HTTPS.
 
+## Changelog
+
+### 0.4.1 — Detonação do Núcleo
+
+- Ruptura ganhou aviso de cinco segundos, pulsos do dispositivo, alarme e uma sequência com clarão, fogo, onda de choque, fragmentos, fumaça, poeira e marca de queimadura.
+- O anfitrião resolve dano por distância, cobertura e impulso. O evento sincroniza o resultado em A e B. O encerramento exibe a vitória dos atacantes e aplica os créditos da rodada uma vez.
+- Quatro níveis gráficos limitam as partículas reaproveitadas. WebGL e Canvas 2D compartilham a linha do tempo. As duas páginas de entrada e o gerador de treino portátil carregam os novos módulos.
+
 ## Documentos
 
 A pasta **docs** inclui o GDD e a especificação de design. Eles descrevem também os seis heróis e as ultimates planejados para a alfa. Esta versão oferece Duna, Risco e Íris, cada um com duas habilidades e uma ultimate.

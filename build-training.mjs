@@ -14,7 +14,7 @@ const portraits = {};
 for (const hero of ['duna','risco','iris']) portraits[hero] = dataUri(hero+'.webp', await read(hero+'.webp'));
 
 const modules = {};
-for (const name of ['app','game','arena','look','world','sim','net','specfx','weapon-art','iris-model']) {
+for (const name of ['app','game','arena','look','world','sim','net','specfx','weapon-art','iris-model','rupture-fx','rupture-audio']) {
   let source = await read(name+'.js','utf8');
   source = source.replace(/(from ['"]\.\/[a-z-]+\.js)\?v=[a-zA-Z0-9_-]+(['"])/g, '$1$2');
   // Data-URL modules resolve their shared imports through the document import map.

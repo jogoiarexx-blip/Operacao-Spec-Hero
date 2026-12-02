@@ -1,8 +1,10 @@
-import { Arena } from './arena.js?v=iris01';
+import { RuptureAudio } from './rupture-audio.js?v=rupture01';
+import { blastAge, blastFeedback } from './rupture-fx.js?v=rupture01';
+import { Arena } from './arena.js?v=rupture01';
 import { updateHudFX, clearHudFX } from './specfx.js?v=vector02';
 import { weaponArt } from './weapon-art.js';
-import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=versus01';
-import { HEROES, SITES, TERMINAL, WEAPONS, ECONOMY, weaponOf, canBuy } from './world.js?v=economy01';
+import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=rupture01';
+import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy } from './world.js?v=rupture01';
 
 const STEP = 1 / 60;
 const SEND_RATE = 1 / 30;
@@ -43,7 +45,7 @@ const HERO_INK = { duna:'#f1a465', risco:'#8af7cf', iris:'#c5a7f6' };
 export class Game {
   constructor({ onMenu, onFinish, onNotice, settings = () => ({}), onPause } = {}) {
     Object.assign(this, {onMenu, onFinish, onNotice, settings, onPause});
-    this.ui = Object.fromEntries(['game','arena','score','status','cross','interaction','brief','vitals','loadout','ult','feed','banner','hitmark','pauseBtn'].map(id => [id,document.getElementById(id)]));
+    this.ui = Object.fromEntries(['game','arena','score','status','cross','interaction','brief','vitals','loadout','ult','feed','banner','hitmark','pauseBtn','coreAlert','coreFlash'].map(id => [id,document.getElementById(id)]));
     this.running = false;
     this.paused = false;
     this.keys = new Set();
@@ -224,6 +226,7 @@ export class Game {
     if (!this.running || this.paused) return;
     this.closeShop(false);
     this.paused = true;
+    this.coreAudio?.update(this.state, null, true, true);
     this.clearInput();
     if (this.net && !this.host) this.net.sendInput(this.input());
     if (document.pointerLockElement === this.ui.arena) document.exitPointerLock?.();
@@ -248,6 +251,10 @@ export class Game {
     this.locked = false; this.paused = false;
     this.clearInput();
     clearHudFX(this);
+    this.coreAudio?.dispose();
+    this.coreAudio = null;
+    this.ui.coreFlash.style.opacity = '0';
+    this.ui.coreAlert.hidden = true;
     this.renderer?.dispose();
     this.renderer = null;
     this.ui.game.hidden = true;
@@ -265,6 +272,7 @@ export class Game {
     if (!Audio) return;
     try {
       this.audio ||= new Audio();
+      this.coreAudio ||= new RuptureAudio(this.audio);
       if (this.audio.state === 'suspended' && navigator.userActivation?.isActive) this.audio.resume().catch(()=>{});
     } catch {}
   }
@@ -279,7 +287,7 @@ export class Game {
     gain.gain.setValueAtTime(.001,t);
     gain.gain.exponentialRampToValueAtTime(volume,t+.008);
     gain.gain.exponentialRampToValueAtTime(.001,t+length);
-    osc.connect(gain); gain.connect(ctx.destination);
+    osc.connect(gain); gain.connect(this.coreAudio?.world || ctx.destination);
     osc.onended = () => {osc.disconnect(); gain.disconnect();};
     osc.start(t); osc.stop(t+length+.01);
   }
@@ -499,6 +507,13 @@ export class Game {
     this.ui.game.classList.toggle('ads-active',this.ads>.65);
     this.renderer.render(viewState,this.localId,{yaw:this.yaw,pitch:this.pitch,reduceMotion:this.reduceMotion,ads:this.ads},dt);
     const local=viewState.players.find(p=>p.id===me.id);
+    this.coreAudio?.update(viewState,local,this.settings()?.muted,this.paused);
+    const blast = blastFeedback(viewState,local,this.reduceMotion);
+    const opacity=blast.flash.toFixed(3);
+    if (this.hud.get('flash')!==opacity) {
+      this.ui.coreFlash.style.opacity=opacity;
+      this.hud.set('flash',opacity);
+    }
     this.effects(viewState,local);
     this.drawHud(viewState,local);
     updateHudFX(this,viewState,local,dt);
@@ -529,15 +544,14 @@ export class Game {
           this.announce((k.crit?'CRÍTICO · ':'')+'ELIMINOU '+escape(victim?.name||'rival').toUpperCase(),'kill');
         } else if (k.victim===p.id) {
           const killer=s.players.find(a=>a.id===k.killer);
-          this.announce('ELIMINADO POR '+escape(killer?.name||'rival').toUpperCase(),'dead');
+          this.announce(k.cause==='core'?'ELIMINADO PELA DETONAÇÃO':'ELIMINADO POR '+escape(killer?.name||'rival').toUpperCase(),'dead');
         }
       }
-      if (p.damageTick>f.harm) this.tone('harm');
+      if (p.damageTick>f.harm && s.detonation?.tick!==p.damageTick) this.tone('harm');
       if (p.reloadLeft>f.reload+.1) this.tone('reload');
       if(p.hero==='risco'&&p.cd1>f.cd1+.1)this.tone('vector',.07);
       else if (p.cd1>f.cd1+.1 || p.cd2>f.cd2+.1) this.tone('skill');
-      if (this.phase!==s.phase && ['live','roundEnd'].includes(s.phase)) this.tone('round');
-      if (s.phase==='armed' && f.second!==Math.ceil(s.timeLeft)) this.tone('armed',.025);
+      if (this.phase!==s.phase && (s.phase==='live' || s.phase==='roundEnd'&&!s.detonation)) this.tone('round');
       for (const e of s.effects) {
         if (e.id<=f.effect) continue;
         if (e.kind==='ping') this.tone('ping',.035);
@@ -545,7 +559,7 @@ export class Game {
       }
     }
     f.feed=Math.max(f.feed||0,s.feed?.at(-1)?.id??0);
-    Object.assign(f,{shot:p.shotTick,hit:p.hitTick,crit:p.critTick,harm:p.damageTick,reload:p.reloadLeft,cd1:p.cd1,cd2:p.cd2,second:Math.ceil(s.timeLeft),effect:Math.max(f.effect,s.effects.at(-1)?.id??0)});
+    Object.assign(f,{shot:p.shotTick,hit:p.hitTick,crit:p.critTick,harm:p.damageTick,reload:p.reloadLeft,cd1:p.cd1,cd2:p.cd2,effect:Math.max(f.effect,s.effects.at(-1)?.id??0)});
     this.phase=s.phase;
     this.ui.cross.classList.toggle('hit',p.alive && s.tick-p.hitTick<9);
     this.drawFeed(s,p);
@@ -575,6 +589,8 @@ export class Game {
     const find=id=>s.players.find(p=>p.id===id);
     const rows=(s.feed||[]).slice(-5).map(k=>{
       const a=find(k.killer),b=find(k.victim);
+      if (k.cause==='core' && b) return '<div><b class="core-cause">NÚCLEO</b><i>›</i><b class="'+
+        (b.team===me.team?'ally':'rival')+'">'+escape(b.name)+'</b></div>';
       if (!a || !b) return '';
       const side=p=>p.team===me.team?'ally':'rival', mine=k.killer===me.id||k.victim===me.id;
       return '<div class="'+(mine?'mine':'')+'"><b class="'+side(a)+'" style="--hero:'+HERO_INK[a.hero]+'">'+escape(a.name)+'</b>'+
@@ -617,10 +633,19 @@ export class Game {
     const use='<kbd>'+key('interact')+'</kbd>';
     const site=SITES.find(site=>distance(site,me)<=2);
     const phase=s.phase;
+    const imminent=rupture && phase==='armed' && s.timeLeft<=CORE_BLAST.warning;
+    const detonated=phase==='roundEnd' && !!s.detonation;
+    const showResult=detonated && blastAge(s)>=.88;
+    const alert=imminent?'DETONAÇÃO IMINENTE':showResult?'NÚCLEO DETONADO':'';
+    this.ui.coreAlert.hidden=!alert;
+    this.write('coreAlert',alert);
     let interaction='',brief='';
     if (!this.gotSnapshot) interaction='Conectando à arena…';
     else if (phase==='finished') interaction=this.net?'Confirmando resultado da partida…':escape(s.message);
-    else if (phase==='roundEnd') interaction='<strong>'+(s.lastWinner===me.team?'RODADA VENCIDA':'RODADA PERDIDA')+'</strong><br>'+escape(s.reason);
+    else if (detonated) {
+      if (showResult) interaction='<strong>VITÓRIA DOS ATACANTES</strong> · REATOR '+escape(s.detonation.site)+
+        ' · '+(s.lastWinner===me.team?'RODADA VENCIDA':'RODADA PERDIDA');
+    } else if (phase==='roundEnd') interaction='<strong>'+(s.lastWinner===me.team?'RODADA VENCIDA':'RODADA PERDIDA')+'</strong><br>'+escape(s.reason);
     else if (!me.alive) interaction=rupture?'ELIMINADO · Aguarde a próxima rodada':'RETORNO À BASE · '+Math.ceil(me.respawnLeft || 0)+' s';
     else if (phase==='prep') {
       const mission=mode==='controle'?'Ocupe a zona ativa':mode==='extracao'?'Traga a cápsula à sua base':attack?'Instale o Núcleo em A ou B':'Defenda os reatores A e B';

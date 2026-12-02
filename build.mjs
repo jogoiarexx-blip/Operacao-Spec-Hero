@@ -10,7 +10,7 @@ async function collect(dir='') {
   }
 }
 await collect();
-for(const name of ['index.html','app.js','game.js','arena.js','look.js','sim.js','world.js','net.js','specfx.js','style.css','keyart.webp','vendor/three.min.js','vendor/GLTFLoader.js','vendor/SkeletonUtils.js','iris-model.js','assets/iris.glb']){
+for(const name of ['index.html','app.js','game.js','arena.js','look.js','sim.js','world.js','net.js','specfx.js','rupture-fx.js','rupture-audio.js','style.css','keyart.webp','vendor/three.min.js','vendor/GLTFLoader.js','vendor/SkeletonUtils.js','iris-model.js','assets/iris.glb']){
   if(!assets['/'+name])throw new Error('Recurso ausente: '+name);
 }
 const apiSource=await readFile('backend/worker.js','utf8');
@@ -31,5 +31,9 @@ export default {
 await mkdir('dist/server',{recursive:true});
 await mkdir('dist/.openai',{recursive:true});
 await writeFile('dist/server/index.js',worker);
-await copyFile('.openai/hosting.json','dist/.openai/hosting.json');
+try {
+  await copyFile('.openai/hosting.json','dist/.openai/hosting.json');
+} catch (error) {
+  if (error.code !== 'ENOENT') throw error;
+}
 console.log(Object.keys(assets).length+' recursos e serviço de salas empacotados.');
