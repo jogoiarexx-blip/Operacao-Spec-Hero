@@ -37,6 +37,7 @@ export class DirectVersus {
   if(this.closed||this.connected||this.control?.readyState!=='open'||this.fast?.readyState!=='open')return;
   this.connected=true;
   if(!this.isHost)this.send('control',{t:'hello',player:this.room.players[0]});
+  else if(this.room.players.length===2)this.publish();
   this.cb.onStatus?.('Conexão direta estabelecida.');
  }
  send(channel,value){
@@ -56,6 +57,7 @@ export class DirectVersus {
  }
  async offer(settings){this.init(true,settings);return this.gather(await this.pc.createOffer());}
  async answer(code,settings){
+  if(this.pc)throw Error('Já existe uma tentativa de conexão. Feche e receba o convite novamente.');
   const data=decode(code,'offer');this.init(false,{...settings,mode:data.mode},data.room);
   await this.pc.setRemoteDescription({type:'offer',sdp:data.sdp});return this.gather(await this.pc.createAnswer());
  }
@@ -78,7 +80,7 @@ export class DirectVersus {
     if(!p.ready&&this.heroes?.includes(m.hero))p.hero=m.hero;
     this.publish();return;
    }
-   if(channel==='fast'&&m.t==='input'&&this.room.matchId===m.match&&m.round===this.round&&Number.isSafeInteger(m.seq)&&m.seq>this.lastInput&&m.input&&typeof m.input==='object'&&!Array.isArray(m.input)){
+   if(channel==='fast'&&m.t==='input'&&this.room.matchId&&this.room.matchId===m.match&&m.round===this.round&&Number.isSafeInteger(m.seq)&&m.seq>this.lastInput&&m.input&&typeof m.input==='object'&&!Array.isArray(m.input)){
     this.lastInput=m.seq;this.cb.onInput?.('guest',m.input);
    }
   }else{
@@ -88,7 +90,7 @@ export class DirectVersus {
     if(this.room.result&&!oldResult)this.cb.onResult?.(this.room.result);
     else if(!this.room.matchId)this.cb.onLobby?.({...this.room});
    }
-   if(m.t==='state'&&m.match===this.room.matchId&&Number.isSafeInteger(m.state?.tick)&&m.state.tick>this.tick){
+   if(m.t==='state'&&this.room.matchId&&m.match===this.room.matchId&&Number.isSafeInteger(m.state?.tick)&&m.state.tick>this.tick){
     this.tick=m.state.tick;this.round=m.state.round;this.cb.onState?.(m.state);
    }
   }
