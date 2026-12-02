@@ -1,6 +1,6 @@
 import { OperatorRetarget } from './operator-rig.js?v=operator-motion01';
 import { blastAge, blastFeedback, corePulse, WebGLBlast, CanvasBlast } from './rupture-fx.js?v=rupture01';
-import { BLOCKS, GATE, TERMINAL, BOUNDS, SITES, HEROES, weaponOf } from './world.js?v=rupture01';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf } from './world.js?v=reactor-routes01';
 import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js?v=iris-apply01';
 
 import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=tactical-hud01';
@@ -281,7 +281,10 @@ const ROUTE_MARKS = [
   {x:-1.95,z:10,w:.12,d:10,color:'aqua'},
   {x:1.95,z:10,w:.12,d:10,color:'aqua'},
   {x:-1.95,z:-9,w:.12,d:8,color:'aqua'},
-  {x:1.95,z:-9,w:.12,d:8,color:'aqua'}
+  {x:1.95,z:-9,w:.12,d:8,color:'aqua'},
+  ...[-38.7,-15.96].flatMap(z=>[-1,1].map(side=>({
+    x:side*3.1,z,w:5.8,d:.10,color:side<0?'lime':'coral'
+  })))
 ];
 function routeOverlay(a){
   const w=BOUNDS.x*2+1,d=BOUNDS.z*2+1;
@@ -292,7 +295,7 @@ function routeOverlay(a){
       g.fillRect(r.x-r.w/2,r.z-r.d/2,r.w,r.d);
     }
     g.globalAlpha=1;
-    for(const [x,z,label,color] of [[-11.8,21.7,'A / CAIS','lime'],[11.8,21.7,'B / ENERGIA','coral'],[0,18.1,'CENTRAL','aqua'],[-11.8,-21.8,'A / CAIS','lime'],[11.8,-21.8,'B / ENERGIA','coral'],[0,-20.8,'CENTRAL','aqua']]){
+    for(const [x,z,label,color] of [[-11.8,21.7,'A / CAIS','lime'],[11.8,21.7,'B / ENERGIA','coral'],[0,18.1,'CENTRAL','aqua'],[-11.8,-21.8,'A / CAIS','lime'],[11.8,-21.8,'B / ENERGIA','coral']]){
       g.save();g.translate(x,z);if(z<0)g.rotate(Math.PI);
       g.fillStyle='#203945';g.fillRect(-2.05,-.48,4.1,.96);
       g.fillStyle=PALETTE[color];g.fillRect(-2.05,-.48,.12,.96);
@@ -429,6 +432,12 @@ function environment(a) {
     a.groundText(site.x,site.z,site.id,1.95,1.95,col==='lime'?PALETTE.lime:PALETTE.coral);
   }
   for (const [i,b] of BLOCKS.entries())buildBlock(a,y,b,i);
+  const divider=REACTOR_DIVIDER;
+  for(const side of [-1,1]){
+    const x=divider.x+side*(divider.w/2+.10), face=side*Math.PI/2;
+    a.sign(x,2.7,divider.z,4.1,1.08,face,'ROTA DE RETOMADA',
+      side<0?'NORTE ←  /  PASSARELA →':'PASSARELA ←  /  NORTE →','pale','M1');
+  }
   // Each reactor carries its own letter, facing the attackers' approach and the centre lane.
   a.sign(-21.9,3.2,-11.6,3.6,1.05,0,'REATOR A','NÚCLEO  /  SETOR 01','lime','A');
   a.sign(-19.55,3.2,-14,3.6,1.05,Math.PI/2,'REATOR A','NÚCLEO  /  SETOR 01','lime','A');

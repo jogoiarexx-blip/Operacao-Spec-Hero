@@ -18,7 +18,7 @@ Em Ruptura, segure E por dois segundos no terminal da passarela. O alarme anunci
 
 ### Mapa
 
-A Estação Maré Alta ocupa 68 × 100 m. O ataque nasce no pátio de embarque, ao sul. Dois galpões criam um gargalo central com becos nos flancos. As rotas laterais passam pelo cais oeste e pela casa de bombas a leste. Os reatores A e B ficam no setor norte, perto da base da defesa e da torre de controle. A travessia da base de ataque até um reator leva cerca de 12 segundos.
+A Estação Maré Alta ocupa 68 × 100 m. O ataque nasce no pátio de embarque, ao sul. Dois galpões criam um gargalo central com becos nos flancos. As rotas laterais passam pelo cais oeste e pela casa de bombas a leste. Os reatores A e B ficam no setor norte, perto da base da defesa e da torre de controle. O prédio de manutenção bloqueia a travessia e os tiros diretos entre A e B. Para rotacionar, contorne pelo corredor norte, atrás do prédio, ou pela frente, junto à passarela.
 
 ### Ultimates
 

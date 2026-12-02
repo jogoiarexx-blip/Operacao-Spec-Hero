@@ -84,7 +84,7 @@ Duna, Risco e Íris formam o elenco do protótipo. A carga da ultimate aumenta c
 
 **Dados de balanceamento.** A equipe de gameplay calibra dano por disparo, cadência, munição, raio de efeitos, cura e coeficientes de carga em um catálogo compartilhado. A revisão do catálogo fica fixa durante cada partida. Esses valores são ajustáveis pelo playtest. A ordem das habilidades na tabela corresponde aos comandos Shift e Q.
 
-**Estação Maré Alta.** O cais leva ao reator A e oferece coberturas intercaladas. As turbinas levam ao reator B por combate próximo e acesso ao mezanino. A passarela conecta os arredores dos dois reatores e abriga o terminal. O mapa define áreas jogáveis, colisões, posições de nascimento por lado, A/B, três zonas de controle, ponto central da cápsula e duas áreas de entrega. Cada modo ativa os volumes que usa. O atalho da comporta fica fechado em Controle de Setor e Extração.
+**Estação Maré Alta.** O cais leva ao reator A e oferece coberturas intercaladas. As turbinas levam ao reator B por combate próximo e acesso ao mezanino. O prédio de manutenção separa A e B. A rotação passa pelo corredor norte ou pela frente da manutenção, perto da passarela. O terminal continua na passarela. O mapa define áreas jogáveis, colisões, posições de nascimento por lado, A/B, três zonas de controle, ponto central da cápsula e duas áreas de entrega. Cada modo ativa os volumes que usa. O atalho da comporta fica fechado em Controle de Setor e Extração.
 
 ### 5. Interface e acessibilidade
 

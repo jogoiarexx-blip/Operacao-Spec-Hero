@@ -51,6 +51,10 @@ const palette = { building: '#536d76', tank: '#54848a', crate: '#a17850', barrie
 function block(id, kind, x, z, w, d, h, label) {
   return { id, kind, x, z, w, d, h, color: palette[kind], ...(label && { label }) };
 }
+// Both retake routes go around this sealed maintenance building.
+export const REACTOR_DIVIDER = block('manutencao-reatores', 'building', 0, -26.6, 10.2, 20, 6.2,
+  ['MANUTENÇÃO', 'ROTA NORTE / PASSARELA', 'M1']);
+
 export const BLOCKS = [
   block('armazem-cais', 'building', -6.2, 5, 4.4, 12, 4.7),
   block('oficina', 'building', 6.2, 5.5, 4.4, 11, 4.3),
@@ -64,7 +68,6 @@ export const BLOCKS = [
   block('painel-turbinas', 'barrier', 10.1, 1.6, 2.4, 1.2, 1.4),
   block('terminal', 'crate', 0, -3, 2.8, 2.6, 2.8),
   block('cobertura-base-s', 'barrier', 2.6, 16, 4, 1.2, 1.3),
-  block('cobertura-base-n', 'barrier', -2.6, -18, 4, 1.2, 1.3),
   // Flanking cover: symmetrical approaches, outside the spawn and objective circles.
   block('cobertura-cais-s', 'barrier', -14, 17.5, 2.8, 1.25, 1.25),
   block('cobertura-cais-n', 'barrier', -14, -17.5, 2.8, 1.25, 1.25),
@@ -99,7 +102,7 @@ export const BLOCKS = [
   block('reator-b1', 'reactor', 22, -14, 2.6, 2.6, 10),
   block('reator-b2', 'reactor', 23, -18, 2.6, 2.6, 12),
   block('torre-controle', 'tower', -8.2, -35, 4.6, 4.3, 12),
-  block('cobertura-reatores', 'barrier', 0, -27, 4, 1.2, 1.3),
+  REACTOR_DIVIDER,
   block('carga-reator-b', 'crate', 8, -31, 3, 3, 2.7),
   block('oficina-norte', 'building', 18, -35, 8, 5, 4.6, ['OFICINA', 'REATOR B  /  APOIO', 'N2']),
   block('carga-reator-a', 'crate', -22, -30, 3.5, 3, 2.8),
