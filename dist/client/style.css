@@ -390,3 +390,11 @@ body.command-lobby{background:#0d121a}
 @media(min-width:900px){.buy-panel{width:min(1100px,100%)}.buy-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
 .weapon-slots{display:flex;flex-direction:column;gap:3px;margin-top:5px;font-size:10px;color:#b2c2d1;text-align:right}.weapon-slots span{opacity:.65}.weapon-slots span.active{opacity:1;color:#c8ff9c;font-weight:700}
+
+/* Short P2P room codes */
+.short-join{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.short-join input{font:700 22px var(--mono);letter-spacing:.13em;text-transform:uppercase;min-width:0;width:100%;box-sizing:border-box}
+.short-code{padding:22px 12px;text-align:center;background:#111f2d;border:1px solid #526779;border-left:3px solid #ff806b}
+.short-code small{display:block;font:700 10px var(--mono);letter-spacing:1.5px;color:#aebdcd}
+.short-code strong{display:block;font:700 clamp(28px,8vw,50px) var(--mono);letter-spacing:.13em;color:#f1f4fa;margin-top:9px;user-select:all}
+.modal details summary{color:#aebdcd;font-size:12px;cursor:pointer}
