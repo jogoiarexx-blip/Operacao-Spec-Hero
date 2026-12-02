@@ -16,9 +16,12 @@ export class DirectVersus {
  constructor(callbacks={}, {peerFactory=()=>new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]})}={}){
   this.cb=callbacks;this.peerFactory=peerFactory;this.closed=false;this.isHost=false;this.direct=true;this.seq=0;this.lastInput=0;this.tick=-1;this.round=1;
  }
- init(host,settings,roomId){
+ initRoom(host,settings,roomId){
   this.isHost=host;this.id=host?'host':'guest';this.code=roomId||crypto.randomUUID().replaceAll('-','');
   this.room={code:this.code,host:'host',format:'versus',teamSize:3,mode:MODES.includes(settings.mode)?settings.mode:'ruptura',players:[player(this.id,host?0:1,settings.name,settings.hero,settings.profileId)],matchId:null,closed:false,result:null};
+ }
+ init(host,settings,roomId){
+  this.initRoom(host,settings,roomId);
   this.pc=this.peerFactory();
   this.pc.ondatachannel=e=>{if(['control','fast'].includes(e.channel.label))this.attach(e.channel);else e.channel.close();};
   this.pc.onconnectionstatechange=()=>{
