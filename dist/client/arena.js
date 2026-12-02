@@ -1,11 +1,11 @@
-import { OperatorRetarget } from './operator-rig.js?v=operator-motion01';
+import { OperatorRetarget } from './operator-rig.js?v=nexo01';
 import { blastAge, blastFeedback, corePulse, WebGLBlast, CanvasBlast } from './rupture-fx.js?v=rupture01';
-import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf } from './world.js?v=reactor-routes01';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf } from './world.js?v=nexo01';
 import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js?v=iris-apply01';
 
-import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=tactical-hud01';
+import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=nexo01';
 import { WEAPON_ART } from './weapon-art.js';
-import { preloadIris, attachIris, tickIris, releaseIris, OperatorViewMotion } from './iris-model.js?v=operator-motion01';
+import { preloadIris, hasOperatorModel, attachOperatorModel, tickOperatorModel, releaseOperatorModel, OperatorViewMotion } from './iris-model.js?v=nexo01';
 
 const T = window.THREE;
 const CORE_INKS = Array.from({length:17}, (_, i) => '#ff'+(48+10*i).toString(16)+'41');
@@ -615,7 +615,7 @@ function avatar(a,hero,ally,holo=false) {
       box(leg,'dark',0,-.78,-.044,.17,.14,.29);
     }
   }
-  parent.userData={torso,legs,mats:[...mats.values()],
+  parent.userData={torso,legs,bodyParts:[...parent.children],mats:[...mats.values()],
     motionTarget:articulate?{hip:torso,arms,legs:legChains,gun,gunLength:heavy?1.12:1}:null};
   return parent;
 }
@@ -816,18 +816,18 @@ export class Arena {
       if(was?.alive && !p.alive && state.detonation?.tick!==p.damageTick)this.sparks.burst(was.x,1.1,was.z,ally?PALETTE.lime:PALETTE.coral,28,4.6);
       this.seen.set(p.id,{alive:p.alive,x:o.position.x,z:o.position.z});
       if(!p.alive){
-        if((o.userData.irisModel||o.userData.retarget?.sampler)&&this.players.has(o)){
+        if((o.userData.operatorModel||o.userData.retarget?.sampler)&&this.players.has(o)){
           if(was?.alive)o.userData.deathLeft=.92;
           o.userData.deathLeft=Math.max(0,(o.userData.deathLeft||0)-dt);
           if(o.userData.deathLeft>0){
             o.userData.plate.visible=false;
             o.position.set(p.x,p.y||0,p.z);
-            if(o.userData.irisModel)tickIris(o,p,state,dt,{},reduced,true);
+            if(o.userData.operatorModel)tickOperatorModel(o,p,state,dt,{},reduced,true);
             else o.userData.retarget.update(p,state,dt,{},reduced,true);
             shown.add(o);
           }
         }
-        if(!o.userData.irisModel && !o.userData.retarget?.sampler && state.detonation?.tick===p.damageTick &&
+        if(!o.userData.operatorModel && !o.userData.retarget?.sampler && state.detonation?.tick===p.damageTick &&
             this.players.has(o) && blastAge(state)<.85){
           o.userData.plate.visible=false;
           o.position.set(p.x,p.y||0,p.z);
@@ -858,9 +858,9 @@ export class Arena {
         speed:snap?0:Math.min(7,Math.hypot(dx,dz)/seconds),
         side:(dx*cosine-dz*sine)/seconds,forward:(-dx*sine-dz*cosine)/seconds
       };
-      if(p.hero==='iris'&&!o.userData.irisFailed){
-        if(!o.userData.irisModel)attachIris(o,ally);
-        if(tickIris(o,p,state,dt,motion,reduced))continue;
+      if(hasOperatorModel(p.hero)&&!o.userData.operatorFailed){
+        if(!o.userData.operatorModel)attachOperatorModel(o,ally,p.hero);
+        if(tickOperatorModel(o,p,state,dt,motion,reduced))continue;
       }
       if(o.userData.motionTarget){
         o.userData.retarget ||= new OperatorRetarget(T,o.userData.motionTarget);
@@ -1103,7 +1103,7 @@ export class Arena {
     this.coreArmed.dispose();
     this.post?.dispose();
     for(const actor of this.actorCache.values()){
-      releaseIris(actor);
+      releaseOperatorModel(actor);
       actor.userData.retarget?.dispose();
     }
     const collect=o=>{if(o.isInstancedMesh)o.dispose?.();if(o.geometry)gs.add(o.geometry);if(o.material)for(const m of [].concat(o.material))ms.add(m);};

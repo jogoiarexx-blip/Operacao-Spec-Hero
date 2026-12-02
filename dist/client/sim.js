@@ -1,4 +1,4 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy } from './world.js?v=reactor-routes01';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy } from './world.js?v=nexo01';
 
 const RADIUS = .36;
 const EYE = 1.55;
@@ -30,7 +30,7 @@ export function buyWeapon(s,id,weaponId,request=0){
   p.buyResult='Adquirida: '+w.name;return true;
 }
 function botPurchase(s,p){
-  const preferred={duna:'fragment',risco:'carbine',iris:'arc'}[p.hero];
+  const preferred={duna:'fragment',risco:'carbine',iris:'arc',nexo:'arc'}[p.hero];
   if(p.weaponId===preferred)return;
   const id=p.credits>=WEAPONS[preferred].price?preferred:p.weaponId==='service'&&p.credits>=WEAPONS.arc.price?'arc':null;
   if(id)buyWeapon(s,p.id,id);
@@ -119,7 +119,7 @@ function fillTrainingSeats(roster,size,versus){
   for(let i=seats.filter(p=>p.team===team).length;i<size;i++){
    let id='treino-'+team+'-'+i;
    while(seats.some(p=>p.id===id))id+='-bot';
-   seats.push({id,team,name:(versus?'BOT ':'')+names[team][i],hero:team===0?['risco','iris','duna'][i]:['duna','risco','iris'][i],bot:true});
+   seats.push({id,team,name:(versus?'BOT ':'')+names[team][i],hero:team===0?['risco','iris','duna'][i]:['duna','risco','nexo'][i],bot:true});
   }
  }
  return seats;
@@ -271,6 +271,10 @@ function ultimate(s,p){
     effect(s,'surge',p,4,{pulses:3,next:0,radius:7});
     return spend(s,p);
   }
+  if(p.hero==='nexo'){
+    effect(s,'ring',p,7,{radius:7.5});
+    return spend(s,p);
+  }
   const holo=s.effects.find(e=>e.kind==='hologram' && e.owner===p.id && e.hp>0 && !e.echo && !e.echoShots);
   if(!holo)return;
   // The prism warns for 0.6 s, then repeats a three-round burst at the nearest visible rival.
@@ -284,7 +288,12 @@ function ability(s, p, which, input) {
   const cd = 'cd' + which;
   if (p[cd] > 0) return;
   const dir = direction(p.yaw), solids = obstacles(s);
-  if (p.hero === 'duna' && which === 1) {
+  if (p.hero === 'nexo' && which === 1) {
+    const targets=s.players.filter(a=>a.team!==p.team && a.alive && a.connected &&
+      distance(p,a)<=14 && visible(p,a,solids));
+    if(!targets.length)return;
+    for(const a of targets)effect(s,'ping',p,3,{x:a.x,y:a.y+.35,z:a.z});
+  } else if (p.hero === 'duna' && which === 1) {
     const x = p.x + dir.x * 1.6, z = p.z + dir.z * 1.6;
     const horizontal = Math.abs(dir.z) >= Math.abs(dir.x);
     const b = { x, z, w: horizontal ? 2.7 : .42, d: horizontal ? .42 : 2.7, h: 2.0, y: 0, hp: 165 };
@@ -292,14 +301,15 @@ function ability(s, p, which, input) {
         solids.some(o => Math.abs(o.x - x) < (o.w + b.w) / 2 && Math.abs(o.z - z) < (o.d + b.d) / 2) ||
         s.players.some(a => a.alive && inside(a.x, a.z, b))) return;
     effect(s, 'shield', p, 4, b);
-  } else if ((p.hero === 'duna' && which === 2) || (p.hero === 'risco' && which === 1)) {
+  } else if ((['duna','nexo'].includes(p.hero) && which === 2) || (p.hero === 'risco' && which === 1)) {
     let dx = dir.x, dz = dir.z;
     if (p.hero === 'risco') {
       const sign = input.moveX < 0 ? -1 : 1;
       dx = Math.cos(p.yaw) * sign; dz = -Math.sin(p.yaw) * sign;
     }
     const startX = p.x, startZ = p.z;
-    slide(p, dx * 3.6, dz * 3.6, solids);
+    const reach=p.hero==='nexo'?2.8:3.6;
+    slide(p, dx * reach, dz * reach, solids);
     effect(s, 'dash', p, .32, { fromX: startX, fromZ: startZ });
   } else if (p.hero === 'risco') {
     const x = p.x + dir.x * 1.2, z = p.z + dir.z * 1.2;

@@ -32,7 +32,10 @@ export const HEROES = {
     crit: 1.75, ultRate: 6, ultimate: 'Eco do prisma' },
   iris: { name: 'Íris', hp: 230, ammo: 16, skills: ['Elo vital', 'Anel de fluxo'],
     weapon: 'Pistola de arco', damage: 41, cadence: 0.23, reload: 1.4, cooldowns: [10, 15],
-    crit: 1.75, ultRate: 4, ultimate: 'Maré vital' }
+    crit: 1.75, ultRate: 4, ultimate: 'Maré vital' },
+  nexo: { name: 'Nexo', hp: 220, ammo: 12, skills: ['Varredura', 'Passo curto'],
+    weapon: 'Pistola de serviço', damage: 24, cadence: .35, reload: 1.35, cooldowns: [12, 9],
+    crit: 1.6, ultRate: 5, ultimate: 'Circuito de avanço' }
 };
 
 

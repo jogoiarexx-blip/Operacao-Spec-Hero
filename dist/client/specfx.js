@@ -1,5 +1,5 @@
 // Client-only effects. No changes to simulation, damage, cooldowns or network packets.
-const INK = { duna: '#ffad64', risco: '#8af7cf', iris: '#c5a7f6' };
+const INK = { duna: '#ffad64', risco: '#8af7cf', iris: '#c5a7f6', nexo: '#76daff' };
 const AQUA = '#8dfff1', CORAL = '#ff8d68';
 const clamp = (v, a=0, b=1) => Math.max(a, Math.min(b, v));
 const valid = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);

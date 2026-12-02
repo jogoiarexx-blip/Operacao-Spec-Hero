@@ -63,12 +63,15 @@ export function skinWeights(point,segments){
 
 const HEIGHT=1.78;
 const MODEL='assets/iris.glb';
+const NEXO='assets/nexo/nexo.gltf?v=nexo01';
 const MOTION='assets/iris-motion.glb?v=iris-motion01';
 const MOUNT='IrisWeaponMount';
 const wristBone='Bone_024';
 const T=()=>window.THREE;
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
-let template=null, loading=null, motionAsset=null, motionLoading=null;
+let motionAsset=null, motionLoading=null;
+const templates=new Map(), loading=new Map();
+export const hasOperatorModel=id=>id==='iris'||id==='nexo';
 const warn=(e)=>console.warn('[Íris GLB]',e);
 const partNames={
   hips:['hips','hip','pelvis','rootpelvis'],spine:['spine','spine01','spine1','lowerback'],chest:['chest','upperchest','spine2','spine02','spine3','spine03','thorax'],
@@ -202,20 +205,21 @@ function loadIrisMotion(){
   return motionLoading;
 }
 
-export function preloadIris(){
-  if(loading)return loading;
+export function preloadIris(){return preloadOperatorModel('iris');}
+export function preloadOperatorModel(id){
+  if(!hasOperatorModel(id))return Promise.resolve(null);
+  if(loading.has(id))return loading.get(id);
   const th=T();if(!th?.GLTFLoader||!th?.SkeletonUtils)return Promise.resolve(null);
-  const loader=new th.GLTFLoader();
-  const load=(embedded,path)=>loader.loadAsync(embedded||new URL(path,document.baseURI).href);
-  const motions=loadIrisMotion();
-  loading=Promise.all([load(window.__SPEC_IRIS_GLB__,MODEL),motions]).then(([gltf,motion])=>{
+  const loader=new th.GLTFLoader(), iris=id==='iris';
+  const url=iris?window.__SPEC_IRIS_GLB__:window.__SPEC_NEXO_GLTF__;
+  const resource=loader.loadAsync(url||new URL(iris?MODEL:NEXO,document.baseURI).href);
+  const request=Promise.all([resource,iris?loadIrisMotion():null]).then(([gltf,motion])=>{
     let root=normalize(gltf.scene),skinned=false;
     root.traverse(o=>{if(o.isSkinnedMesh)skinned=true;});
     const clips=(gltf.animations||[]).map(stripRootMotion);
     const wrist=root.getObjectByName(wristBone);
     if(skinned && motion && wrist && root.getObjectByName('SmartRigArmature')){
       if(!root.getObjectByName(MOUNT)){const mount=new th.Object3D();mount.name=MOUNT;wrist.add(mount);}
-      // These local rig poses include small pelvis offsets for foot contact. The actor root stays under simulation control.
       clips.push(...motion.animations);
     }
     let binding=skinned?'original-rig':'model-motion';
@@ -223,11 +227,14 @@ export function preloadIris(){
       const rig=autoSkin(root);
       if(rig){root=rig;binding='automatic-rig';}
     }
-    root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=!o.isSkinnedMesh;o.userData.irisShared=true;}});
-    template={root,clips,binding};return template;
+    root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=!o.isSkinnedMesh;}});
+    const template={root,clips,binding};
+    templates.set(id,template);return template;
   }).catch(e=>{warn(e);return null;});
-  return loading;
+  loading.set(id,request);
+  return request;
 }
+
 function resolvePose(root){
   const th=T(),found=resolveBones(root),parts={};
   root.updateMatrixWorld(true);
@@ -263,10 +270,10 @@ function animationState(model,clips){
     const kind=clipKind(clip.name);
     if(kind&&!actions[kind])actions[kind]=mixer.clipAction(clip);
   }
+  if(actions.jump)actions.dash=mixer.clipAction(actions.jump.getClip().clone());
   return {model,mixer,actions,kind:null,action:null,time:0,gait:0,speed:0,castLeft:0,cast:'',last:null};
 }
-function makeInstance(ally=true,preview=false){
-  if(!template)return null;
+function makeInstance(template,ally=true,preview=false){
   const th=T(),root=new th.Group(),model=th.SkeletonUtils.clone(template.root);root.add(model);
   const animation=animationState(model,template.clips);
   const parts=resolvePose(model);
@@ -389,19 +396,20 @@ function disposeInstance(v){
   for(const group of [v.weapon,v.marker])group?.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
   if(v.root.parent)v.root.parent.remove(v.root);
 }
-export function attachIris(actor,ally){
-  if(actor.userData.irisModel)return actor.userData.irisModel;
-  if(!template){preloadIris();return null;}
+export function attachOperatorModel(actor,ally,id){
+  const template=templates.get(id);
+  if(actor.userData.operatorModel)return actor.userData.operatorModel;
+  if(!template){preloadOperatorModel(id);return null;}
   try{
-    const v=makeInstance(ally);
+    const v=makeInstance(template,ally);
     actor.add(v.root);
-    actor.userData.torso.visible=false;for(const leg of actor.userData.legs)leg.visible=false;
-    actor.userData.irisModel=v;return v;
-  }catch(e){warn(e);actor.userData.irisFailed=true;return null;}
+    for(const part of actor.userData.bodyParts)part.visible=false;
+    actor.userData.operatorModel=v;return v;
+  }catch(e){warn(e);actor.userData.operatorFailed=true;return null;}
 }
-export function tickIris(actor,p,state,dt,motion={},reduced=false,dead=false){
-  if(actor.userData.irisFailed)return false;
-  const v=actor.userData.irisModel;
+export function tickOperatorModel(actor,p,state,dt,motion={},reduced=false,dead=false){
+  if(actor.userData.operatorFailed)return false;
+  const v=actor.userData.operatorModel;
   if(!v)return false;
   advanceIris(v,p,state,dt,motion,reduced,dead);
   return true;
@@ -420,7 +428,7 @@ function advanceIris(v,p,state,dt,motion,reduced,dead){
   const firstSkill=p.hero==='risco'?'dash':'heal';
   if(same&&p.alive){
     if(p.cd1>(old.cd1||0)+.1){v.cast=firstSkill;v.castLeft=firstSkill==='dash'?.32:.56;}
-    if(p.cd2>(old.cd2||0)+.1){v.cast='ring';v.castLeft=.65;}
+    if(p.cd2>(old.cd2||0)+.1){v.cast=p.hero==='nexo'?'dash':'ring';v.castLeft=p.hero==='nexo'?.32:.65;}
     if((castEffect && castEffect.id!==old.surgeId)||(p.ultimateUsed&&!old.ultimateUsed)||(old.charge>=100 && p.charge===0)){
       v.cast='surge';v.castLeft=.98;
     }
@@ -457,7 +465,6 @@ export function createOperatorSampler(joints){
     samplerClips.set(cacheKey,clips);
   }
   const rig={...animationState(model,samplerClips.get(cacheKey)),cameraOnly:true};
-  if(rig.actions.jump)rig.actions.dash=rig.mixer.clipAction(rig.actions.jump.getClip().clone());
   return {model,nodes,rig,
     update(p,state,dt,motion,reduced,dead){
       advanceIris(rig,p,state,dt,motion,reduced,dead);
@@ -537,15 +544,15 @@ export class OperatorViewMotion {
     this.rig?.mixer.uncacheRoot(this.rig.model);
   }
 }
-export function releaseIris(actor){
-  const v=actor.userData.irisModel;if(!v)return;
-  disposeInstance(v);delete actor.userData.irisModel;
+export function releaseOperatorModel(actor){
+  const v=actor.userData.operatorModel;if(!v)return;
+  disposeInstance(v);delete actor.userData.operatorModel;
 }
-export function mountIrisPreview(host,{reduced=false}={}){
+export function mountOperatorPreview(host,{id='iris',reduced=false}={}){
   const th=T();let stopped=false,frame=0,renderer=null,instance=null,stage=null;
-  const status=host.querySelector('[data-iris-status]'), canvas=host.querySelector('canvas'), select=host.querySelector('select');
+  const status=host.querySelector('[data-model-status]'), canvas=host.querySelector('canvas'), select=host.querySelector('select');
   const stop=()=>{if(stopped)return;stopped=true;cancelAnimationFrame(frame);if(instance)disposeInstance(instance);stage?.geometry.dispose();stage?.material.dispose();renderer?.dispose();renderer?.forceContextLoss?.();};
-  preloadIris().then(model=>{
+  preloadOperatorModel(id).then(model=>{
     if(stopped||!host.isConnected)return;
     if(!model){status.textContent='Não foi possível carregar o modelo 3D. O retrato e o avatar alternativo continuam disponíveis.';return;}
     try{
@@ -557,7 +564,7 @@ export function mountIrisPreview(host,{reduced=false}={}){
       const rim=new th.DirectionalLight(0xc7adff,1.6);rim.position.set(3,2,3);scene.add(rim);
       stage=new th.Mesh(new th.CircleGeometry(.68,48),new th.MeshStandardMaterial({color:0x344052,roughness:.55}));stage.rotation.x=-Math.PI/2;stage.position.y=-.015;scene.add(stage);
       camera.position.set(1.15,1.18,-3.55);camera.lookAt(0,.91,0);
-      instance=makeInstance(true,true);scene.add(instance.root);
+      instance=makeInstance(model,true,true);scene.add(instance.root);
       status.textContent=model.clips.length?model.clips.length+' animações · rig original':model.binding==='original-rig'?'Modelo 3D · rig original':model.binding==='automatic-rig'?'Modelo 3D · rig automático (prévia)':'Modelo 3D · animação de corpo';
       let prev=performance.now(),lastW=0,lastH=0,selected=null;
       const draw=now=>{
@@ -567,7 +574,7 @@ export function mountIrisPreview(host,{reduced=false}={}){
         if(w!==lastW||h!==lastH){lastW=w;lastH=h;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
         const kind=select.value;
         if(kind!==selected){selected=kind;instance.root.rotation.y=0;}
-        const cycle={jump:1.1,land:.9,fire:.55,reload:1.8,heal:1.2,ring:1.4,surge:1.7,plant:1.8,defuse:1.8,interact:1.6,hit:1.1,death:2};
+        const cycle={jump:1.1,dash:.68,land:.9,fire:.55,reload:1.8,heal:1.2,ring:1.4,surge:1.7,plant:1.8,defuse:1.8,interact:1.6,hit:1.1,death:2};
         if(instance.kind===kind&&cycle[kind]&&instance.time>cycle[kind]){instance.kind=null;instance.action?.stop();instance.action=null;instance.model.position.set(0,0,0);instance.model.rotation.set(0,0,0);}
         animate(instance,{override:kind,dead:kind==='death',speed:kind==='run'?5:MOVEMENT.has(kind)?2.8:0,pitch:0},dt,reduced);
         if(kind==='jump')instance.root.position.y=Math.sin(Math.PI*clamp(instance.time/.7))*.28;else instance.root.position.y=0;

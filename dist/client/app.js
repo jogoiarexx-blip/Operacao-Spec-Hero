@@ -1,9 +1,9 @@
-import { Game } from './game.js?v=reactor-routes01';
-import { IRIS_MOTIONS, mountIrisPreview } from './iris-model.js?v=operator-motion01';
-let closeIrisPreview=null;
+import { Game } from './game.js?v=nexo01';
+import { IRIS_MOTIONS, hasOperatorModel, mountOperatorPreview } from './iris-model.js?v=nexo01';
+let closeOperatorPreview=null;
 import { weaponArt } from './weapon-art.js';
 import { RoomNet } from './net.js?v=versus01';
-import { HEROES, WEAPONS } from './world.js?v=reactor-routes01';
+import { HEROES, WEAPONS } from './world.js?v=nexo01';
 import { QUALITY, qualityOf } from './look.js?v=iris-apply01';
 
 const $ = id => document.getElementById(id);
@@ -19,7 +19,10 @@ document.querySelectorAll('[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i
 const roles = {
   duna:{role:'Vanguarda',icon:'shield',tint:'#30251f',accent:'#ffc382',skills:['Cria uma placa de cobertura por 4 segundos.','Avança rapidamente na direção da mira.']},
   risco:{role:'Ofensiva',icon:'bolt',tint:'#172b2a',accent:'#bcff76',skills:['Impulso lateral para sair da linha de tiro.','Projeta um holograma que desaparece após 3 segundos.']},
-  iris:{role:'Suporte',icon:'heal',tint:'#292439',accent:'#d1acfd',skills:['Cura um aliado em linha de visão.','Cria uma área que acelera os aliados.']}
+  iris:{role:'Suporte',icon:'heal',tint:'#292439',accent:'#d1acfd',skills:['Cura um aliado em linha de visão.','Cria uma área que acelera os aliados.']},
+  nexo:{role:'Reconhecimento',icon:'pin',tint:'#182d3a',accent:'#76daff',
+    skills:['Marca por 3 s a posição dos rivais visíveis em até 14 m.','Avança 2,8 m na direção da mira, respeitando a cobertura.'],
+    ultimate:'Acelera aliados em até 7,5 m por 7 s.'}
 };
 function read(k,def){try{return JSON.parse(localStorage.getItem('spec-hero.'+k))??def;}catch{return def;}}
 function save(k,v){try{localStorage.setItem('spec-hero.'+k,JSON.stringify(v));}catch{}}
@@ -77,9 +80,10 @@ function paintSelected(){
  $('selectedHP').textContent=h.hp;
  $('selectedAmmo').textContent=WEAPONS.service.ammo;
  $('selectedWeapon').textContent='Arma inicial gratuita · compre no mercado';
- const skills=$('deploymentSkills');if(skills){skills.innerHTML=h.skills.map((sk,i)=>'<article><kbd>'+(i===0?'Shift':'Q')+'</kbd><div><strong>'+escapeHTML(sk)+'</strong><p>'+escapeHTML(x.skills[i])+' · Recarga: '+h.cooldowns[i]+' s</p></div></article>').join('')+(h.ultimate?'<article><kbd>X</kbd><div><strong>'+escapeHTML(h.ultimate)+'</strong><p>Habilidade suprema</p></div></article>':'');}
+ const skills=$('deploymentSkills');if(skills){skills.innerHTML=h.skills.map((sk,i)=>'<article><kbd>'+(i===0?'Shift':'Q')+'</kbd><div><strong>'+escapeHTML(sk)+'</strong><p>'+escapeHTML(x.skills[i])+' · Recarga: '+h.cooldowns[i]+' s</p></div></article>').join('')+(h.ultimate?'<article><kbd>X</kbd><div><strong>'+escapeHTML(h.ultimate)+'</strong><p>'+escapeHTML(x.ultimate||'Habilidade suprema')+'</p></div></article>':'');}
  $('confirmAgent').textContent='Jogar com '+h.name;
- $('inspectAgent').hidden=hero!=='iris';
+ $('inspectAgent').hidden=!hasOperatorModel(hero);
+ $('inspectAgent').textContent='Ver animações · '+h.name;
 }
 function choose(id){if(!Object.hasOwn(roles,id))return;hero=id;if(!deployment)save('hero',id);paintCards();paintSelected();}
 $('cards').addEventListener('click',e=>{const id=e.target.closest('[data-hero]')?.dataset.hero;if(id){choose(id);$('cards').querySelector('[data-hero='+id+']')?.focus({preventScroll:true});}});
@@ -87,13 +91,13 @@ function paintHead(){$('sound').innerHTML=icon(options.muted?'mute':'volume');$(
 function toggleSound(){options.muted=!options.muted;save('muted',options.muted);paintHead();notify(options.muted?'Áudio desativado.':'Áudio ativado.');}
 $('sound').onclick=toggleSound;
 function dialog(key,title,html){
- closeIrisPreview?.();closeIrisPreview=null;
+ closeOperatorPreview?.();closeOperatorPreview=null;
  const changing=key!==currentDialog;
  if(!currentDialog)lastFocus=document.activeElement;
  currentDialog=key;$('overlay').hidden=false;$('modalContent').innerHTML='<div class="kicker">OPERAÇÃO SPEC HERO</div><h2 id="modalTitle">'+title+'</h2>'+html;
  if(changing)$('closeDialog').focus({preventScroll:true});
 }
-function hide(){closeIrisPreview?.();closeIrisPreview=null;currentDialog='';$('overlay').hidden=true;if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});lastFocus=null;}
+function hide(){closeOperatorPreview?.();closeOperatorPreview=null;currentDialog='';$('overlay').hidden=true;if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});lastFocus=null;}
 function dismiss(){if(currentDialog==='result'){if(net?.isHost&&room?.result&&!room?.closed){run(()=>net.rematch());return;}if(net){leaveRoom();return;}}
  if(currentDialog==='pause'){hide();game.resume();return;}if(playing&&currentDialog==='controls'){pauseMenu();return;}
  if(currentDialog==='lobby'){leaveRoom();return;}hide();}
@@ -148,11 +152,12 @@ function profile(next=null){profileNext=next;dialog('profile','SEU INDICATIVO','
 $('profile').onclick=()=>profile();
 function ops(id=hero){
  const x=roles[id],h=HEROES[id];dialog('ops','OPERADORES','<div class="oph"><img src="'+id+'.webp" alt=""><div><div class="kicker">'+x.role+'</div><h2>'+h.name.toUpperCase()+'</h2><p>'+h.hp+' PV · Armamento selecionado na partida'+'</p></div></div><ul class="abilities">'+h.skills.map((sk,i)=>'<li><kbd>'+(i===0?'Shift':'Q')+'</kbd> <b>'+sk+'</b> · '+x.skills[i]+'</li>').join('')+'</ul><div class="btnrow">'+Object.keys(roles).map(k=>'<button class="quiet" data-op="'+k+'">'+HEROES[k].name+'</button>').join('')+'</div><div class="btnrow">'+btn('equip','Voltar',true)+'</div>');
- if(id==='iris'){
+ if(hasOperatorModel(id)){
    const preview=document.createElement('section');preview.style.cssText='margin:14px 0;background:radial-gradient(ellipse at center,#34405c,#121b2a 70%);border:1px solid #566474;border-radius:8px;overflow:hidden;padding:10px;';
-   preview.innerHTML='<label for="irisMotion">Prévia 3D · animação</label><select id="irisMotion" style="width:100%;margin:5px 0">'+Object.entries(IRIS_MOTIONS).map(([action,label])=>'<option value="'+action+'">'+label+'</option>').join('')+'</select><canvas aria-label="Modelo 3D animado da Íris" style="display:block;width:100%;height:300px"></canvas><p class="smallnote" data-iris-status role="status">Carregando modelo 3D...</p>';
+   const motions=id==='nexo'?{...IRIS_MOTIONS,heal:h.skills[0],ring:'Gesto de área',surge:h.ultimate,dash:h.skills[1]}:IRIS_MOTIONS;
+   preview.innerHTML='<label for="operatorMotion">Prévia 3D · animação</label><select id="operatorMotion" style="width:100%;margin:5px 0">'+Object.entries(motions).map(([action,label])=>'<option value="'+action+'">'+label+'</option>').join('')+'</select><canvas aria-label="Modelo 3D animado · '+escapeHTML(h.name)+'" style="display:block;width:100%;height:300px"></canvas><p class="smallnote" data-model-status role="status">Carregando modelo 3D...</p>';
    $('modalContent').querySelector('.oph').insertAdjacentElement('afterend',preview);
-   closeIrisPreview=mountIrisPreview(preview,{reduced:options.reduceMotion});
+   closeOperatorPreview=mountOperatorPreview(preview,{id,reduced:options.reduceMotion});
  }
  $('modalContent').querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>ops(b.dataset.op));$('equip').onclick=hide;
 }

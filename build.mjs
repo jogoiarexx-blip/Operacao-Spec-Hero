@@ -10,7 +10,7 @@ async function collect(dir='') {
   }
 }
 await collect();
-for(const name of ['index.html','app.js','game.js','arena.js','look.js','sim.js','world.js','net.js','specfx.js','rupture-fx.js','rupture-audio.js','style.css','keyart.webp','vendor/three.min.js','vendor/GLTFLoader.js','vendor/SkeletonUtils.js','iris-model.js','operator-rig.js','assets/iris.glb','assets/iris-motion.glb']){
+for(const name of ['index.html','app.js','game.js','arena.js','look.js','sim.js','world.js','net.js','specfx.js','rupture-fx.js','rupture-audio.js','style.css','keyart.webp','vendor/three.min.js','vendor/GLTFLoader.js','vendor/SkeletonUtils.js','iris-model.js','operator-rig.js','assets/iris.glb','assets/iris-motion.glb','assets/nexo/nexo.gltf','assets/nexo/model.bin','assets/nexo/motion.bin','assets/nexo/basecolor.webp','assets/nexo/normal.webp','assets/nexo/metallic_roughness.webp','nexo.webp']){
   if(!assets['/'+name])throw new Error('Recurso ausente: '+name);
 }
 const apiSource=await readFile('backend/worker.js','utf8');

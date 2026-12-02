@@ -5,13 +5,13 @@ const output = process.argv[2];
 if (!output) throw new Error('Informe o caminho do HTML de treino.');
 const base = new URL('./dist/client/', import.meta.url);
 const read = (name, encoding) => readFile(new URL(name, base), encoding);
-const mime = {'.svg':'image/svg+xml','.webp':'image/webp','.ttf':'font/ttf','.js':'text/javascript','.glb':'model/gltf-binary'};
+const mime = {'.svg':'image/svg+xml','.webp':'image/webp','.ttf':'font/ttf','.js':'text/javascript','.glb':'model/gltf-binary','.gltf':'model/gltf+json','.bin':'application/octet-stream'};
 function dataUri(name, bytes) {
   return 'data:' + mime[extname(name)] + ';base64,' + Buffer.from(bytes).toString('base64');
 }
 
 const portraits = {};
-for (const hero of ['duna','risco','iris']) portraits[hero] = dataUri(hero+'.webp', await read(hero+'.webp'));
+for (const hero of ['duna','risco','iris','nexo']) portraits[hero] = dataUri(hero+'.webp', await read(hero+'.webp'));
 
 const modules = {};
 for (const name of ['app','game','arena','look','world','sim','net','specfx','weapon-art','iris-model','operator-rig','rupture-fx','rupture-audio']) {
@@ -33,13 +33,18 @@ for (const match of [...css.matchAll(/url\(([^)]+)\)/g)]) {
 }
 const irisAsset=dataUri('iris.glb',await read('assets/iris.glb'));
 const irisMotion=dataUri('iris-motion.glb',await read('assets/iris-motion.glb'));
+const nexoModel=JSON.parse(await read('assets/nexo/nexo.gltf','utf8'));
+for(const resource of [...nexoModel.buffers,...nexoModel.images]){
+  resource.uri=dataUri(resource.uri,await read('assets/nexo/'+resource.uri));
+}
+const nexoAsset=dataUri('nexo.gltf',JSON.stringify(nexoModel));
 const html = (await read('index.html','utf8'))
-  .replace(/src="(risco|duna|iris)\.webp"/g, (_,hero)=>'src="'+portraits[hero]+'"')
+  .replace(/src="(risco|duna|iris|nexo)\.webp"/g, (_,hero)=>'src="'+portraits[hero]+'"')
   .replace('href="icon.svg"', 'href="'+dataUri('icon.svg',await read('icon.svg'))+'"')
   .replace(/<link rel="stylesheet" href="style\.css(?:\?v=[a-zA-Z0-9_-]+)?">/,()=>'<style>'+css+'\n#online,#versus{display:none}</style>')
   .replace('src="vendor/three.min.js"', 'src="'+dataUri('three.js',await read('vendor/three.min.js'))+'"')
   .replace('src="vendor/GLTFLoader.js"', 'src="'+dataUri('GLTFLoader.js',await read('vendor/GLTFLoader.js'))+'"')
   .replace('src="vendor/SkeletonUtils.js"', 'src="'+dataUri('SkeletonUtils.js',await read('vendor/SkeletonUtils.js'))+'"')
-  .replace(/<script type="module" src="app\.js(?:\?v=[a-zA-Z0-9_-]+)?"><\/script>/,()=>'<script>window.__SPEC_IRIS_GLB__='+JSON.stringify(irisAsset)+';window.__SPEC_IRIS_MOTION_GLTF__='+JSON.stringify(irisMotion)+';</script><script type="importmap">'+JSON.stringify({imports:modules})+'</script><script type="module">import "spec-hero/app";</script>');
+  .replace(/<script type="module" src="app\.js(?:\?v=[a-zA-Z0-9_-]+)?"><\/script>/,()=>'<script>window.__SPEC_IRIS_GLB__='+JSON.stringify(irisAsset)+';window.__SPEC_IRIS_MOTION_GLTF__='+JSON.stringify(irisMotion)+';window.__SPEC_NEXO_GLTF__='+JSON.stringify(nexoAsset)+';</script><script type="importmap">'+JSON.stringify({imports:modules})+'</script><script type="module">import "spec-hero/app";</script>');
 await writeFile(output, html);
 console.log('Treino para abrir no navegador: '+basename(output));

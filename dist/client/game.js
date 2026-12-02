@@ -1,10 +1,10 @@
 import { RuptureAudio } from './rupture-audio.js?v=rupture01';
 import { blastAge, blastFeedback } from './rupture-fx.js?v=rupture01';
-import { Arena } from './arena.js?v=reactor-routes01';
-import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=tactical-hud01';
+import { Arena } from './arena.js?v=nexo01';
+import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
 import { weaponArt } from './weapon-art.js';
-import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=reactor-routes01';
-import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy } from './world.js?v=reactor-routes01';
+import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=nexo01';
+import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy } from './world.js?v=nexo01';
 
 const STEP = 1 / 60;
 const SEND_RATE = 1 / 30;
@@ -40,7 +40,7 @@ const tones = {
   armed:[640,930,.11,'square'], distant:[155,65,.045,'triangle'],
   crit:[1760,2350,.09,'sine'], kill:[520,1040,.22,'triangle'], ready:[440,1320,.42,'sine'], ult:[180,620,.5,'sawtooth']
 };
-const HERO_INK = { duna:'#f1a465', risco:'#8af7cf', iris:'#c5a7f6' };
+const HERO_INK = { duna:'#f1a465', risco:'#8af7cf', iris:'#c5a7f6', nexo:'#76daff' };
 
 export class Game {
   constructor({ onMenu, onFinish, onNotice, settings = () => ({}), onPause } = {}) {

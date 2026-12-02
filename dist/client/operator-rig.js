@@ -1,6 +1,6 @@
 // Positions from the source rig guide the target's joint directions.
 // Each target keeps its own attachment points and segment lengths.
-import { createOperatorSampler, hidesOperatorWeapon } from './iris-model.js?v=operator-motion01';
+import { createOperatorSampler, hidesOperatorWeapon } from './iris-model.js?v=nexo01';
 
 export const OPERATOR_JOINTS = Object.freeze({
   hips:'Bone_001', chest:'Bone_003',

@@ -59,6 +59,10 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### Nexo
+
+Nexo é um agente de reconhecimento com 220 PV. **Varredura** marca por três segundos a última posição dos oponentes visíveis a até 14 m. **Passo curto** avança na direção da mira. **Circuito de avanço** acelera a equipe num raio de 7,5 m durante sete segundos. Seu modelo Cyberish tem 20 clipes ajustados aos ossos, com prévia 3D na seleção de agentes.
+
 ### Animações compartilhadas dos agentes
 
 - Risco e Duna usam a biblioteca de clipes da Íris com ombros, cotovelos, joelhos, pés e arma articulados. Cada um conserva a sua largura de ombros e o comprimento dos próprios membros.
@@ -80,7 +84,7 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Documentos
 
-A pasta **docs** inclui o GDD e a especificação de design. Eles descrevem também os seis heróis e as ultimates planejados para a alfa. Esta versão oferece Duna, Risco e Íris, cada um com duas habilidades e uma ultimate.
+A pasta **docs** inclui o GDD e a especificação de design. Eles descrevem também os seis heróis e as ultimates planejados para a alfa. Esta versão oferece Duna, Risco, Íris e Nexo, cada um com duas habilidades e uma ultimate.
 
 ## Verificação
 

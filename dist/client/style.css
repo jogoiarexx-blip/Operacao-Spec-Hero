@@ -159,7 +159,7 @@ body.command-lobby{background:#0d121a}
 .command-lobby .deployment-actions .cta{background:#ff806b;color:#18191b;clip-path:none;min-height:52px}
 .command-lobby .deployment-actions .cta:hover:not(:disabled){background:#ff9d88}
 
-.command-lobby .room-agent-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:9px 0}
+.command-lobby .room-agent-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:9px 0}
 .command-lobby .room-agent-grid button{background:#111c29;border:1px solid #425365;overflow:hidden;padding:0 0 8px;display:grid;gap:4px;text-align:center}
 .command-lobby .room-agent-grid img{width:100%;height:74px;object-fit:cover;object-position:center 25%}
 .command-lobby .room-agent-grid .picked{border-color:var(--room-accent);box-shadow:inset 0 -2px var(--room-accent)}
@@ -358,6 +358,7 @@ body.command-lobby{background:#0d121a}
   .command-lobby .mission-panel .hero-actions .cta{grid-column:1/-1}
   .command-lobby .mission-panel .hero-actions button{min-height:43px;font-size:13px;letter-spacing:0}
   .command-lobby .agent-roster{grid-row:1;padding:8px}
+  .command-lobby .agent-roster .cards{grid-template-columns:repeat(4,minmax(0,1fr))}
   .command-lobby .agent-roster .card{height:83px}
   .command-lobby .agent-layout .operator-showcase{grid-row:2;min-height:235px}
 }
