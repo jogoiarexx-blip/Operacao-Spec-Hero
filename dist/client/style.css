@@ -381,3 +381,10 @@ body.command-lobby{background:#0d121a}
 /* Combat bloom follows the authoritative spread; ADS retains a compact reticle. */
 #game .game-ui #cross{width:var(--combat-cross,18px);height:var(--combat-cross,18px)}
 #game.ads-active .game-ui #cross{width:4px;height:4px}
+
+/* Optical overlay; HUD and pause control remain readable. */
+#game.scope-active::after{content:'';position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 50%,transparent 0,transparent 34vmin,#101820 34.4vmin,#06090c 35vmin);z-index:1}
+#game.scope-active .game-ui{z-index:2}
+#game.scope-active .game-pause{z-index:3}
+#game.scope-active .game-ui #cross{width:58px;height:58px;border-radius:0;opacity:.9;box-shadow:none;background:linear-gradient(#d8e4e2,#d8e4e2) center/1px 100% no-repeat,linear-gradient(#d8e4e2,#d8e4e2) center/100% 1px no-repeat}
+@media(min-width:900px){.buy-panel{width:min(1100px,100%)}.buy-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}

@@ -1,4 +1,4 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy, combatOf, combatSpread } from './world.js?v=combat01';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy, combatOf, combatSpread } from './world.js?v=combat02';
 
 // Difficulty applies symmetrically to both teams in solo training.
 // Versus stays on normal so the host cannot select a unilateral advantage.
@@ -40,7 +40,10 @@ export function buyWeapon(s,id,weaponId,request=0){
   p.buyResult='Adquirida: '+w.name;return true;
 }
 function botPurchase(s,p){
-  const preferred={duna:'fragment',risco:'carbine',iris:'arc',nexo:'arc'}[p.hero];
+  const baseline={duna:'fragment',risco:'carbine',iris:'arc',nexo:'arc'}[p.hero];
+  const advanced={duna:'heavy',risco:'assault',iris:'smg',nexo:'marksman'}[p.hero];
+  if(p.weaponId===advanced)return;
+  const preferred=['hard','expert'].includes(s.botDifficulty)&&p.credits>=WEAPONS[advanced].price?advanced:baseline;
   if(p.weaponId===preferred)return;
   const id=p.credits>=WEAPONS[preferred].price?preferred:p.weaponId==='service'&&p.credits>=WEAPONS.arc.price?'arc':null;
   if(id)buyWeapon(s,p.id,id);
@@ -344,7 +347,8 @@ function move(s, p, i, dt) {
   const mz = finite(i.moveZ) ? clamp(i.moveZ, -1, 1) : 0;
   const scale = Math.max(1, Math.hypot(mx, mz));
   const fast = s.effects.some(e => e.kind === 'ring' && e.team === p.team && distance(e, p) < e.radius);
-  const speed = 5.5 * (fast ? 1.35 : 1) * dt / scale;
+  const profile=combatOf(p);
+  const speed = 5.5 * (fast ? 1.35 : 1) * (profile.mobility??1) * (i.aim===true&&!p.reloadLeft?(profile.aimSpeed??1):1) * dt / scale;
   slide(p, (Math.cos(p.yaw) * mx - Math.sin(p.yaw) * mz) * speed,
     (-Math.sin(p.yaw) * mx - Math.cos(p.yaw) * mz) * speed, obstacles(s));
   if (i.jump && !p.pressed.jump && p.y <= EPS) p.vy = 5.6;
@@ -836,7 +840,7 @@ function botInput(s, p) {
     i.pitch=Math.atan2((foe.y||0)+1.15-p.y-EYE,Math.max(.01,distance(p,foe)))+error*.35;
     if(i.moveZ){i.moveZ=Math.cos(heading-i.yaw);i.moveX=-Math.sin(heading-i.yaw);}
     i.fire=visible(p,foe,solids);
-    i.aim=i.fire&&distance(p,foe)>12;
+    i.aim=i.fire&&(p.weaponId==='marksman'||distance(p,foe)>12);
     i.pitch-=p.recoilPitch||0;
   }
   i.reload=!i.interact&&(!p.ammo||(!foe&&p.ammo<=Math.floor(weapon.ammo*.35)));

@@ -1,10 +1,10 @@
 import { RuptureAudio } from './rupture-audio.js?v=rupture01';
 import { blastAge, blastFeedback } from './rupture-fx.js?v=rupture01';
-import { Arena } from './arena.js?v=combat01';
+import { Arena } from './arena.js?v=combat02';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
-import { weaponArt } from './weapon-art.js';
-import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=combat01';
-import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread } from './world.js?v=combat01';
+import { weaponArt } from './weapon-art.js?v=combat02';
+import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=combat02';
+import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread } from './world.js?v=combat02';
 
 const STEP = 1 / 60;
 const SEND_RATE = 1 / 30;
@@ -34,6 +34,7 @@ function keyName(code) {
   return escape(names[code] || String(code).replace(/^(Key|Digit)/,''));
 }
 const tones = {
+  smg:[360,120,0.065,"square"],assault:[240,65,0.09,"sawtooth"],marksman:[110,36,0.23,"triangle"],heavy:[180,48,0.1,"sawtooth"],
   service:[430,125,.08,'triangle'], arc:[780,190,.12,'triangle'], fragment:[125,39,.16,'sawtooth'], carbine:[290,75,.075,'square'],
   duna:[147,44,.13,'sawtooth'], risco:[360,95,.065,'square'], iris:[680,160,.11,'triangle'],
   hit:[950,1410,.075,'sine'], harm:[160,68,.14,'triangle'], reload:[440,700,.1,'triangle'],
@@ -219,7 +220,7 @@ export class Game {
 
   clearInput() {
     this.keys.clear(); this.taps.clear();
-    this.ads=0;this.ui.game.classList.remove('ads-active');
+    this.ads=0;this.ui.game.classList.remove('ads-active','scope-active');
     this.drag = false; this.lastPointer = null;
   }
 
@@ -507,6 +508,7 @@ export class Game {
     this.ads=this.reduceMotion?target:this.ads+(target-this.ads)*(1-Math.exp(-Math.max(0,dt)*18));
     if(Math.abs(target-this.ads)<.005)this.ads=target;
     this.ui.game.classList.toggle('ads-active',this.ads>.65);
+    this.ui.game.classList.toggle('scope-active',me.alive&&me.weaponId==='marksman'&&this.ads>=.85&&!this.shopping&&!this.paused);
     this.renderer.render(viewState,this.localId,{yaw:this.yaw,pitch:this.pitch,reduceMotion:this.reduceMotion,ads:this.ads},dt);
     const local=viewState.players.find(p=>p.id===me.id);
     this.coreAudio?.update(viewState,local,this.settings()?.muted,this.paused);

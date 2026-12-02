@@ -1,11 +1,11 @@
 import { OperatorRetarget } from './operator-rig.js?v=nexo01';
 import { blastAge, blastFeedback, corePulse, WebGLBlast, CanvasBlast } from './rupture-fx.js?v=rupture01';
-import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf } from './world.js?v=combat01';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf } from './world.js?v=combat02';
 import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js?v=iris-apply01';
 
 import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=nexo01';
-import { WEAPON_ART } from './weapon-art.js';
-import { preloadIris, hasOperatorModel, attachOperatorModel, tickOperatorModel, releaseOperatorModel, OperatorViewMotion } from './iris-model.js?v=nexo01';
+import { WEAPON_ART } from './weapon-art.js?v=combat02';
+import { preloadIris, hasOperatorModel, attachOperatorModel, tickOperatorModel, releaseOperatorModel, OperatorViewMotion } from './iris-model.js?v=combat02';
 
 const T = window.THREE;
 const CORE_INKS = Array.from({length:17}, (_, i) => '#ff'+(48+10*i).toString(16)+'41');
@@ -487,7 +487,7 @@ function weapon(a,id) {
     }
     return a.gears.get('weapon-'+color);
   };
-  const widths={service:[.115,.126,.104,.108,.096,.024],arc:[.164,.176,.181,.114,.12,.10,.027],fragment:[.14,.235,.246,.25,.17,.13,.19,.13,.026],carbine:[.11,.115,.17,.15,.091,.11,.12,.125,.183,.125,.026]};
+  const widths={service:[.115,.126,.104,.108,.096,.024],arc:[.164,.176,.181,.114,.12,.10,.027],fragment:[.14,.235,.246,.25,.17,.13,.19,.13,.026],carbine:[.11,.115,.17,.15,.091,.11,.12,.125,.183,.125,.026],smg:[.10,.16,.12,.08,.11,.13,.17,.07,.02],assault:[.11,.17,.14,.08,.09,.11,.13,.17,.07,.02],marksman:[.11,.14,.085,.10,.11,.10,.10,.105,.07,.02],heavy:[.16,.25,.21,.17,.12,.23,.26,.22,.09,.025]};
   art.parts.forEach(([color,pts],i)=>{
     // Sight markers are built separately as an open notch, not as a solid plate.
     if(i>=art.parts.length-2)return;
@@ -507,10 +507,11 @@ function weapon(a,id) {
   }else if(id==='fragment'){
     for(let i=0;i<4;i++)detail('dark',150+i*13,35,.028,.028,.126);
     for(const side of [-1,1])box('orange',side*.127,up(55),-forward(148),.02,.10,.24);
-  }else{
+  }else if(id==='carbine'){
     for(let i=0;i<5;i++)detail('trim',165+i*12,50,.025,.022,.084);
     for(const side of [-1,1])box('lime',side*.095,up(50),-forward(113),.012,.055,.085,0,0,.15);
   }
+  if(['smg','assault','marksman','heavy'].includes(id))for(let i=0;i<4;i++)detail('trim',160+i*13,48,.022,.022,id==='heavy'?.13:.085);
   // The sight has an open center, aligned to the existing ADS camera.
   const rear=forward(pistol?73:112),sight=art.sight;
   for(const side of [-1,1])box('steel',side*.052,sight-.018,-rear,.023,.05,.038);
@@ -1075,7 +1076,7 @@ export class Arena {
     const gl=this.renderer,post=QUALITY[this.qualityKey].bloom&&this.post;
     if(post){const size=gl.getDrawingBufferSize(new T.Vector2());post.setSize(size.x,size.y);}
     gl.setRenderTarget(post?post.scene:null);
-    gl.clear();gl.render(this.scene,this.camera);gl.clearDepth();gl.render(this.weaponScene,this.weaponCamera);
+    gl.clear();gl.render(this.scene,this.camera);gl.clearDepth();if(model!=='marksman'||ads<.85)gl.render(this.weaponScene,this.weaponCamera);
     if(post){
       const max=HEROES[local.hero]?.hp||200, low=local.alive?clamp(1-local.hp/max/.35,0,1):0;
       const heat=!view.reduceMotion&&age<1.65?Math.exp(-age*2.7)*
@@ -1389,7 +1390,7 @@ class DeckView {
       g.fillStyle=a.col;g.beginPath();a.flat.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();
     }
     for(const marker of markers)this.objectiveLabel(marker);
-    if(p.alive)this.gun(p,state,time,reduced,ads,operatorPose);
+    if(p.alive&&(p.weaponId!=='marksman'||ads<.85))this.gun(p,state,time,reduced,ads,operatorPose);
   }
   dispose(){this.fixed.length=0;this.inks.clear();this.blast=null;this.polys=[];this.overlay?.remove();}
 }

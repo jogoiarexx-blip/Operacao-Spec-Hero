@@ -1,4 +1,4 @@
-import { weaponOf } from './world.js?v=rupture01';
+import { weaponOf } from './world.js?v=combat02';
 
 // Iris: original Meshy GLB, loaded once. Visual-only animation; simulation stays authoritative.
 const LOOPS = new Set(['idle','walk','run','backpedal','left','right','aim','showcase']);
@@ -442,7 +442,7 @@ function advanceIris(v,p,state,dt,motion,reduced,dead){
   const interaction=state.interact?.id===p.id?state.interact:null;
   const interact=interaction?.kind || (state.gate?.operator===p.id?'interact':'');
   animate(v,{...motion,dead,retrigger,airborne,land:v.landLeft>0,cast:v.castLeft>0?v.cast:'',
-    reload:p.reloadLeft>0,reloadLeft:p.reloadLeft,reloadDuration:weaponOf(p).reload,aim:motion.aim??!!p.aim,longGun:p.weaponId==='carbine'||p.weaponId==='fragment',
+    reload:p.reloadLeft>0,reloadLeft:p.reloadLeft,reloadDuration:weaponOf(p).reload,aim:motion.aim??!!p.aim,longGun:['carbine','fragment','smg','assault','marksman','heavy'].includes(p.weaponId),
     fire:state.tick-(p.shotTick??-1000)<12,hit:state.tick-(p.damageTick??-1000)<13,
     interact,progress:interaction?.progress,pitch:p.pitch||0},dt,reduced);
 }
