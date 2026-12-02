@@ -4,7 +4,7 @@ import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNorma
 
 import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=vector02';
 import { WEAPON_ART } from './weapon-art.js';
-import { preloadIris, attachIris, tickIris, releaseIris } from './iris-model.js?v=iris01';
+import { preloadIris, attachIris, tickIris, releaseIris } from './iris-model.js?v=iris-motion01';
 
 const T = window.THREE;
 const CORE_INKS = Array.from({length:17}, (_, i) => '#ff'+(48+10*i).toString(16)+'41');
@@ -781,9 +781,14 @@ export class Arena {
       this.seen.set(p.id,{alive:p.alive,x:o.position.x,z:o.position.z});
       if(!p.alive){
         if(p.hero==='iris'&&o.userData.irisModel&&this.players.has(o)){
-          if(was?.alive)o.userData.deathLeft=.72;
+          if(was?.alive)o.userData.deathLeft=.92;
           o.userData.deathLeft=Math.max(0,(o.userData.deathLeft||0)-dt);
-          if(o.userData.deathLeft>0){o.userData.plate.visible=false;tickIris(o,p,state,dt,0,reduced,true);shown.add(o);}
+          if(o.userData.deathLeft>0){
+            o.userData.plate.visible=false;
+            o.position.set(p.x,p.y||0,p.z);
+            tickIris(o,p,state,dt,{},reduced,true);
+            shown.add(o);
+          }
         }
         if(!o.userData.irisModel && state.detonation?.tick===p.damageTick &&
             this.players.has(o) && blastAge(state)<.85){
@@ -816,7 +821,14 @@ export class Arena {
       o.userData.torso.position.y=Math.sin(walk.pace*2)*amplitude*.022;
       if(p.hero==='iris'&&!o.userData.irisFailed){
         if(!o.userData.irisModel)attachIris(o,ally);
-        if(o.userData.irisModel)tickIris(o,p,state,dt,snap?0:Math.min(7,prev.distanceTo(o.position)/Math.max(dt,.001)),reduced);
+        if(o.userData.irisModel){
+          const dx=o.position.x-prev.x,dz=o.position.z-prev.z;
+          const yaw=p.yaw||0, sine=Math.sin(yaw),cosine=Math.cos(yaw), seconds=Math.max(dt,.001);
+          tickIris(o,p,state,dt,{
+            speed:snap?0:Math.min(7,Math.hypot(dx,dz)/seconds),
+            side:(dx*cosine-dz*sine)/seconds,forward:(-dx*sine-dz*cosine)/seconds
+          },reduced);
+        }
       }
     }
     for(const o of this.players.keys())if(!shown.has(o)){this.scene.remove(o);this.players.delete(o);}

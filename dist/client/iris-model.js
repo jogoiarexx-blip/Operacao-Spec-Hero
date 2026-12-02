@@ -1,15 +1,43 @@
+import { weaponOf } from './world.js?v=rupture01';
+
 // Iris: original Meshy GLB, loaded once. Visual-only animation; simulation stays authoritative.
-export function chooseIrisAction({dead=false,airborne=false,cast='',reload=false,interact=false,fire=false,hit=false,speed=0}={}){
-    if(dead)return 'death';if(airborne)return 'jump';if(cast)return cast;
-    if(reload)return 'reload';if(interact)return 'interact';if(fire)return 'fire';if(hit)return 'hit';
-    return speed>4.05?'run':speed>.25?'walk':'idle';
+const LOOPS = new Set(['idle','walk','run','backpedal','left','right','aim','showcase']);
+const MOVEMENT = new Set(['walk','run','backpedal','left','right']);
+const UNARMED = new Set(['heal','ring','surge','plant','defuse','interact','death','showcase']);
+export const IRIS_MOTIONS = Object.freeze({
+  idle:'Repouso', walk:'Caminhada', run:'Corrida', backpedal:'Recuo', left:'Passo lateral esquerdo',
+  right:'Passo lateral direito', aim:'Mira', jump:'Salto', land:'Aterrissagem', fire:'Disparo',
+  reload:'Recarga', heal:'Elo vital', ring:'Anel de fluxo', surge:'Maré vital', plant:'Instalar Núcleo',
+  defuse:'Neutralizar Núcleo', interact:'Interagir', hit:'Impacto', death:'Eliminação', showcase:'Apresentação'
+});
+export function chooseIrisAction({dead=false,airborne=false,land=false,cast='',reload=false,
+  interact=false,fire=false,hit=false,aim=false,speed=0,forward=0,side=0}={}){
+  if(dead)return 'death';
+  if(airborne)return 'jump';
+  if(cast)return cast;
+  if(reload)return 'reload';
+  if(interact)return typeof interact==='string'?interact:'interact';
+  if(fire)return 'fire';
+  if(hit)return 'hit';
+  if(land)return 'land';
+  if(speed>.25){
+    if(Math.abs(side)>Math.abs(forward)*1.1)return side>0?'right':'left';
+    if(forward<-.28)return 'backpedal';
+    return speed>4.05?'run':'walk';
   }
+  return aim?'aim':'idle';
+}
 
 export function clipKind(name){
-    const s=String(name||'').toLowerCase().replace(/[^a-z0-9]+/g,' ');
-    const rules=[['death',/death|dying|dead|defeat/],['surge',/ultimate|surge|super/],['heal',/heal|support/],['ring',/cast|spell|ability|skill/],['reload',/reload/],['fire',/shoot|fire|attack/],['interact',/interact|pickup|plant/],['hit',/hitreact|hit react|damage|hurt/],['jump',/jump|airborne|leap/],['run',/run|sprint|jog/],['walk',/walk|strafe/],['idle',/idle|breath|stand|rest/]];
-    return rules.find(([,r])=>r.test(s))?.[0]||null;
-  }
+  const s=String(name||'').toLowerCase().replace(/[^a-z0-9]+/g,' ');
+  const rules=[['death',/death|dying|dead|defeat/],['surge',/ultimate|surge|super/],['heal',/heal|support/],
+    ['ring',/ring|cast|spell|ability|skill/],['reload',/reload/],['fire',/shoot|fire|attack/],
+    ['defuse',/defuse|disarm/],['plant',/plant/],['interact',/interact|pickup/],
+    ['hit',/hitreact|hit react|^hit$|damage|hurt/],['jump',/jump|airborne|leap/],['land',/land/],
+    ['backpedal',/backpedal|backward/],['left',/strafe ?left/],['right',/strafe ?right/],
+    ['run',/run|sprint|jog/],['walk',/walk|strafe/],['aim',/aim|ads/],['showcase',/showcase/],['idle',/idle|breath|stand|rest/]];
+  return rules.find(([,r])=>r.test(s))?.[0]||null;
+}
 
 export function skinWeights(point,segments){
     const [x,y,z]=point;
@@ -33,6 +61,9 @@ export function skinWeights(point,segments){
 
 const HEIGHT=1.78;
 const MODEL='assets/iris.glb';
+const MOTION='assets/iris-motion.glb?v=iris-motion01';
+const MOUNT='IrisWeaponMount';
+const wristBone='Bone_024';
 const T=()=>window.THREE;
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 let template=null, loading=null;
@@ -55,6 +86,15 @@ const cleanName=name=>String(name).toLowerCase().replace(/[^a-z0-9]/g,'').replac
 function resolveBones(root){
   const all=[];root.traverse(o=>{if(o.isBone)all.push(o);});
   const result={};
+  const named=Object.fromEntries(all.map(b=>[b.name,b]));
+  if(named.Bone_024 && named.Bone_019 && named.Bone_013 && named.Bone_008){
+    const meshRig={hips:1,spine:5,chest:3,neck:17,upperArmL:21,forearmL:20,handL:19,
+      upperArmR:26,forearmR:25,handR:24,thighL:10,shinL:9,footL:8,thighR:15,shinR:14,footR:13};
+    return Object.fromEntries(Object.entries(meshRig).flatMap(([part,index])=>{
+      const bone=named['Bone_'+String(index).padStart(3,'0')];
+      return bone?[[part,bone]]:[];
+    }));
+  }
   for(const [key,aliases] of Object.entries(partNames)){
     const direct=all.find(b=>cleanName(b.name)===cleanName(key));
     const exact=all.find(b=>aliases.includes(cleanName(b.name)));
@@ -154,13 +194,19 @@ function stripRootMotion(clip){
 export function preloadIris(){
   if(loading)return loading;
   const th=T();if(!th?.GLTFLoader||!th?.SkeletonUtils)return Promise.resolve(null);
-  loading=new Promise((resolve,reject)=>{
-    const url=window.__SPEC_IRIS_GLB__||new URL(MODEL,document.baseURI).href;
-    new th.GLTFLoader().load(url,resolve,undefined,reject);
-  }).then(gltf=>{
+  const loader=new th.GLTFLoader();
+  const load=(embedded,path)=>loader.loadAsync(embedded||new URL(path,document.baseURI).href);
+  const motions=load(window.__SPEC_IRIS_MOTION_GLTF__,MOTION).catch(error=>{warn(error);return null;});
+  loading=Promise.all([load(window.__SPEC_IRIS_GLB__,MODEL),motions]).then(([gltf,motion])=>{
     let root=normalize(gltf.scene),skinned=false;
     root.traverse(o=>{if(o.isSkinnedMesh)skinned=true;});
     const clips=(gltf.animations||[]).map(stripRootMotion);
+    const wrist=root.getObjectByName(wristBone);
+    if(skinned && motion && wrist && root.getObjectByName('SmartRigArmature')){
+      if(!root.getObjectByName(MOUNT)){const mount=new th.Object3D();mount.name=MOUNT;wrist.add(mount);}
+      // These local rig poses include small pelvis offsets for foot contact. The actor root stays under simulation control.
+      clips.push(...motion.animations);
+    }
     let binding=skinned?'original-rig':'model-motion';
     if(!skinned&&!clips.length){
       const rig=autoSkin(root);
@@ -215,7 +261,7 @@ function makeInstance(ally=true,preview=false){
     marker=new th.Group();const mat=new th.MeshBasicMaterial({color:ally?0xc8f557:0xff8d68});
     for(const z of [-.205,.205]){const m=new th.Mesh(new th.BoxGeometry(.18,.045,.025),mat);m.position.set(0,1.38,z);marker.add(m);}root.add(marker);
   }
-  return {root,model,mixer,actions,parts,weapon,marker,preview,binding:template.binding,kind:null,action:null,time:0,gait:0,speed:0,castLeft:0,cast:'',last:null};
+  return {root,model,mixer,actions,parts,weapon,marker,mount:model.getObjectByName(MOUNT),preview,binding:template.binding,kind:null,action:null,time:0,gait:0,speed:0,castLeft:0,cast:'',last:null};
 }
 function poseBone(part,x,y,z,alpha){
   if(!part)return;
@@ -227,9 +273,9 @@ function poseBone(part,x,y,z,alpha){
 }
 function procedural(v,kind,dt,speed,clock,pitch,reduced){
   const th=T(),alpha=1-Math.exp(-dt*14),walk=clamp(speed/4.7),phase=v.gait;
-  const move=kind==='walk'||kind==='run'||walk>.12;
+  const move=MOVEMENT.has(kind)||walk>.12;
   const stride=Math.sin(phase)*walk*(kind==='run'?.68:.53);
-  const aim=['fire','reload','interact'].includes(kind);
+  const aim=['aim','fire','reload','interact','plant','defuse'].includes(kind);
   const cast=['heal','ring','surge'].includes(kind);
   const bounce=reduced?0:Math.sin(clock*2.3)*.012+Math.abs(Math.sin(phase))*walk*.035;
   const posture=kind==='jump'?.14:move?.07:0;
@@ -272,23 +318,44 @@ function animate(v,input,dt,reduced=false){
     v.kind=kind;v.time=0;
     if(next){
       next.reset().setEffectiveWeight(1).setEffectiveTimeScale(1);
-      const once=['death','jump','reload','hit','fire','ring','surge','interact'].includes(kind);
-      next.setLoop(once?T().LoopOnce:T().LoopRepeat,once?1:Infinity);next.clampWhenFinished=once;next.play();
-      if(old&&old!==next)old.crossFadeTo(next,.16,false);else next.fadeIn(.12);
+      const loop=LOOPS.has(kind)||kind==='interact';
+      next.setLoop(loop?T().LoopRepeat:T().LoopOnce,loop?Infinity:1);
+      next.clampWhenFinished=!loop;
+      next.play();
+      const blend=['fire','jump','land','hit','death'].includes(kind)?.075:.15;
+      if(old&&old!==next)old.crossFadeTo(next,blend,false);else next.fadeIn(blend);
       v.action=next;
     }else{v.mixer.stopAllAction();v.action=null;}
   }
   if(input.retrigger&&kind==='fire'&&v.time>0){v.time=0;if(v.action)v.action.reset().play();}
   v.time+=dt;
   if(v.action){
-    if(kind==='walk'||kind==='run')v.action.timeScale=clamp(v.speed/(kind==='run'?5:2.8),.65,1.45);
+    if(MOVEMENT.has(kind))v.action.timeScale=clamp(v.speed/(kind==='run'?5:2.8),.65,1.45);
+    if(kind==='reload' && input.reloadDuration>0){
+      const length=v.action.getClip().duration;
+      v.action.timeScale=length/input.reloadDuration;
+      v.action.time=Math.max(0,length*(1-input.reloadLeft/input.reloadDuration)-dt*v.action.timeScale);
+    }
+    if((kind==='plant'||kind==='defuse') && Number.isFinite(input.progress)){
+      v.action.paused=false;
+      v.action.timeScale=0;
+      v.action.time=input.progress*v.action.getClip().duration;
+    }
     v.mixer.update(dt);
     v.model.position.y*=Math.exp(-dt*10);v.model.rotation.x*=Math.exp(-dt*10);v.model.rotation.z*=Math.exp(-dt*10);
   }else procedural(v,kind,dt,v.speed,v.clock,input.pitch||0,reduced);
   // The separate prop follows the wrist; it never controls aim or collision.
-  v.weapon.visible=!input.dead&&!['heal','ring','surge','interact'].includes(kind)&&(!v.preview||['fire','reload'].includes(kind));
+  v.weapon.visible=!input.dead&&!UNARMED.has(kind)&&(!v.preview||['aim','fire','reload'].includes(kind));
   if(v.marker)v.marker.visible=!input.dead;
-  if(v.weapon.visible){
+  if(v.weapon.visible)v.weapon.scale.setScalar(input.longGun?.77:.54);
+  if(v.weapon.visible && v.mount && v.action){
+    // The keyed socket lives in model space. Convert back to the actor's local space after blending.
+    v.root.updateMatrixWorld(true);
+    v.root.worldToLocal(v.mount.getWorldPosition(v.weapon.position));
+    v.root.getWorldQuaternion(v.weapon.quaternion).invert();
+    v.mount.getWorldQuaternion(v.socketRotation ||= new (T().Quaternion)());
+    v.weapon.quaternion.multiply(v.socketRotation);
+  }else if(v.weapon.visible){
     const th=T(),hand=v.parts.handR?.bone;
     v.root.updateMatrixWorld(true);
     const pos=hand?v.root.worldToLocal(hand.getWorldPosition(new th.Vector3())):new th.Vector3(.21,1.12,-.19);
@@ -312,24 +379,39 @@ export function attachIris(actor,ally){
     actor.userData.irisModel=v;return v;
   }catch(e){warn(e);actor.userData.irisFailed=true;return null;}
 }
-export function tickIris(actor,p,state,dt,speed,reduced=false,dead=false){
+export function tickIris(actor,p,state,dt,motion={},reduced=false,dead=false){
   if(actor.userData.irisFailed)return false;
-  const v=actor.userData.irisModel||attachIris(actor,p.team===state.players.find(x=>x.id===p.id)?.team);
+  const v=actor.userData.irisModel;
   if(!v)return false;
-  const old=v.last, same=old?.round===state.round&&old?.alive===p.alive;
-  if(!same){v.castLeft=0;v.cast='';if(p.alive&&old&&!old.alive){v.model.position.set(0,0,0);v.model.rotation.set(0,0,0);}}
+  const old=v.last, sameRound=old?.round===state.round, same=sameRound&&old.alive===p.alive;
+  const airborne=(p.y||0)>.06;
+  if(!same){
+    v.castLeft=0;v.cast='';v.landLeft=0;
+    if(p.alive && old){
+      v.mixer.stopAllAction();v.action=null;v.kind=null;v.speed=0;
+      v.model.position.set(0,0,0);v.model.rotation.set(0,0,0);
+    }
+  }
+  const castEffect=state.effects?.find(e=>e.owner===p.id && e.kind==='surge');
   if(same&&p.alive){
-    if(p.cd1>(old.cd1||0)+.1){v.cast='heal';v.castLeft=.75;}
-    if(p.cd2>(old.cd2||0)+.1){v.cast='ring';v.castLeft=.85;}
-    if(p.ultimateUsed&&!old.ultimateUsed){v.cast='surge';v.castLeft=1.2;}
+    if(p.cd1>(old.cd1||0)+.1){v.cast='heal';v.castLeft=.56;}
+    if(p.cd2>(old.cd2||0)+.1){v.cast='ring';v.castLeft=.65;}
+    if((castEffect && castEffect.id!==old.surgeId)||(p.ultimateUsed&&!old.ultimateUsed)){
+      v.cast='surge';v.castLeft=.98;
+    }
+    if(old.airborne&&!airborne)v.landLeft=.24;
   }
   const retrigger=!!same&&p.shotTick>=0&&p.shotTick!==old.shotTick;
-  v.last={round:state.round,alive:p.alive,cd1:p.cd1,cd2:p.cd2,ultimateUsed:p.ultimateUsed,shotTick:p.shotTick};
+  v.last={round:state.round,alive:p.alive,airborne,cd1:p.cd1,cd2:p.cd2,ultimateUsed:p.ultimateUsed,
+    surgeId:castEffect?.id,shotTick:p.shotTick};
   v.castLeft=Math.max(0,v.castLeft-dt);
-  const heal=state.effects?.some(e=>e.kind==='heal'&&e.owner===p.id);
-  const surge=state.effects?.some(e=>e.kind==='surge'&&e.owner===p.id);
-  const cast=surge?'surge':heal?'heal':v.castLeft>0?v.cast:'';
-  animate(v,{dead,retrigger,speed:dead?0:speed,airborne:(p.y||0)>.07,cast,reload:p.reloadLeft>0,fire:state.tick-(p.shotTick??-1000)<9,hit:state.tick-(p.damageTick??-1000)<9,interact:state.interact?.id===p.id||state.gate?.operator===p.id,pitch:p.pitch||0},dt,reduced);
+  v.landLeft=Math.max(0,(v.landLeft||0)-dt);
+  const interaction=state.interact?.id===p.id?state.interact:null;
+  const interact=interaction?.kind || (state.gate?.operator===p.id?'interact':'');
+  animate(v,{...motion,dead,retrigger,airborne,land:v.landLeft>0,cast:v.castLeft>0?v.cast:'',
+    reload:p.reloadLeft>0,reloadLeft:p.reloadLeft,reloadDuration:weaponOf(p).reload,aim:!!p.aim,longGun:p.weaponId==='carbine'||p.weaponId==='fragment',
+    fire:state.tick-(p.shotTick??-1000)<12,hit:state.tick-(p.damageTick??-1000)<13,
+    interact,progress:interaction?.progress,pitch:p.pitch||0},dt,reduced);
   return true;
 }
 export function releaseIris(actor){
@@ -353,18 +435,19 @@ export function mountIrisPreview(host,{reduced=false}={}){
       stage=new th.Mesh(new th.CircleGeometry(.68,48),new th.MeshStandardMaterial({color:0x344052,roughness:.55}));stage.rotation.x=-Math.PI/2;stage.position.y=-.015;scene.add(stage);
       camera.position.set(1.15,1.18,-3.55);camera.lookAt(0,.91,0);
       instance=makeInstance(true,true);scene.add(instance.root);
-      status.textContent=model.binding==='original-rig'?'Modelo 3D · rig original':model.binding==='automatic-rig'?'Modelo 3D · rig automático (prévia)':'Modelo 3D · animação de corpo';
-      let prev=performance.now(),lastW=0,lastH=0;
+      status.textContent=model.clips.length?model.clips.length+' animações · rig original':model.binding==='original-rig'?'Modelo 3D · rig original':model.binding==='automatic-rig'?'Modelo 3D · rig automático (prévia)':'Modelo 3D · animação de corpo';
+      let prev=performance.now(),lastW=0,lastH=0,selected=null;
       const draw=now=>{
         if(stopped||!host.isConnected){stop();return;}
         const dt=Math.min(.05,Math.max(.001,(now-prev)/1000));prev=now;
         const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);
         if(w!==lastW||h!==lastH){lastW=w;lastH=h;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
         const kind=select.value;
-        const cycle={jump:1.1,fire:.55,reload:2.4,ring:1.65,surge:2.2,hit:1.1,death:2};
+        if(kind!==selected){selected=kind;instance.root.rotation.y=0;}
+        const cycle={jump:1.1,land:.9,fire:.55,reload:1.8,heal:1.2,ring:1.4,surge:1.7,plant:1.8,defuse:1.8,interact:1.6,hit:1.1,death:2};
         if(instance.kind===kind&&cycle[kind]&&instance.time>cycle[kind]){instance.kind=null;instance.action?.stop();instance.action=null;instance.model.position.set(0,0,0);instance.model.rotation.set(0,0,0);}
-        animate(instance,{override:kind,dead:kind==='death',speed:kind==='run'?5:kind==='walk'?2.8:0,pitch:0},dt,reduced);
-        if(kind==='jump')instance.root.position.y=Math.max(0,Math.sin(instance.time*5))*.26;else instance.root.position.y=0;
+        animate(instance,{override:kind,dead:kind==='death',speed:kind==='run'?5:MOVEMENT.has(kind)?2.8:0,pitch:0},dt,reduced);
+        if(kind==='jump')instance.root.position.y=Math.sin(Math.PI*clamp(instance.time/.7))*.28;else instance.root.position.y=0;
         if(!reduced&&kind==='idle')instance.root.rotation.y+=dt*.34;
         renderer.render(scene,camera);frame=requestAnimationFrame(draw);
       };

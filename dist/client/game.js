@@ -1,9 +1,9 @@
 import { RuptureAudio } from './rupture-audio.js?v=rupture01';
 import { blastAge, blastFeedback } from './rupture-fx.js?v=rupture01';
-import { Arena } from './arena.js?v=rupture01';
+import { Arena } from './arena.js?v=iris-motion01';
 import { updateHudFX, clearHudFX } from './specfx.js?v=vector02';
 import { weaponArt } from './weapon-art.js';
-import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=rupture01';
+import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=iris-motion01';
 import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy } from './world.js?v=rupture01';
 
 const STEP = 1 / 60;
@@ -298,6 +298,7 @@ export class Game {
     const data = {seq:++this.seq, yaw:this.yaw, pitch:this.pitch, moveX:+held('right')-held('left'), moveZ:+held('forward')-held('back')};
     for (const action of ACTIONS) data[action] = used(this.bindings[action]);
     data.fire ||= used('Enter');
+    data.aim=held('aim')&&!this.paused&&!this.shopping;
     data.ping ||= used('KeyG') && !this.bindingKeys.has('KeyG');
     data.skill1 ||= this.bindings.skill1 === 'ShiftLeft' && used('ShiftRight');
     if (this.pendingHero) data.hero = this.pendingHero;

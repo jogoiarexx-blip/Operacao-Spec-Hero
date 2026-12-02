@@ -1,5 +1,5 @@
-import { Game } from './game.js?v=rupture01';
-import { mountIrisPreview } from './iris-model.js?v=iris01';
+import { Game } from './game.js?v=iris-motion01';
+import { IRIS_MOTIONS, mountIrisPreview } from './iris-model.js?v=iris-motion01';
 let closeIrisPreview=null;
 import { weaponArt } from './weapon-art.js';
 import { RoomNet } from './net.js?v=versus01';
@@ -149,7 +149,7 @@ function ops(id=hero){
  const x=roles[id],h=HEROES[id];dialog('ops','OPERADORES','<div class="oph"><img src="'+id+'.webp" alt=""><div><div class="kicker">'+x.role+'</div><h2>'+h.name.toUpperCase()+'</h2><p>'+h.hp+' PV · Armamento selecionado na partida'+'</p></div></div><ul class="abilities">'+h.skills.map((sk,i)=>'<li><kbd>'+(i===0?'Shift':'Q')+'</kbd> <b>'+sk+'</b> · '+x.skills[i]+'</li>').join('')+'</ul><div class="btnrow">'+Object.keys(roles).map(k=>'<button class="quiet" data-op="'+k+'">'+HEROES[k].name+'</button>').join('')+'</div><div class="btnrow">'+btn('equip','Voltar',true)+'</div>');
  if(id==='iris'){
    const preview=document.createElement('section');preview.style.cssText='margin:14px 0;background:radial-gradient(ellipse at center,#34405c,#121b2a 70%);border:1px solid #566474;border-radius:8px;overflow:hidden;padding:10px;';
-   preview.innerHTML='<label for="irisMotion">Prévia 3D · animação</label><select id="irisMotion" style="width:100%;margin:5px 0"><option value="idle">Repouso</option><option value="walk">Caminhada</option><option value="run">Corrida</option><option value="jump">Salto</option><option value="fire">Disparo</option><option value="reload">Recarga</option><option value="heal">Elo vital</option><option value="ring">Anel de fluxo</option><option value="surge">Maré vital</option><option value="hit">Impacto</option><option value="death">Eliminação</option></select><canvas aria-label="Modelo 3D animado da Íris" style="display:block;width:100%;height:300px"></canvas><p class="smallnote" data-iris-status role="status">Carregando modelo 3D...</p>';
+   preview.innerHTML='<label for="irisMotion">Prévia 3D · animação</label><select id="irisMotion" style="width:100%;margin:5px 0">'+Object.entries(IRIS_MOTIONS).map(([action,label])=>'<option value="'+action+'">'+label+'</option>').join('')+'</select><canvas aria-label="Modelo 3D animado da Íris" style="display:block;width:100%;height:300px"></canvas><p class="smallnote" data-iris-status role="status">Carregando modelo 3D...</p>';
    $('modalContent').querySelector('.oph').insertAdjacentElement('afterend',preview);
    closeIrisPreview=mountIrisPreview(preview,{reduced:options.reduceMotion});
  }

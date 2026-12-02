@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {chooseIrisAction,clipKind,skinWeights} from '../dist/client/iris-model.js';
+import {chooseIrisAction,clipKind,skinWeights,IRIS_MOTIONS} from '../dist/client/iris-model.js';
 test('action priorities preserve death, jump, healing, reload and locomotion',()=>{
  assert.equal(chooseIrisAction({dead:true,fire:true}),'death');
  assert.equal(chooseIrisAction({airborne:true,cast:'heal'}),'jump');
@@ -9,6 +9,13 @@ test('action priorities preserve death, jump, healing, reload and locomotion',()
  assert.equal(chooseIrisAction({speed:5}),'run');
  assert.equal(chooseIrisAction({speed:2}),'walk');
  assert.equal(chooseIrisAction({speed:0}),'idle');
+ assert.equal(chooseIrisAction({speed:4,side:3,forward:1}),'right');
+ assert.equal(chooseIrisAction({speed:4,side:-3,forward:1}),'left');
+ assert.equal(chooseIrisAction({speed:4,forward:-3}),'backpedal');
+ assert.equal(chooseIrisAction({aim:true}),'aim');
+ assert.equal(chooseIrisAction({land:true,speed:5}),'land');
+ assert.equal(chooseIrisAction({interact:'plant',aim:true}),'plant');
+ assert.equal(chooseIrisAction({interact:'defuse'}),'defuse');
 });
 test('maps native animation clip names without guessing unknown names',()=>{
  assert.equal(clipKind('Armature|Mixamo.com|Running'),'run');
@@ -38,4 +45,26 @@ test('the served GLB is the exact original asset with a valid glTF 2 container',
  const json=JSON.parse(model.toString('utf8',20,20+jsonLength));
  assert.ok(json.meshes?.length>0);
  console.log('Iris GLB:',{skins:json.skins?.length||0,animations:(json.animations||[]).map(x=>x.name),extensions:json.extensionsUsed||[]});
+});
+
+test('the animation GLB covers each preview state and only targets the original rig and wrist socket',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const assets=new URL('../dist/client/assets/',import.meta.url);
+ const get=async name=>{
+   const bytes=await readFile(new URL(name,assets));
+   assert.equal(bytes.readUInt32LE(8),bytes.length);
+   return JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
+ };
+ const [rig,motion]=await Promise.all([get('iris.glb'),get('iris-motion.glb')]);
+ assert.equal(motion.meshes,undefined);
+ assert.equal(motion.images,undefined);
+ assert.deepEqual(motion.animations.map(a=>clipKind(a.name)).sort(),Object.keys(IRIS_MOTIONS).sort());
+ for(const clip of motion.animations){
+   const sockets=clip.channels.filter(({target})=>motion.nodes[target.node].name==='IrisWeaponMount');
+   assert.equal(sockets.length,2);
+   for(const {target} of clip.channels){
+     assert.ok(target.node===rig.nodes.length || motion.nodes[target.node].name===rig.nodes[target.node].name);
+     assert.ok(target.path==='rotation'||target.path==='translation');
+   }
+ }
 });

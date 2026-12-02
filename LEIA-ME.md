@@ -59,6 +59,12 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### Animações da Íris
+
+- A Íris usa 20 animações do rig original. A prévia da operadora permite selecioná-las individualmente.
+- A arena sincroniza movimento, mira, disparos, recarga, salto, dano, habilidades e interação com o estado da partida. A arma acompanha o pulso em terceira pessoa.
+- O pacote de animação fica em `dist/client/assets/iris-motion.glb`. Para regenerar com Python, NumPy e SciPy, execute `python tools/animate-iris.py dist/client/assets/iris.glb dist/client/assets/iris-motion.glb`.
+
 ### 0.4.1 — Detonação do Núcleo
 
 - Ruptura ganhou aviso de cinco segundos, pulsos do dispositivo, alarme e uma sequência com clarão, fogo, onda de choque, fragmentos, fumaça, poeira e marca de queimadura.

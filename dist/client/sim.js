@@ -37,7 +37,7 @@ function botPurchase(s,p){
 }
 function livingHero(s, p, hero) {
   Object.assign(p, { hero, hp: HEROES[hero].hp, ammo: weaponOf(p).ammo, cd1: 0, cd2: 0,
-    reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
+    aim: false, reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
     yaw: p.team === s.attackTeam ? 0 : Math.PI, pressed: {}, pingLeft: 0,
     contributors: {}, shotTick: -1000, hitTick: -1000, critTick: -1000, damageTick: -1000, route: null, respawnLeft: 0 });
 }
@@ -730,6 +730,7 @@ export function step(s, inputs = {}, dt = 1 / 60) {
     if(i.ultimate && !p.pressed.ultimate)ultimate(s,p);
     if (i.reload && !p.reloadLeft && !p.burst && p.ammo < weaponOf(p).ammo)
       p.reloadLeft = weaponOf(p).reload;
+    p.aim=p.hero==='iris' && !p.reloadLeft && i.aim===true;
     if (i.ping && !p.pressed.ping && !p.pingLeft) {
       const dir = direction(p.yaw,p.pitch), eye = { ...p, y: p.y + EYE };
       const floor = dir.y < -EPS ? -eye.y / dir.y : 22;

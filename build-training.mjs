@@ -31,12 +31,13 @@ for (const match of [...css.matchAll(/url\(([^)]+)\)/g)]) {
   css = css.replace(match[0], 'url('+dataUri(path,await read(path))+')');
 }
 const irisAsset=dataUri('iris.glb',await read('assets/iris.glb'));
+const irisMotion=dataUri('iris-motion.glb',await read('assets/iris-motion.glb'));
 const html = (await read('index.html','utf8'))
   .replace('href="icon.svg"', 'href="'+dataUri('icon.svg',await read('icon.svg'))+'"')
   .replace(/<link rel="stylesheet" href="style\.css(?:\?v=[a-zA-Z0-9_-]+)?">/,()=>'<style>'+css+'\n#online,#versus{display:none}</style>')
   .replace('src="vendor/three.min.js"', 'src="'+dataUri('three.js',await read('vendor/three.min.js'))+'"')
   .replace('src="vendor/GLTFLoader.js"', 'src="'+dataUri('GLTFLoader.js',await read('vendor/GLTFLoader.js'))+'"')
   .replace('src="vendor/SkeletonUtils.js"', 'src="'+dataUri('SkeletonUtils.js',await read('vendor/SkeletonUtils.js'))+'"')
-  .replace(/<script type="module" src="app\.js(?:\?v=[a-zA-Z0-9_-]+)?"><\/script>/,()=>'<script>window.__SPEC_IRIS_GLB__='+JSON.stringify(irisAsset)+';</script><script type="importmap">'+JSON.stringify({imports:modules})+'</script><script type="module">import "spec-hero/app";</script>');
+  .replace(/<script type="module" src="app\.js(?:\?v=[a-zA-Z0-9_-]+)?"><\/script>/,()=>'<script>window.__SPEC_IRIS_GLB__='+JSON.stringify(irisAsset)+';window.__SPEC_IRIS_MOTION_GLTF__='+JSON.stringify(irisMotion)+';</script><script type="importmap">'+JSON.stringify({imports:modules})+'</script><script type="module">import "spec-hero/app";</script>');
 await writeFile(output, html);
 console.log('Treino para abrir no navegador: '+basename(output));
