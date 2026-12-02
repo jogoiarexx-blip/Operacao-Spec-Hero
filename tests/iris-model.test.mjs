@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {chooseIrisAction,clipKind,skinWeights,IRIS_MOTIONS} from '../dist/client/iris-model.js';
+import {chooseIrisAction,chooseOperatorAction,clipKind,skinWeights,IRIS_MOTIONS} from '../dist/client/iris-model.js';
+import {OPERATOR_JOINTS} from '../dist/client/operator-rig.js';
 test('action priorities preserve death, jump, healing, reload and locomotion',()=>{
  assert.equal(chooseIrisAction({dead:true,fire:true}),'death');
  assert.equal(chooseIrisAction({airborne:true,cast:'heal'}),'jump');
@@ -16,6 +17,7 @@ test('action priorities preserve death, jump, healing, reload and locomotion',()
  assert.equal(chooseIrisAction({land:true,speed:5}),'land');
  assert.equal(chooseIrisAction({interact:'plant',aim:true}),'plant');
  assert.equal(chooseIrisAction({interact:'defuse'}),'defuse');
+ assert.equal(chooseOperatorAction({cast:'dash',speed:5}),'dash');
 });
 test('maps native animation clip names without guessing unknown names',()=>{
  assert.equal(clipKind('Armature|Mixamo.com|Running'),'run');
@@ -58,6 +60,10 @@ test('the animation GLB covers each preview state and only targets the original 
  const [rig,motion]=await Promise.all([get('iris.glb'),get('iris-motion.glb')]);
  assert.equal(motion.meshes,undefined);
  assert.equal(motion.images,undefined);
+ const sourceBones=new Set(motion.nodes.map(node=>node.name));
+ const required=Object.values(OPERATOR_JOINTS);
+ assert.equal(new Set(required).size,required.length);
+ for (const name of required) assert.ok(sourceBones.has(name), 'Missing shared joint '+name);
  assert.deepEqual(motion.animations.map(a=>clipKind(a.name)).sort(),Object.keys(IRIS_MOTIONS).sort());
  for(const clip of motion.animations){
    const sockets=clip.channels.filter(({target})=>motion.nodes[target.node].name==='IrisWeaponMount');

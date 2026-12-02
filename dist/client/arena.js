@@ -1,10 +1,11 @@
+import { OperatorRetarget } from './operator-rig.js?v=operator-motion01';
 import { blastAge, blastFeedback, corePulse, WebGLBlast, CanvasBlast } from './rupture-fx.js?v=rupture01';
 import { BLOCKS, GATE, TERMINAL, BOUNDS, SITES, HEROES, weaponOf } from './world.js?v=rupture01';
 import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js?v=iris-apply01';
 
 import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=vector02';
 import { WEAPON_ART } from './weapon-art.js';
-import { preloadIris, attachIris, tickIris, releaseIris, IrisViewMotion } from './iris-model.js?v=iris-apply01';
+import { preloadIris, attachIris, tickIris, releaseIris, OperatorViewMotion } from './iris-model.js?v=operator-motion01';
 
 const T = window.THREE;
 const CORE_INKS = Array.from({length:17}, (_, i) => '#ff'+(48+10*i).toString(16)+'41');
@@ -552,15 +553,29 @@ function avatar(a,hero,ally,holo=false) {
   box(torso,accent,0,1.69,.01,.29,.17,.28,-.11,0,0,a.sphere);
   box(torso,team,0,1.58,-.134,.232,.082,.036);
   box(torso,'trim',0,1.17,.18,.28,.36,.15);
+  const articulate=!holo&&!support, arms=[];
+  const pivot=(x,y,z)=>{const group=new T.Group();group.position.set(x,y,z);parent.add(group);return group;};
   for(const s of [-1,1]){
+    if(articulate){
+      const x=s*(body/2+.055),upper=pivot(x,1.32,0),lower=pivot(x,1.08,-.045),hand=pivot(x,.89,-.18);
+      box(upper,accent,0,-.04,0,heavy?.26:.17,.245,.22,0,0,0,a.sphere);
+      box(upper,team,0,-.043,-.104,heavy?.16:.103,.066,.026);
+      box(upper,base,0,-.16,0,.125,.23,.14);
+      box(lower,'steel',0,-.117,0,.128,.22,.135,0,0,0,a.rounded);
+      box(hand,'dark',0,0,0,.12,.11,.145,0,0,0,a.rounded);
+      arms.push({anchor:upper.position.clone(),groups:[upper,lower,hand],lengths:heavy?[.27,.255]:[.258,.24]});
+      continue;
+    }
     box(torso,accent,s*(body/2+.045),1.30,0,heavy?.26:.16,heavy?.24:.19,.29,0,0,s*.18,a.sphere);
     box(torso,team,s*(body/2+.07),1.31,-.143,heavy?.17:.10,.073,.023);
     box(torso,base,s*(body/2+.05),1.115,-.03,.13,.27,.14,-.32,0,s*.09);
     box(torso,base,s*(body/2+.025),1.04,-.17,.13,.14,.31,-.22,0,s*.22);
     if(support)box(torso,accent,s*.21,1.34,.19,.07,.49,.10,0,0,-s*.28);
   }
-  box(torso,'steel',.14,1.10,-.35,.12,.15,heavy?.52:.45);
-  box(torso,accent,.14,1.11,-.56,.089,.075,.19);
+  const gun=articulate?pivot(.14,1.1,-.25):torso;
+  const weaponY=articulate?0:1.1, weaponX=articulate?0:.14;
+  box(gun,'steel',weaponX,weaponY,articulate?-.14:-.35,.12,.15,heavy?.52:.45);
+  box(gun,accent,weaponX,weaponY+.01,articulate?-.36:-.56,.089,.075,.19);
   // Preserve each operator's silhouette from behind as well as from the front.
   if(heavy){
     for(const side of [-1,1])box(torso,'steel',side*.32,1.31,.08,.16,.32,.32,0,0,side*.17);
@@ -574,14 +589,26 @@ function avatar(a,hero,ally,holo=false) {
     box(torso,'deep',0,1.18,.23,.34,.34,.18);
     for(const side of [-1,1])box(torso,team,side*.084,1.23,.333,.055,.19,.024,0,0,-side*.44);
   }
-  const legs=[];
-  for(const s of [-1,1]){
-    const leg=new T.Group();leg.position.set(s*body*.26,.86,.01);parent.add(leg);
-    box(leg,base,0,-.19,0,.17,.36,.21);
-    box(leg,'steel',0,-.40,-.02,.17,.15,.22);
-    box(leg,base,0,-.59,0,.14,.27,.17);box(leg,'dark',0,-.78,-.044,.17,.14,.29);legs.push(leg);
+  const legs=[], legChains=[];
+  for(const sign of [-1,1]){
+    const x=sign*body*.26,leg=pivot(x,.86,.01);
+    legs.push(leg);
+    box(leg,base,0,-.19,0,heavy?.20:.17,.36,.21);
+    if(articulate){
+      const shin=pivot(x,.47,.01),ankle=pivot(x,.09,.01);
+      box(shin,'steel',0,-.025,-.025,.17,.15,.22);
+      box(shin,base,0,-.19,0,.14,.30,.17);
+      box(ankle,'dark',0,-.02,-.044,.17,.14,.29);
+      legChains.push({anchor:leg.position.clone(),groups:[leg,shin,ankle],lengths:[.39,.38]});
+    }else{
+      box(leg,'steel',0,-.40,-.02,.17,.15,.22);
+      box(leg,base,0,-.59,0,.14,.27,.17);
+      box(leg,'dark',0,-.78,-.044,.17,.14,.29);
+    }
   }
-  parent.userData={torso,legs,mats:[...mats.values()]};return parent;
+  parent.userData={torso,legs,mats:[...mats.values()],
+    motionTarget:articulate?{hip:torso,arms,legs:legChains,gun,gunLength:heavy?1.12:1}:null};
+  return parent;
 }
 // Name and health above each operator: always for allies, briefly after damage for rivals.
 function nameplate(){
@@ -780,17 +807,18 @@ export class Arena {
       if(was?.alive && !p.alive && state.detonation?.tick!==p.damageTick)this.sparks.burst(was.x,1.1,was.z,ally?PALETTE.lime:PALETTE.coral,28,4.6);
       this.seen.set(p.id,{alive:p.alive,x:o.position.x,z:o.position.z});
       if(!p.alive){
-        if(p.hero==='iris'&&o.userData.irisModel&&this.players.has(o)){
+        if((o.userData.irisModel||o.userData.retarget?.sampler)&&this.players.has(o)){
           if(was?.alive)o.userData.deathLeft=.92;
           o.userData.deathLeft=Math.max(0,(o.userData.deathLeft||0)-dt);
           if(o.userData.deathLeft>0){
             o.userData.plate.visible=false;
             o.position.set(p.x,p.y||0,p.z);
-            tickIris(o,p,state,dt,{},reduced,true);
+            if(o.userData.irisModel)tickIris(o,p,state,dt,{},reduced,true);
+            else o.userData.retarget.update(p,state,dt,{},reduced,true);
             shown.add(o);
           }
         }
-        if(!o.userData.irisModel && state.detonation?.tick===p.damageTick &&
+        if(!o.userData.irisModel && !o.userData.retarget?.sampler && state.detonation?.tick===p.damageTick &&
             this.players.has(o) && blastAge(state)<.85){
           o.userData.plate.visible=false;
           o.position.set(p.x,p.y||0,p.z);
@@ -815,21 +843,33 @@ export class Arena {
       o.position.lerp(new T.Vector3(p.x,p.y||0,p.z),snap?1:t);
       const delta=Math.atan2(Math.sin((p.yaw||0)-o.rotation.y),Math.cos((p.yaw||0)-o.rotation.y));
       o.rotation.y+=delta*t;
-      walk.pace+=Math.min(.3,prev.distanceTo(o.position))*3.8;
-      const amplitude=Math.min(1,prev.distanceTo(o.position)/Math.max(dt,.001)/3);
-      o.userData.legs.forEach((leg,i)=>{leg.rotation.x=Math.sin(walk.pace+i*Math.PI)*amplitude*.48;});
-      o.userData.torso.position.y=Math.sin(walk.pace*2)*amplitude*.022;
+      const dx=o.position.x-prev.x,dz=o.position.z-prev.z;
+      const yaw=p.yaw||0,sine=Math.sin(yaw),cosine=Math.cos(yaw),seconds=Math.max(dt,.001);
+      const motion={
+        speed:snap?0:Math.min(7,Math.hypot(dx,dz)/seconds),
+        side:(dx*cosine-dz*sine)/seconds,forward:(-dx*sine-dz*cosine)/seconds
+      };
       if(p.hero==='iris'&&!o.userData.irisFailed){
         if(!o.userData.irisModel)attachIris(o,ally);
-        if(o.userData.irisModel){
-          const dx=o.position.x-prev.x,dz=o.position.z-prev.z;
-          const yaw=p.yaw||0, sine=Math.sin(yaw),cosine=Math.cos(yaw), seconds=Math.max(dt,.001);
-          tickIris(o,p,state,dt,{
-            speed:snap?0:Math.min(7,Math.hypot(dx,dz)/seconds),
-            side:(dx*cosine-dz*sine)/seconds,forward:(-dx*sine-dz*cosine)/seconds
-          },reduced);
-        }
+        if(tickIris(o,p,state,dt,motion,reduced))continue;
       }
+      if(o.userData.motionTarget){
+        o.userData.retarget ||= new OperatorRetarget(T,o.userData.motionTarget);
+        if(o.userData.retarget.update(p,state,dt,motion,reduced,false))continue;
+        walk.pace+=Math.min(.28,motion.speed*seconds)*3.8;
+        for(const [i,chain] of o.userData.motionTarget.legs.entries()){
+          const [upper,lower,foot]=chain.groups, [thigh,shin]=chain.lengths;
+          const angle=Math.sin(walk.pace+i*Math.PI)*Math.min(1,motion.speed/4)*.42;
+          upper.rotation.x=lower.rotation.x=angle;
+          lower.position.set(chain.anchor.x,chain.anchor.y-Math.cos(angle)*thigh,chain.anchor.z-Math.sin(angle)*thigh);
+          foot.position.set(lower.position.x,lower.position.y-Math.cos(angle)*shin,lower.position.z-Math.sin(angle)*shin);
+        }
+        continue;
+      }
+      walk.pace+=Math.min(.3,prev.distanceTo(o.position))*3.8;
+      const amplitude=Math.min(1,prev.distanceTo(o.position)/seconds/3);
+      o.userData.legs.forEach((leg,i)=>{leg.rotation.x=Math.sin(walk.pace+i*Math.PI)*amplitude*.48;});
+      o.userData.torso.position.y=Math.sin(walk.pace*2)*amplitude*.022;
     }
     for(const o of this.players.keys())if(!shown.has(o)){this.scene.remove(o);this.players.delete(o);}
   }
@@ -949,9 +989,9 @@ export class Arena {
     const ads=own===local&&own.alive&&!own.reloadLeft?clamp(view.ads||0,0,1):0;
     const equipped=weaponOf(local),model=Object.hasOwn(WEAPON_ART,local.weaponId)?local.weaponId:'service',art=WEAPON_ART[model];
     const fov=69-art.zoom*ads;
-    if(local.hero==='iris')this.irisView ||= new IrisViewMotion();
-    const irisPose=this.irisView?.update(local,state,dt,ads,!!view.reduceMotion);
-    if(this.software){this.software.render(state,local,yaw,pitch,this.clock,!!view.reduceMotion,ads,fov,this.qualityKey,irisPose);return;}
+    this.operatorView ||= new OperatorViewMotion();
+    const operatorPose=this.operatorView?.update(local,state,dt,ads,!!view.reduceMotion);
+    if(this.software){this.software.render(state,local,yaw,pitch,this.clock,!!view.reduceMotion,ads,fov,this.qualityKey,operatorPose);return;}
     this.resize();
     if(Math.abs(this.camera.fov-fov)>.001){this.camera.fov=fov;this.camera.updateProjectionMatrix();}
     this.gate.visible=!state.gate?.open;
@@ -983,19 +1023,19 @@ export class Arena {
     this.kick=Math.max(0,(this.kick||0)-dt*7.2);
     if(local.shotTick!==this.lastShot&&local.shotTick>=0){this.kick=1;this.recoil=Math.min(1.6,(this.recoil||0)+.55);}
     this.lastShot=local.shotTick;
-    const reload=!irisPose&&local.reloadLeft>0?Math.min(1,Math.sin(Math.min(1,local.reloadLeft/equipped.reload)*Math.PI)*1.9):0;
+    const reload=!operatorPose&&local.reloadLeft>0?Math.min(1,Math.sin(Math.min(1,local.reloadLeft/equipped.reload)*Math.PI)*1.9):0;
     const hip=1-ads;
     this.gun.position.set((.315*hip+Math.sin(this.stride)*.012*this.walk*motion-this.sway*.6*hip)*Math.min(1,this.camera.aspect/1.25),
       -.245*hip-art.sight*ads+(Math.cos(this.stride*2)*.007*this.walk+.003*Math.sin(this.clock*1.6)-reload*.13)*motion,
       -.54-.10*ads+this.kick*.067*motion);
     this.gun.rotation.set(.018*hip+(this.kick*.073-reload*.34)*motion,.14*hip+reload*.24*motion+this.sway*hip,-.055*hip+reload*.42*motion+this.sway*1.4*hip);
-    if(irisPose){
-      this.gun.position.x+=irisPose.x;
-      this.gun.position.y+=irisPose.y;
-      this.gun.position.z+=irisPose.z;
-      this.gun.rotation.x+=irisPose.rx;
-      this.gun.rotation.y+=irisPose.ry;
-      this.gun.rotation.z+=irisPose.rz;
+    if(operatorPose){
+      this.gun.position.x+=operatorPose.x;
+      this.gun.position.y+=operatorPose.y;
+      this.gun.position.z+=operatorPose.z;
+      this.gun.rotation.x+=operatorPose.rx;
+      this.gun.rotation.y+=operatorPose.ry;
+      this.gun.rotation.z+=operatorPose.rz;
     }
     this.gun.visible=!!local.alive;
     const flash=this.gun.userData.flash;flash.visible=this.kick>.55;
@@ -1046,14 +1086,17 @@ export class Arena {
   }
   dispose() {
     clearWorldFX(this);
-    this.irisView?.dispose();
+    this.operatorView?.dispose();
     if(this.software){this.software.dispose();return;}
     const gs=new Set([this.dot,this.ring,this.sphere,this.rounded]),ms=new Set([...this.defaults.values(),...this.gears.values()]),tx=new Set([this.envMap]);
     this.blast.dispose();
     this.coreEnergy.material=this.coreIdle;
     this.coreArmed.dispose();
     this.post?.dispose();
-    for(const actor of this.actorCache.values())releaseIris(actor);
+    for(const actor of this.actorCache.values()){
+      releaseIris(actor);
+      actor.userData.retarget?.dispose();
+    }
     const collect=o=>{if(o.isInstancedMesh)o.dispose?.();if(o.geometry)gs.add(o.geometry);if(o.material)for(const m of [].concat(o.material))ms.add(m);};
     for(const o of [this.scene,this.weaponScene,...this.actorCache.values(),...this.weapons.values()])o.traverse(collect);
     for(const m of ms){if(m.map)tx.add(m.map);m.dispose();}for(const g of gs)g.dispose();for(const t of tx)t.dispose();
@@ -1217,14 +1260,14 @@ class DeckView {
     if(p.hero==='risco')b(0,1.2,.2,.29,.12,.19,team);
     b(.18,1.07,-.18,.12,.13,.48,PALETTE.dark);
   }
-  gun(p,state,time,reduced,ads=0,irisPose){
+  gun(p,state,time,reduced,ads=0,operatorPose){
     const g=this.ctx,scale=this.h/720,art=WEAPON_ART[p.weaponId]||WEAPON_ART.service;
-    const shot=state.tick-p.shotTick<6,reload=irisPose?0:clamp(p.reloadLeft||0,0,1);
+    const shot=state.tick-p.shotTick<6,reload=operatorPose?0:clamp(p.reloadLeft||0,0,1);
     const motion=reduced?0:1;
     g.save();g.translate(this.w*.5,this.h*.5);g.scale(scale,scale);
     g.translate(215*(1-ads),108*(1-ads)+48*reload*motion+(shot?6:0)*motion);
-    if(irisPose)g.translate(irisPose.x*420,-irisPose.y*420);
-    g.rotate(.36*(1-ads)+reload*.12*motion-(irisPose?.rz||0));
+    if(operatorPose)g.translate(operatorPose.x*420,-operatorPose.y*420);
+    g.rotate(.36*(1-ads)+reload*.12*motion-(operatorPose?.rz||0));
     const draw=(color,pts)=>{g.fillStyle=color;g.strokeStyle='#13212c';g.lineWidth=1.3;g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();g.stroke();};
     // Stylized perspective projection of the same profiles used by the 3D model.
     const origin=art.length<.8?96:94;
@@ -1235,7 +1278,7 @@ class DeckView {
     if(shot){const x=(origin-Math.max(...art.parts.flatMap(p=>p[1].map(q=>q[0]))))*k;draw('#ffe49c',[[x,30],[x-28,18],[x-18,38],[x-38,50],[x,46]]);}
     g.restore();
   }
-  render(state,p,yaw,pitch,time,reduced,ads=0,fov=69,quality='alto',irisPose){
+  render(state,p,yaw,pitch,time,reduced,ads=0,fov=69,quality='alto',operatorPose){
     const g=this.ctx;if(!g)return;
     const w=this.canvas.clientWidth||window.innerWidth,h=this.canvas.clientHeight||window.innerHeight;
     if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}
@@ -1336,7 +1379,7 @@ class DeckView {
       g.fillStyle=a.col;g.beginPath();a.flat.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();
     }
     for(const marker of markers)this.objectiveLabel(marker);
-    if(p.alive)this.gun(p,state,time,reduced,ads,irisPose);
+    if(p.alive)this.gun(p,state,time,reduced,ads,operatorPose);
   }
   dispose(){this.fixed.length=0;this.inks.clear();this.blast=null;this.polys=[];this.overlay?.remove();}
 }

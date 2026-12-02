@@ -730,7 +730,7 @@ export function step(s, inputs = {}, dt = 1 / 60) {
     if(i.ultimate && !p.pressed.ultimate)ultimate(s,p);
     if (i.reload && !p.reloadLeft && !p.burst && p.ammo < weaponOf(p).ammo)
       p.reloadLeft = weaponOf(p).reload;
-    p.aim=p.hero==='iris' && !p.reloadLeft && i.aim===true;
+    p.aim=!p.reloadLeft && i.aim===true;
     if (i.ping && !p.pressed.ping && !p.pingLeft) {
       const dir = direction(p.yaw,p.pitch), eye = { ...p, y: p.y + EYE };
       const floor = dir.y < -EPS ? -eye.y / dir.y : 22;

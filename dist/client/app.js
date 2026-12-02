@@ -1,5 +1,5 @@
-import { Game } from './game.js?v=iris-apply01';
-import { IRIS_MOTIONS, mountIrisPreview } from './iris-model.js?v=iris-apply01';
+import { Game } from './game.js?v=operator-motion01';
+import { IRIS_MOTIONS, mountIrisPreview } from './iris-model.js?v=operator-motion01';
 let closeIrisPreview=null;
 import { weaponArt } from './weapon-art.js';
 import { RoomNet } from './net.js?v=versus01';

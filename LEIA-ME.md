@@ -59,6 +59,12 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### Animações compartilhadas dos agentes
+
+- Risco e Duna usam a biblioteca de clipes da Íris com ombros, cotovelos, joelhos, pés e arma articulados. Cada um conserva a sua largura de ombros e o comprimento dos próprios membros.
+- Em `dist/client/operator-rig.js`, o mapa `OPERATOR_JOINTS` identifica os ossos da fonte. Um novo avatar articulado fornece pivôs, pontos de fixação e comprimentos de cada segmento. A posição do agente e as colisões continuam na simulação.
+- As transições entre caminhada, corrida e passos laterais preservam a fase da passada. A Íris começa em repouso desde o primeiro quadro.
+
 ### Animações da Íris
 
 - A Íris usa 20 animações do rig original. A prévia da operadora permite selecioná-las individualmente.

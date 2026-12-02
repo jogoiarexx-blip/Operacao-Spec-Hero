@@ -1,9 +1,9 @@
 import { RuptureAudio } from './rupture-audio.js?v=rupture01';
 import { blastAge, blastFeedback } from './rupture-fx.js?v=rupture01';
-import { Arena } from './arena.js?v=iris-apply01';
+import { Arena } from './arena.js?v=operator-motion01';
 import { updateHudFX, clearHudFX } from './specfx.js?v=vector02';
 import { weaponArt } from './weapon-art.js';
-import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=iris-motion01';
+import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=operator-motion01';
 import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy } from './world.js?v=rupture01';
 
 const STEP = 1 / 60;

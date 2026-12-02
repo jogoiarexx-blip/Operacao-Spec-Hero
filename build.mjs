@@ -10,7 +10,7 @@ async function collect(dir='') {
   }
 }
 await collect();
-for(const name of ['index.html','app.js','game.js','arena.js','look.js','sim.js','world.js','net.js','specfx.js','rupture-fx.js','rupture-audio.js','style.css','keyart.webp','vendor/three.min.js','vendor/GLTFLoader.js','vendor/SkeletonUtils.js','iris-model.js','assets/iris.glb','assets/iris-motion.glb']){
+for(const name of ['index.html','app.js','game.js','arena.js','look.js','sim.js','world.js','net.js','specfx.js','rupture-fx.js','rupture-audio.js','style.css','keyart.webp','vendor/three.min.js','vendor/GLTFLoader.js','vendor/SkeletonUtils.js','iris-model.js','operator-rig.js','assets/iris.glb','assets/iris-motion.glb']){
   if(!assets['/'+name])throw new Error('Recurso ausente: '+name);
 }
 const apiSource=await readFile('backend/worker.js','utf8');

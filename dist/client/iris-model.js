@@ -10,7 +10,7 @@ export const IRIS_MOTIONS = Object.freeze({
   reload:'Recarga', heal:'Elo vital', ring:'Anel de fluxo', surge:'Maré vital', plant:'Instalar Núcleo',
   defuse:'Neutralizar Núcleo', interact:'Interagir', hit:'Impacto', death:'Eliminação', showcase:'Apresentação'
 });
-export function chooseIrisAction({dead=false,airborne=false,land=false,cast='',reload=false,
+export function chooseOperatorAction({dead=false,airborne=false,land=false,cast='',reload=false,
   interact=false,fire=false,hit=false,aim=false,speed=0,forward=0,side=0}={}){
   if(dead)return 'death';
   if(airborne)return 'jump';
@@ -27,6 +27,8 @@ export function chooseIrisAction({dead=false,airborne=false,land=false,cast='',r
   }
   return aim?'aim':'idle';
 }
+
+export const chooseIrisAction=chooseOperatorAction;
 
 export function clipKind(name){
   const s=String(name||'').toLowerCase().replace(/[^a-z0-9]+/g,' ');
@@ -325,24 +327,28 @@ function procedural(v,kind,dt,speed,clock,pitch,reduced){
 function animate(v,input,dt,reduced=false){
   dt=clamp(dt||1/60,.001,.1);v.speed+=(clamp(input.speed||0,0,7)-v.speed)*(1-Math.exp(-dt*12));
   v.gait+=dt*(v.speed>4.05?10:7.8)*clamp(v.speed/2.8);v.clock=(v.clock||0)+dt;
-  const kind=input.override||chooseIrisAction({...input,speed:v.speed});
+  const kind=input.override||chooseOperatorAction({...input,speed:v.speed});
   if(kind!==v.kind){
     const old=v.action,next=v.actions[kind]||null;
+    const stride=old&&MOVEMENT.has(v.kind)&&MOVEMENT.has(kind)?
+      old.time/old.getClip().duration:0;
     v.kind=kind;v.time=0;
     if(next){
       next.reset().setEffectiveWeight(1).setEffectiveTimeScale(1);
+      if(stride)next.time=stride*next.getClip().duration;
       const loop=LOOPS.has(kind)||kind==='interact';
       next.setLoop(loop?T().LoopRepeat:T().LoopOnce,loop?Infinity:1);
       next.clampWhenFinished=!loop;
       next.play();
       const blend=['fire','jump','land','hit','death'].includes(kind)?.075:.15;
-      if(old&&old!==next)old.crossFadeTo(next,blend,false);else if(!v.cameraOnly)next.fadeIn(blend);
+      if(old&&old!==next)old.crossFadeTo(next,blend,false);
       v.action=next;
     }else{v.mixer.stopAllAction();v.action=null;}
   }
   if(input.retrigger&&kind==='fire'&&v.time>0){v.time=0;if(v.action)v.action.reset().play();}
   v.time+=dt;
   if(v.action){
+    if(kind==='dash')v.action.timeScale=2.2;
     if(MOVEMENT.has(kind))v.action.timeScale=clamp(v.speed/(kind==='run'?5:2.8),.65,1.45);
     if(kind==='reload' && input.reloadDuration>0){
       const length=v.action.getClip().duration;
@@ -411,17 +417,18 @@ function advanceIris(v,p,state,dt,motion,reduced,dead){
     }
   }
   const castEffect=state.effects?.find(e=>e.owner===p.id && e.kind==='surge');
+  const firstSkill=p.hero==='risco'?'dash':'heal';
   if(same&&p.alive){
-    if(p.cd1>(old.cd1||0)+.1){v.cast='heal';v.castLeft=.56;}
+    if(p.cd1>(old.cd1||0)+.1){v.cast=firstSkill;v.castLeft=firstSkill==='dash'?.32:.56;}
     if(p.cd2>(old.cd2||0)+.1){v.cast='ring';v.castLeft=.65;}
-    if((castEffect && castEffect.id!==old.surgeId)||(p.ultimateUsed&&!old.ultimateUsed)){
+    if((castEffect && castEffect.id!==old.surgeId)||(p.ultimateUsed&&!old.ultimateUsed)||(old.charge>=100 && p.charge===0)){
       v.cast='surge';v.castLeft=.98;
     }
     if(old.airborne&&!airborne)v.landLeft=.24;
   }
   const retrigger=!!same&&p.shotTick>=0&&p.shotTick!==old.shotTick;
   v.last={round:state.round,alive:p.alive,airborne,cd1:p.cd1,cd2:p.cd2,ultimateUsed:p.ultimateUsed,
-    surgeId:castEffect?.id,shotTick:p.shotTick};
+    surgeId:castEffect?.id,shotTick:p.shotTick,charge:p.charge};
   v.castLeft=Math.max(0,v.castLeft-dt);
   v.landLeft=Math.max(0,(v.landLeft||0)-dt);
   const interaction=state.interact?.id===p.id?state.interact:null;
@@ -431,25 +438,49 @@ function advanceIris(v,p,state,dt,motion,reduced,dead){
     fire:state.tick-(p.shotTick??-1000)<12,hit:state.tick-(p.damageTick??-1000)<13,
     interact,progress:interaction?.progress,pitch:p.pitch||0},dt,reduced);
 }
+const samplerClips=new Map();
+export function createOperatorSampler(joints){
+  if(!motionAsset){loadIrisMotion();return null;}
+  const th=T(),model=motionAsset.scene.clone(), nodes={};
+  const names=new Set();
+  for(const [key,name] of Object.entries(joints)){
+    const joint=model.getObjectByName(name);
+    if(!joint)return null;
+    nodes[key]=joint;
+    for(let current=joint;current;current=current.parent)names.add(current.name);
+  }
+  model.rotation.y=Math.PI;
+  const cacheKey=[...names].sort().join('|');
+  if(!samplerClips.has(cacheKey)){
+    const clips=motionAsset.animations.map(clip=>new th.AnimationClip(clip.name,clip.duration,
+      clip.tracks.filter(track=>names.has(track.name.split('.')[0]))));
+    samplerClips.set(cacheKey,clips);
+  }
+  const rig={...animationState(model,samplerClips.get(cacheKey)),cameraOnly:true};
+  if(rig.actions.jump)rig.actions.dash=rig.mixer.clipAction(rig.actions.jump.getClip().clone());
+  return {model,nodes,rig,
+    update(p,state,dt,motion,reduced,dead){
+      advanceIris(rig,p,state,dt,motion,reduced,dead);
+      model.updateMatrixWorld(true);
+    },
+    dispose(){rig.mixer.stopAllAction();rig.mixer.uncacheRoot(model);}
+  };
+}
+
+export const hidesOperatorWeapon=kind=>UNARMED.has(kind);
 // First person samples the authored wrist socket on the animation-only rig. No body mesh is drawn.
-export class IrisViewMotion {
+export class OperatorViewMotion {
   constructor(){
     this.mode={speed:0,forward:0,side:0};
     this.pose={x:0,y:0,z:0,rx:0,ry:0,rz:0};
     loadIrisMotion();
   }
   build(){
-    if(!motionAsset)return;
-    const th=T(),model=motionAsset.scene.clone(),socket=model.getObjectByName(MOUNT);
-    if(!socket)return;
-    model.rotation.y=Math.PI;
-    const parents=new Set();
-    for(let joint=socket;joint;joint=joint.parent)parents.add(joint.name);
-    const tracks=motionAsset.animations.map(clip=>
-      new th.AnimationClip(clip.name,clip.duration,clip.tracks.filter(track=>parents.has(track.name.split('.')[0]))));
-
-    this.rig={...animationState(model,tracks),cameraOnly:true};
-    this.socket=socket;
+    const sampler=createOperatorSampler({grip:MOUNT});
+    if(!sampler)return;
+    const th=T();
+    this.rig=sampler.rig;
+    this.socket=sampler.nodes.grip;
     this.position=new th.Vector3();
     this.rotation=new th.Quaternion();
     this.neutral=new th.Vector3();
@@ -457,19 +488,19 @@ export class IrisViewMotion {
     this.euler=new th.Euler(0,0,0,'YXZ');
     this.rig.actions.idle.play();
     this.rig.mixer.update(.2);
-    socket.getWorldPosition(this.neutral);
-    socket.getWorldQuaternion(this.inverseNeutral).invert();
+    this.socket.getWorldPosition(this.neutral);
+    this.socket.getWorldQuaternion(this.inverseNeutral).invert();
     this.reset();
   }
   update(p,state,dt,ads=0,reduced=false){
-    if(p.hero!=='iris' || !p.alive){
+    if(!p.alive){
       if(this.player!==null)this.reset();
       return null;
     }
     if(!this.rig)this.build();
     if(!this.rig)return null;
-    if(this.player!==p.id || this.round!==state.round){
-      this.reset();this.player=p.id;this.round=state.round;
+    if(this.player!==p.id || this.hero!==p.hero || this.round!==state.round){
+      this.reset();this.player=p.id;this.hero=p.hero;this.round=state.round;
       this.x=p.x;this.z=p.z;
     }
     const dx=p.x-this.x,dz=p.z-this.z,travel=Math.hypot(dx,dz),seconds=Math.max(dt,.001);
