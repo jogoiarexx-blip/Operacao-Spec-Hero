@@ -3,7 +3,7 @@ import { blastAge, blastFeedback } from './rupture-fx.js?v=rupture01';
 import { Arena } from './arena.js?v=nexo01';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
 import { weaponArt } from './weapon-art.js';
-import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=nexo01';
+import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=botai03';
 import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy } from './world.js?v=nexo01';
 
 const STEP = 1 / 60;
@@ -69,7 +69,7 @@ export class Game {
     this.net = net;
     this.localId = localId;
     this.host = !net || net.isHost;
-    this.state = createMatch(roster, {training:!net, format:options?.format??'standard',mode:options?.mode,teamSize:options?.teamSize});
+    this.state = createMatch(roster, {training:!net, format:options?.format??'standard',mode:options?.mode,teamSize:options?.teamSize,botDifficulty:options?.botDifficulty});
     this.ui.arena.setAttribute('aria-label', 'Estação Maré Alta · '+(MODE_NAMES[this.state.mode] || MODE_NAMES.ruptura));
     this.running = true;
     this.gotSnapshot = this.host;

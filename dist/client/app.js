@@ -1,4 +1,5 @@
-import { Game } from './game.js?v=nexo01';
+import { Game } from './game.js?v=botai03';
+import { botDifficultyOf } from './sim.js?v=botai03';
 import { IRIS_MOTIONS, hasOperatorModel, mountOperatorPreview } from './iris-model.js?v=nexo01';
 let closeOperatorPreview=null;
 import { weaponArt } from './weapon-art.js';
@@ -63,7 +64,8 @@ const modes = {
 const knownMode = value => Object.hasOwn(modes, value) ? value : 'ruptura';
 const setup = {
   mode: knownMode(read('mode', 'ruptura')),
-  teamSize: read('teamSize', 3) === 2 ? 2 : 3
+  teamSize: read('teamSize', 3) === 2 ? 2 : 3,
+  botDifficulty:botDifficultyOf(read('botDifficulty','normal'))
 };
 const options={muted:!!read('muted',false),sensitivity:Number(read('sensitivity',1))||1,adsSensitivity:Math.max(.2,Math.min(1,Number(read('adsSensitivity',.6))||.6)),reduceMotion:!!read('reduceMotion',false),quality:qualityOf(read('quality','alto')),bindings:read('bindings',{})};
 const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -117,7 +119,7 @@ function setupControls(prefix,versus=false) {
     return '<fieldset class="match-group"><legend>'+legend+'</legend><div class="match-options">'+choicesHTML+'</div></fieldset>';
   }
   return '<div class="match-settings">'+group('mode','Modo',Object.entries(modes).map(([id,m])=>[id,m.name]))+
-    (versus?'<p class="smallnote">3v3 · 1 jogador + 2 bots em cada equipe.</p>':group('teamSize','Equipes',[['3','3v3'],['2','2v2']]))+'</div>';
+    (versus?'<p class="smallnote">3v3 · 1 jogador + 2 bots em cada equipe · IA Normal.</p>':group('teamSize','Equipes',[['3','3v3'],['2','2v2']]))+(prefix==='launcher'?group('botDifficulty','Dificuldade do treino',[['easy','Fácil'],['normal','Normal'],['hard','Difícil'],['expert','Especialista']]):'')+'</div>';
 }
 function rulesHTML(mode) {
   return '<dl class="mode-rules">'+modes[mode].rules.map(([label,rule])=>'<div><dt>'+label+'</dt><dd>'+rule+'</dd></div>').join('')+'</dl>';
@@ -140,8 +142,8 @@ function paintSetup() {
 }
 document.addEventListener('change', e=>{
   const field = e.target.dataset.matchField;
-  if (field !== 'mode' && field !== 'teamSize') return;
-  setup[field] = field === 'mode' ? knownMode(e.target.value) : Number(e.target.value);
+  if (!['mode','teamSize','botDifficulty'].includes(field)) return;
+  setup[field] = field === 'mode' ? knownMode(e.target.value) : field==='botDifficulty'?botDifficultyOf(e.target.value):Number(e.target.value);
   save(field,setup[field]);
   paintSetup();
 });
@@ -183,7 +185,7 @@ function openDeployment(){
  if(playing)return;
  if(!$('deploymentScreen')){training();return;}
  hide();
- if(!deployment)deployment={mode:setup.mode,teamSize:setup.teamSize,previousHero:hero};
+ if(!deployment)deployment={mode:setup.mode,teamSize:setup.teamSize,botDifficulty:setup.botDifficulty,previousHero:hero};
  $('homeScreen').hidden=true;$('deploymentScreen').hidden=false;
  $('deploymentMeta').textContent=modes[deployment.mode].name.toUpperCase()+' · '+deployment.teamSize+'v'+deployment.teamSize+' · ESTAÇÃO MARÉ ALTA';
  paintCards();paintSelected();window.scrollTo({top:0,behavior:'auto'});
@@ -196,7 +198,7 @@ function cancelDeployment(){
 }
 function confirmDeployment(){
  if(!deployment||playing)return;
- const match={mode:deployment.mode,teamSize:deployment.teamSize};
+ const match={mode:deployment.mode,teamSize:deployment.teamSize,botDifficulty:deployment.botDifficulty};
  save('hero',hero);deployment=null;
  isTraining=true;try{enter();game.training(hero,name,match);}catch(e){home();notify('Falha ao abrir a arena: '+e.message);}
 }

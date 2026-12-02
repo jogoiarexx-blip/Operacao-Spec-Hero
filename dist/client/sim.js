@@ -1,5 +1,14 @@
 import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy } from './world.js?v=nexo01';
 
+// Difficulty applies symmetrically to both teams in solo training.
+// Versus stays on normal so the host cannot select a unilateral advantage.
+export const BOT_DIFFICULTIES=Object.freeze({
+  easy:Object.freeze({reaction:26,jitter:15,scan:14,burst:18,window:220,humanWindow:35,error:.045,retreat:.5}),
+  normal:Object.freeze({reaction:12,jitter:9,scan:8,burst:27,window:180,humanWindow:60,error:.018,retreat:.35}),
+  hard:Object.freeze({reaction:8,jitter:7,scan:7,burst:43,window:150,humanWindow:105,error:.013,retreat:.30}),
+  expert:Object.freeze({reaction:5,jitter:5,scan:6,burst:62,window:130,humanWindow:175,error:.009,retreat:.25})
+});
+export const botDifficultyOf=value=>Object.hasOwn(BOT_DIFFICULTIES,value)?value:'normal';
 const RADIUS = .36;
 const EYE = 1.55;
 const EPS = 1e-7;
@@ -125,7 +134,7 @@ function fillTrainingSeats(roster,size,versus){
  }
  return seats;
 }
-export function createMatch(roster, { training = false, mode = 'ruptura', teamSize, format='standard' } = {}) {
+export function createMatch(roster, { training = false, mode = 'ruptura', teamSize, format='standard', botDifficulty='normal' } = {}) {
   const versus=format==='versus';
   if(versus&&!validVersusRoster(roster))throw new Error('Treino Versus exige um jogador real por equipe.');
   training=training||versus;
@@ -133,7 +142,7 @@ export function createMatch(roster, { training = false, mode = 'ruptura', teamSi
   const size = teamSize ?? (versus?3:roster.some(p => roster.filter(a => a.team === p.team).length >= 3) ? 3 : 2);
   if(versus&&size!==3)throw new Error('Treino Versus exige equipes 3v3.');
   if (size !== 2 && size !== 3) throw new Error('Formato de equipe inválido');
-  const s = { tick: 0, training, format, mode, teamSize: size, round: 1, attackTeam: 0, score: [0, 0], phase: '', timeLeft: 0,
+  const s = { tick: 0, training, format, mode, botDifficulty:versus?'normal':botDifficultyOf(botDifficulty), teamSize: size, round: 1, attackTeam: 0, score: [0, 0], phase: '', timeLeft: 0,
     players: [], core: null, effects: [], interact: null, message: '', reason: '', winner: null,
     lastWinner: null, effectSeq: 0, feed: [], feedSeq: 0 };
   const seats=training?fillTrainingSeats(roster,size,versus):roster.map(p=>({...p}));
@@ -645,10 +654,16 @@ const squadMemory = new WeakMap();
 function squadPlan(s){
   let plan=squadMemory.get(s);
   if(!plan||plan.round!==s.round){
-    plan={round:s.round,site:SITES[(s.round-1)%2],next:0,contacts:[new Map(),new Map()]};
+    plan={round:s.round,site:SITES[(s.round-1)%2],next:0,contacts:[new Map(),new Map()],steps:new Map()};
     squadMemory.set(s,plan);
   }
   return plan;
+}
+function recordFootstep(s,p,oldX,oldZ){
+  if(!s.training||Math.hypot(p.x-oldX,p.z-oldZ)<.025)return;
+  const steps=squadPlan(s).steps;
+  const last=steps.get(p.id);
+  if(!last||s.tick-last.tick>=24)steps.set(p.id,{team:p.team,x:p.x,z:p.z,tick:s.tick});
 }
 function reportContact(s,p,target){
   if(target.kind==='hologram')return;
@@ -712,6 +727,8 @@ function botInput(s, p) {
   let m=botMemory.get(p);
   if(!m){m={seed:botSeed(p.id),scan:0,foe:null,react:0,navAt:0,site:SITES[(s.round-1)%2]};botMemory.set(p,m);}
   const plan=squadPlan(s);
+  const cfg=BOT_DIFFICULTIES[botDifficultyOf(s.botDifficulty)];
+  const style=p.hero==='iris'?'support':p.hero==='duna'?'guardian':p.hero==='risco'?'flanker':'scout';
   const solids=obstacles(s);
   if(s.tick>=m.scan){
     const old=m.foe;
@@ -719,15 +736,16 @@ function botInput(s, p) {
     m.foe=targets.filter(a=>a.team!==p.team&&distance(p,a)<28&&visible(p,a,solids))
       .sort((a,b)=>(distance(p,a)-(a===old?2:0))-(distance(p,b)-(b===old?2:0)))[0]||null;
     if(m.foe){
-      if(m.foe!==old)m.react=s.tick+12+m.seed%9;
+      if(m.foe!==old)m.react=s.tick+cfg.reaction+m.seed%cfg.jitter;
       reportContact(s,p,m.foe);
     }else{
       // Investigate a nearby audible shot, not a hidden enemy's live coordinates.
       const sound=s.effects.filter(e=>e.kind==='shot'&&e.team!==p.team&&distance(p,e)<16)
         .sort((a,b)=>distance(p,a)-distance(p,b))[0];
       if(sound)m.heard={x:sound.x,z:sound.z,tick:s.tick};
+      else {const foot=[...plan.steps.values()].filter(e=>e.team!==p.team&&s.tick-e.tick<36&&distance(p,e)<8).sort((a,b)=>distance(p,a)-distance(p,b))[0];if(foot)m.heard={x:foot.x,z:foot.z,tick:foot.tick};}
     }
-    m.scan=s.tick+8+m.seed%4;
+    m.scan=s.tick+cfg.scan+m.seed%4;
   }
   const foe=m.foe&&(m.foe.kind==='hologram'?s.effects.includes(m.foe)&&m.foe.hp>0:m.foe.alive&&m.foe.connected)?m.foe:null;
   const carrier = s.players.find(a => a.id === (s.core || s.capsule)?.carrier);
@@ -766,7 +784,7 @@ function botInput(s, p) {
       .sort((a,b)=>distance(a,carrier)-distance(b,carrier)||String(a.id).localeCompare(String(b.id)));
     const escort=support[0]===p&&distance(carrier,site)>8;
     dest=escort?supportPosition(carrier,slot,solids,toward(carrier,site),3.2):
-      supportPosition(site,slot,solids,Math.PI,3.5);
+      supportPosition(site,slot,solids,Math.PI,style==='flanker'?5:3.5);
   } else {
     dest={x:guard.x+(slot?1:-1),z:guard.z-3};
     if(!foe&&m.heard&&s.tick-m.heard.tick<150&&distance(m.heard,guard)<14)
@@ -774,7 +792,14 @@ function botInput(s, p) {
   }
   if (i.interact) canShoot = false;
   const critical=carrier===p||s.mode==='ruptura'&&(s.phase==='armed'&&!attacking||attacking&&!carrier)||s.mode==='extracao'&&!carrier;
-  const low=p.hp<HEROES[p.hero].hp*.35;
+  const low=p.hp<HEROES[p.hero].hp*clamp(cfg.retreat+(style==='support'?.08:style==='guardian'?-.05:0),.15,.65);
+  // Human pings are team orders within the current objective area, not global overrides.
+  // Preserve the carrier, plant/defuse interactions, and extraction deliveries.
+  if(!critical&&!i.interact&&!foe){
+    const mark=s.effects.filter(e=>e.kind==='ping'&&e.team===p.team&&s.players.some(a=>a.id===e.owner&&!a.bot&&a.connected&&a.alive))
+      .sort((a,b)=>b.id-a.id)[0];
+    if(mark&&distance(mark,dest)<12&&open(mark.x,mark.z,solids,.5))dest={x:mark.x,z:mark.z};
+  }
   if(!critical&&!i.interact&&foe&&low){
     if(s.tick>=(m.coverAt||0)){m.cover=botCover(p,foe,solids);m.coverAt=s.tick+40;}
     if(m.cover)dest=m.cover;
@@ -792,11 +817,11 @@ function botInput(s, p) {
     heading=toward(p,m.way);i.yaw=heading;i.moveZ=1;
   }
   const weapon=weaponOf(p);
-  const cycle=(s.tick+m.seed%137)%180;
+  const cycle=(s.tick+m.seed%137)%cfg.window;
   // Independent bursts, reaction delay, and bounded aim error keep practice fair.
-  if(canShoot&&foe&&s.tick>=m.react&&cycle<27&&distance(p,foe)<Math.min(28,weapon.range)
-    &&(foe.bot||foe.kind==='hologram'||(s.tick+m.seed%83)%320<60)){
-    const error=Math.sin(s.tick*.037+m.seed%101)*.018;
+  if(canShoot&&foe&&s.tick>=m.react&&cycle<cfg.burst&&distance(p,foe)<Math.min(28,weapon.range)
+    &&(foe.bot||foe.kind==='hologram'||(s.tick+m.seed%83)%320<cfg.humanWindow)){
+    const error=Math.sin(s.tick*.037+m.seed%101)*cfg.error;
     i.yaw=toward(p,foe)+error;
     i.pitch=Math.atan2((foe.y||0)+1.15-p.y-EYE,Math.max(.01,distance(p,foe)))+error*.35;
     if(i.moveZ){i.moveZ=Math.cos(heading-i.yaw);i.moveX=-Math.sin(heading-i.yaw);}
@@ -871,7 +896,9 @@ export function step(s, inputs = {}, dt = 1 / 60) {
       p.reloadLeft = down(p.reloadLeft,dt);
       if (!p.reloadLeft) p.ammo = weaponOf(p).ammo;
     }
+    const oldX=p.x,oldZ=p.z;
     move(s,p,i,dt);
+    recordFootstep(s,p,oldX,oldZ);
     if (i.skill1 && !p.pressed.skill1) ability(s,p,1,i);
     if (i.skill2 && !p.pressed.skill2) ability(s,p,2,i);
     if(i.ultimate && !p.pressed.ultimate)ultimate(s,p);

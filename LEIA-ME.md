@@ -59,6 +59,12 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### Tactical AI V3
+
+- O treino offline oferece Fácil, Normal, Difícil e Especialista, com tempos de reação, precisão, rajadas e recuo diferentes. O Versus mantém a IA Normal para ambos os lados.
+- Os bots distinguem perfis de suporte, defesa, flanqueamento e reconhecimento, investigam passos próximos e podem responder a marcações humanas próximas ao objetivo. As tarefas críticas têm precedência.
+- O estado de percepção permanece no anfitrião; não há dependência de serviços externos.
+
 ### Nexo
 
 Nexo é um agente de reconhecimento com 220 PV. **Varredura** marca por três segundos a última posição dos oponentes visíveis a até 14 m. **Passo curto** avança na direção da mira. **Circuito de avanço** acelera a equipe num raio de 7,5 m durante sete segundos. Seu modelo Cyberish tem 20 clipes ajustados aos ossos, com prévia 3D na seleção de agentes.
