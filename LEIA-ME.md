@@ -59,6 +59,11 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### Combat Update 3
+
+- Em combate, 1 seleciona a arma comprada e 2 a pistola de serviço; cada uma mantém sua própria munição. A troca cancela a recarga e tem um breve tempo de equipar.
+- Em Ruptura, operadores eliminados deixam a arma principal por 35 segundos. F recolhe uma arma próxima, preserva sua munição e deixa a arma principal anterior no chão. O anfitrião valida a distância e colisões. Os drops não sobrevivem à rodada.
+
 ### Combat Update 1
 
 - As quatro armas recebem perfis individuais de recuo, recuperação, dispersão ao caminhar e saltar e precisão em ADS. A simulação do anfitrião calcula o resultado deterministicamente; o cliente não informa acertos.

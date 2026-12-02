@@ -1,9 +1,9 @@
 import { RuptureAudio } from './rupture-audio.js?v=rupture01';
 import { blastAge, blastFeedback } from './rupture-fx.js?v=rupture01';
-import { Arena } from './arena.js?v=combat02';
+import { Arena } from './arena.js?v=combat03';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
 import { weaponArt } from './weapon-art.js?v=combat02';
-import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=combat02';
+import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=combat03';
 import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread } from './world.js?v=combat02';
 
 const STEP = 1 / 60;
@@ -14,7 +14,7 @@ const MODE_NAMES = { ruptura: 'Ruptura', controle: 'Controle de Setor', extracao
 const DIRECTIONS = ['↑','↗','→','↘','↓','↙','←','↖'];
 export const DEFAULT_BINDINGS = Object.freeze({
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space',
-  fire: 'Mouse0', aim: 'Mouse2', reload: 'KeyR', interact: 'KeyE', skill1: 'ShiftLeft', skill2: 'KeyQ', ultimate:'KeyX', ping: 'Mouse1'
+  fire: 'Mouse0', aim: 'Mouse2', reload: 'KeyR', interact: 'KeyE', skill1: 'ShiftLeft', skill2: 'KeyQ', ultimate:'KeyX', ping: 'Mouse1', primary:'Digit1', secondary:'Digit2', pickup:'KeyF'
 });
 const ACTIONS = ['fire', 'reload', 'interact', 'skill1', 'skill2', 'ultimate', 'ping', 'jump'];
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
@@ -300,6 +300,9 @@ export class Game {
     const data = {seq:++this.seq, yaw:this.yaw, pitch:this.pitch, moveX:+held('right')-held('left'), moveZ:+held('forward')-held('back')};
     for (const action of ACTIONS) data[action] = used(this.bindings[action]);
     data.fire ||= used('Enter');
+    if(used(this.bindings.primary))data.slot=1;
+    else if(used(this.bindings.secondary))data.slot=2;
+    data.pickup=used(this.bindings.pickup);
     data.aim=held('aim')&&!this.paused&&!this.shopping;
     data.ping ||= used('KeyG') && !this.bindingKeys.has('KeyG');
     data.skill1 ||= this.bindings.skill1 === 'ShiftLeft' && used('ShiftRight');
@@ -662,7 +665,7 @@ export class Game {
     this.write('loadout','<div class="ammo'+ammoState+'"><small>'+escape(weapon.name.toUpperCase())+
       '</small><div class="ammo-value"><strong>'+ammo+'</strong><span>/ '+weapon.ammo+
       '</span></div><i aria-hidden="true" class="ammo-bar" style="--fill:'+ammoFill+'%"></i>'+
-      (ammoLabel?'<span class="ammo-state">'+ammoLabel+'</span>':'')+'</div>');
+      (ammoLabel?'<span class="ammo-state">'+ammoLabel+'</span>':'')+'</div>'+(p.slot===2||p.weaponId!=='service'?'<div class="weapon-slots"><span class="'+(p.slot!==2?'active':'')+'">1 · '+escape(WEAPONS[p.slot===2?p.holsteredWeapon:p.weaponId]?.name||'Principal')+'</span><span class="'+(p.slot===2?'active':'')+'">2 · Pistola de serviço</span></div>':''));
     const charge=Math.floor(p.charge??0),ready=charge>=100 && !p.ultimateUsed;
     const ultText=p.ultimateUsed?'Usada':ready?'Pronta':charge+'%';
     this.write('ult','<div class="ultring'+(ready?' ready':'')+(p.ultimateUsed?' spent':'')+
@@ -744,6 +747,8 @@ export class Game {
     this.write('brief',brief);
     if(progress!==null && interaction)interaction+='<div class="objective-meter" role="progressbar" aria-label="Progresso da interação" aria-valuenow="'+
       progress+'"><i style="--fill:'+progress+'%"></i><b>'+progress+'%</b></div>';
+    const dropped=me.alive&&['live','armed'].includes(phase)&&s.effects.find(e=>e.kind==='weapon-drop'&&distance(e,me)<=1.7);
+    if(dropped&&WEAPONS[dropped.weaponId])interaction+=(interaction?'<br>':'')+'<kbd>'+key('pickup')+'</kbd> Recolher '+escape(WEAPONS[dropped.weaponId].name)+' · '+dropped.ammo+' munições';
     this.write('interaction',interaction);
     const gap=Math.round(18+Math.min(.12,combatSpread(me))*320);
     if(this.hud.get('crossGap')!==gap){this.hud.set('crossGap',gap);this.ui.cross.style.setProperty('--combat-cross',gap+'px');}

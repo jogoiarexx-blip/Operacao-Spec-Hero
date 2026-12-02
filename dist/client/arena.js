@@ -896,7 +896,14 @@ export class Arena {
     const add=(geo,material,w,h,d,x=0,y=0,z=0)=>{
       const o=new T.Mesh(geo,material);o.scale.set(w,h,d);o.position.set(x,y,z);g.add(o);return o;
     };
-    if(kind==='shield'){
+    if(kind==='weapon-drop'){
+      const art=WEAPON_ART[e.weaponId]||WEAPON_ART.service;
+      const length=Math.min(1.25,art.length);
+      add(this.cube,this.mat('steel'),length,.13,.20,0,.16);
+      add(this.cube,this.mat('dark'),length*.45,.10,.16,-length*.18,.24);
+      add(this.cube,this.mat('dark'),.16,.14,.17,-length*.16,.09);
+      const ring=add(this.ring,this.tracer(art.accent),.72,.72,1,0,.035);ring.rotation.x=-Math.PI/2;
+    }else if(kind==='shield'){
       const w=e.w,d=e.d,h=e.h;
       add(this.cube,this.mat('steel'),w,h,d,0,h/2).castShadow=true;
       add(this.cube,this.mat('blue'),w*1.004,h*.78,d*1.004,0,h*.5);
@@ -1356,6 +1363,7 @@ class DeckView {
     for(const e of state.effects||[]){
       const col=e.team===p.team?PALETTE.aqua:PALETTE.coral;
       if(e.kind==='shield')this.box({...e,y:e.h/2,col});
+      else if(e.kind==='weapon-drop'){this.floorRing(e.x,e.z,.65,(WEAPON_ART[e.weaponId]||WEAPON_ART.service).accent);this.box({...e,y:.15,w:.85,h:.12,d:.22,col:'#8a9aa8'});}
       else if(e.kind==='hologram')this.person(e,e.team===p.team,true);
       else if(e.kind==='ring')this.floorRing(e.x,e.z,e.radius,col);
       else if(e.kind==='dash'&&e.vector){

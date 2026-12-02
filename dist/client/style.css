@@ -388,3 +388,5 @@ body.command-lobby{background:#0d121a}
 #game.scope-active .game-pause{z-index:3}
 #game.scope-active .game-ui #cross{width:58px;height:58px;border-radius:0;opacity:.9;box-shadow:none;background:linear-gradient(#d8e4e2,#d8e4e2) center/1px 100% no-repeat,linear-gradient(#d8e4e2,#d8e4e2) center/100% 1px no-repeat}
 @media(min-width:900px){.buy-panel{width:min(1100px,100%)}.buy-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
+.weapon-slots{display:flex;flex-direction:column;gap:3px;margin-top:5px;font-size:10px;color:#b2c2d1;text-align:right}.weapon-slots span{opacity:.65}.weapon-slots span.active{opacity:1;color:#c8ff9c;font-weight:700}

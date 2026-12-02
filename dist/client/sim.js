@@ -25,6 +25,45 @@ const direction = (yaw, pitch = 0) => ({
 });
 
 const award=(p,amount)=>{p.credits=Math.min(ECONOMY.cap,p.credits+amount);};
+// Separate magazines for the equipped primary and the free service sidearm.
+function primaryId(p){return p.slot===2?p.holsteredWeapon:p.weaponId;}
+function primaryAmmo(p){return p.slot===2?p.holsteredAmmo:p.ammo;}
+function equipPrimary(p,id,ammo){
+  if(p.slot===2)p.sidearmAmmo=p.ammo;
+  p.slot=1;p.weaponId=id;p.ammo=ammo;p.holsteredWeapon=null;p.holsteredAmmo=0;
+  p.reloadLeft=0;p.burst=0;p.recoilPitch=0;p.aim=false;
+}
+function resetLoadout(p){equipPrimary(p,'service',WEAPONS.service.ammo);p.sidearmAmmo=WEAPONS.service.ammo;}
+function switchSlot(p,slot){
+  if(slot===p.slot||!p.alive||p.weaponId==='service'&&p.slot!==2)return false;
+  if(slot===2&&p.slot!==2){
+    p.holsteredWeapon=p.weaponId;p.holsteredAmmo=p.ammo;
+    p.slot=2;p.weaponId='service';p.ammo=p.sidearmAmmo;
+  }else if(slot===1&&p.slot===2){equipPrimary(p,p.holsteredWeapon,p.holsteredAmmo);}
+  else return false;
+  p.reloadLeft=0;p.burst=0;p.aim=false;p.recoilPitch=0;
+  p.fireLeft=Math.max(p.fireLeft,.28);
+  return true;
+}
+function dropWeapon(s,p){
+  const id=primaryId(p);
+  if(s.mode!=='ruptura'||!Object.hasOwn(WEAPONS,id)||id==='service'||!open(p.x,p.z,obstacles(s),.1))return;
+  const drops=s.effects.filter(e=>e.kind==='weapon-drop');
+  if(drops.length>=12)s.effects=s.effects.filter(e=>e.id!==drops[0].id);
+  effect(s,'weapon-drop',p,35,{weaponId:id,ammo:primaryAmmo(p),y:0});
+}
+function pickupWeapon(s,p){
+  if(s.mode!=='ruptura'||!active(s)||!p.alive||!p.connected||p.y>.5)return false;
+  const solids=obstacles(s);
+  const item=s.effects.filter(e=>e.kind==='weapon-drop'&&e.ttl>0&&Object.hasOwn(WEAPONS,e.weaponId)&&distance(p,e)<=1.7&&clearWalk(p,e,solids))
+    .sort((a,b)=>distance(p,a)-distance(p,b)||a.id-b.id)[0];
+  if(!item)return false;
+  s.effects=s.effects.filter(e=>e.id!==item.id);
+  dropWeapon(s,p);
+  equipPrimary(p,item.weaponId,clamp(item.ammo,0,WEAPONS[item.weaponId].ammo));
+  p.fireLeft=Math.max(p.fireLeft,.35);
+  return true;
+}
 export function buyWeapon(s,id,weaponId,request=0){
   const p=s.players.find(a=>a.id===id);
   if(!p||!Number.isSafeInteger(request)||request<0||request>0&&request<=p.buySeq)return false;
@@ -32,26 +71,27 @@ export function buyWeapon(s,id,weaponId,request=0){
   const reject=reason=>{p.buyResult=reason;return false;};
   if(!canBuy(s,p))return reject('Compras encerradas');
   if(!Object.hasOwn(WEAPONS,weaponId))return reject('Arma inválida');
-  if(p.weaponId===weaponId)return reject('Arma já equipada');
+  if(primaryId(p)===weaponId)return reject('Arma já equipada');
   const w=WEAPONS[weaponId];
   if(p.credits<w.price)return reject('Créditos insuficientes');
-  p.credits-=w.price;p.weaponId=weaponId;p.ammo=w.ammo;p.reloadLeft=0;p.fireLeft=0;p.burst=0;
+  p.credits-=w.price;equipPrimary(p,weaponId,w.ammo);p.fireLeft=0;
   p.recoilPitch=0;p.combatMove=0;
   p.buyResult='Adquirida: '+w.name;return true;
 }
 function botPurchase(s,p){
   const baseline={duna:'fragment',risco:'carbine',iris:'arc',nexo:'arc'}[p.hero];
   const advanced={duna:'heavy',risco:'assault',iris:'smg',nexo:'marksman'}[p.hero];
-  if(p.weaponId===advanced)return;
+  if(primaryId(p)===advanced)return;
   const preferred=['hard','expert'].includes(s.botDifficulty)&&p.credits>=WEAPONS[advanced].price?advanced:baseline;
-  if(p.weaponId===preferred)return;
-  const id=p.credits>=WEAPONS[preferred].price?preferred:p.weaponId==='service'&&p.credits>=WEAPONS.arc.price?'arc':null;
+  if(primaryId(p)===preferred)return;
+  const id=p.credits>=WEAPONS[preferred].price?preferred:primaryId(p)==='service'&&p.credits>=WEAPONS.arc.price?'arc':null;
   if(id)buyWeapon(s,p.id,id);
 }
 function livingHero(s, p, hero) {
   botMemory.delete(p);
+  if(p.slot===2)equipPrimary(p,p.holsteredWeapon,p.holsteredAmmo);
   Object.assign(p, { hero, hp: HEROES[hero].hp, ammo: weaponOf(p).ammo, cd1: 0, cd2: 0,
-    aim: false, recoilPitch:0, combatMove:0, reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
+    slot:1,sidearmAmmo:WEAPONS.service.ammo,holsteredWeapon:null,holsteredAmmo:0,aim: false, recoilPitch:0, combatMove:0, reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
     yaw: p.team === s.attackTeam ? 0 : Math.PI, pressed: {}, pingLeft: 0,
     contributors: {}, shotTick: -1000, hitTick: -1000, critTick: -1000, damageTick: -1000, route: null, respawnLeft: 0 });
 }
@@ -432,7 +472,7 @@ function applyDamage(s, damages) {
   }
   for (const [p, { killer, crit }] of killedBy) {
     p.alive = false; p.deaths++; killer.kills++; award(killer,ECONOMY.kill);
-    if(s.mode==='ruptura')p.weaponId='service';
+    if(s.mode==='ruptura'){dropWeapon(s,p);resetLoadout(p);}
     s.feed = [...s.feed.slice(-5), { id: ++s.feedSeq, tick: s.tick, killer: killer.id, victim: p.id, crit }];
     for (const a of s.players) {
       if (a !== killer && a.team !== p.team && s.tick - (p.contributors[a.id] ?? -Infinity) <= 600) a.assists++;
@@ -546,7 +586,7 @@ function detonateCore(s) {
     if (p.hp) continue;
     p.alive = false;
     p.deaths++;
-    p.weaponId = 'service';
+    resetLoadout(p);
     s.feed = [...s.feed.slice(-5), { id: ++s.feedSeq, tick: s.tick, victim: p.id, cause: 'core' }];
   }
   s.detonation = { round: s.round, tick: s.tick, site, x, z, impacts };
@@ -904,6 +944,10 @@ export function step(s, inputs = {}, dt = 1 / 60) {
       if (i.seq < p.lastSeq) i = {};
       else p.lastSeq = i.seq;
     }
+    if(!p.bot){
+      if(i.slot===1||i.slot===2)switchSlot(p,i.slot);
+      if(i.pickup===true&&!p.pressed.pickup&&!i.interact)pickupWeapon(s,p);
+    }
     commands.set(p,i);
     p.cd1 = down(p.cd1,dt); p.cd2 = down(p.cd2,dt);
     p.fireLeft = down(p.fireLeft,dt); p.pingLeft = down(p.pingLeft,dt);
@@ -930,7 +974,7 @@ export function step(s, inputs = {}, dt = 1 / 60) {
         y:Math.max(.1,eye.y+dir.y*hit.range), z:clamp(p.z+dir.z*hit.range,-BOUNDS.z,BOUNDS.z) });
       p.pingLeft = 1;
     }
-    p.pressed = { ultimate:!!i.ultimate, jump:!!i.jump, skill1:!!i.skill1, skill2:!!i.skill2, ping:!!i.ping };
+    p.pressed = { pickup:i.pickup===true, ultimate:!!i.ultimate, jump:!!i.jump, skill1:!!i.skill1, skill2:!!i.skill2, ping:!!i.ping };
   }
   const damages = [];
   for (const [p,i] of commands) {
