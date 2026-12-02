@@ -10,14 +10,15 @@ function decode(raw,type){
  if(data?.v!==VERSION||data.type!==type||typeof data.sdp!=='string'||data.sdp.length>90000||!/^v=0/.test(data.sdp)||typeof data.room!=='string'||!/^[-a-zA-Z0-9]{8,64}$/.test(data.room))throw Error('Convite incompatível.');
  return data;
 }
-const player=(id,team,name,hero)=>({id,team,name:String(name||'Operador').slice(0,18),hero,ready:false});
+const profileId=id=>typeof id==='string'&&/^[-a-zA-Z0-9]{8,64}$/.test(id)?id:null;
+const player=(id,team,name,hero,identity)=>({id,team,name:String(name||'Operador').slice(0,18),hero,profileId:profileId(identity),ready:false});
 export class DirectVersus {
  constructor(callbacks={}, {peerFactory=()=>new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]})}={}){
   this.cb=callbacks;this.peerFactory=peerFactory;this.closed=false;this.isHost=false;this.direct=true;this.seq=0;this.lastInput=0;this.tick=-1;this.round=1;
  }
  init(host,settings,roomId){
   this.isHost=host;this.id=host?'host':'guest';this.code=roomId||crypto.randomUUID().replaceAll('-','');
-  this.room={code:this.code,host:'host',format:'versus',teamSize:3,mode:MODES.includes(settings.mode)?settings.mode:'ruptura',players:[player(this.id,host?0:1,settings.name,settings.hero)],matchId:null,closed:false,result:null};
+  this.room={code:this.code,host:'host',format:'versus',teamSize:3,mode:MODES.includes(settings.mode)?settings.mode:'ruptura',players:[player(this.id,host?0:1,settings.name,settings.hero,settings.profileId)],matchId:null,closed:false,result:null};
   this.pc=this.peerFactory();
   this.pc.ondatachannel=e=>{if(['control','fast'].includes(e.channel.label))this.attach(e.channel);else e.channel.close();};
   this.pc.onconnectionstatechange=()=>{
@@ -36,6 +37,7 @@ export class DirectVersus {
  opened(){
   if(this.closed||this.connected||this.control?.readyState!=='open'||this.fast?.readyState!=='open')return;
   this.connected=true;
+  this.lastPong=performance.now();this.heartbeat=setInterval(()=>{if(this.closed)return;if(performance.now()-this.lastPong>25000){this.fail('Conexão P2P perdida. Gere um novo convite.');return;}this.send('control',{t:'ping',at:performance.now()});},5000);
   if(!this.isHost)this.send('control',{t:'hello',player:this.room.players[0]});
   else if(this.room.players.length===2)this.publish();
   this.cb.onStatus?.('Conexão direta estabelecida.');
@@ -66,13 +68,15 @@ export class DirectVersus {
   const data=decode(code,'answer');if(data.room!==this.code)throw Error('Resposta de outro convite.');
   await this.pc.setRemoteDescription({type:'answer',sdp:data.sdp});
  }
- publish(){if(this.closed)return;this.room.networkReady=!!this.connected;this.send('control',{t:'room',room:this.room});this.cb.onLobby?.({...this.room});}
+ publish(){if(this.closed)return;this.room.networkReady=!!this.connected;this.room.ping=this.ping??null;this.send('control',{t:'room',room:this.room});this.cb.onLobby?.({...this.room});}
  receive(m,channel){
   if(!m||typeof m!=='object')return;
+  if(channel==='control'&&m.t==='ping'&&Number.isFinite(m.at)){this.send('control',{t:'pong',at:m.at});return;}
+  if(channel==='control'&&m.t==='pong'&&Number.isFinite(m.at)){this.lastPong=performance.now();this.ping=Math.max(0,Math.round(this.lastPong-m.at));return;}
   if(this.isHost){
    if(channel==='control'&&m.t==='hello'&&!this.room.matchId&&this.room.players.length===1){
     const p=m.player;if(!p||typeof p.hero!=='string'||!this.heroes?.includes(p.hero))return;
-    this.room.players.push(player('guest',1,p.name,p.hero));this.publish();return;
+    this.room.players.push(player('guest',1,p.name,p.hero,p.profileId));this.publish();return;
    }
    if(channel==='control'&&m.t==='choice'&&!this.room.matchId){
     const p=this.room.players.find(p=>p.id==='guest');if(!p)return;
@@ -107,5 +111,5 @@ export class DirectVersus {
  async finish(result){if(!this.isHost||!this.room.matchId||this.room.result)return;this.room.result={...result,matchId:this.room.matchId};this.publish();this.cb.onResult?.(this.room.result);}
  rematch(){if(!this.isHost||!this.room.result)return;this.room.matchId=null;this.room.result=null;for(const p of this.room.players)p.ready=false;this.publish();}
  fail(reason){if(this.closed)return;this.close();this.cb.onEnd?.(reason);}
- close(){if(this.closed)return;this.closed=true;this.connected=false;for(const c of [this.control,this.fast]){if(c){c.onclose=null;c.close();}}if(this.pc){this.pc.onconnectionstatechange=null;this.pc.close();}}
+ close(){if(this.closed)return;this.closed=true;this.connected=false;clearInterval(this.heartbeat);for(const c of [this.control,this.fast]){if(c){c.onclose=null;c.close();}}if(this.pc){this.pc.onconnectionstatechange=null;this.pc.close();}}
 }
