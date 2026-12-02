@@ -3,6 +3,7 @@ import { IRIS_MOTIONS, hasOperatorModel, mountOperatorPreview } from './iris-mod
 let closeOperatorPreview=null;
 import { weaponArt } from './weapon-art.js';
 import { RoomNet } from './net.js?v=versus01';
+import { DirectVersus } from './direct-versus.js?v=1';
 import { HEROES, WEAPONS } from './world.js?v=nexo01';
 import { QUALITY, qualityOf } from './look.js?v=iris-apply01';
 
@@ -100,10 +101,10 @@ function dialog(key,title,html){
 function hide(){closeOperatorPreview?.();closeOperatorPreview=null;currentDialog='';$('overlay').hidden=true;if(lastFocus?.isConnected)lastFocus.focus({preventScroll:true});lastFocus=null;}
 function dismiss(){if(currentDialog==='result'){if(net?.isHost&&room?.result&&!room?.closed){run(()=>net.rematch());return;}if(net){leaveRoom();return;}}
  if(currentDialog==='pause'){hide();game.resume();return;}if(playing&&currentDialog==='controls'){pauseMenu();return;}
- if(currentDialog==='lobby'){leaveRoom();return;}hide();}
+ if(currentDialog==='lobby'||currentDialog==='direct-pair'){leaveRoom();return;}hide();}
 $('closeDialog').onclick=dismiss;
 $('overlay').onclick=e=>{if(e.target===$('overlay'))dismiss();};
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&currentDialog){e.preventDefault();e.stopImmediatePropagation();dismiss();}else if(e.key==='Tab'&&currentDialog){const items=[...$('overlay').querySelectorAll('button:not(:disabled),input,select')];if(!items.length)return;if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus();}}},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&currentDialog){e.preventDefault();e.stopImmediatePropagation();dismiss();}else if(e.key==='Tab'&&currentDialog){const items=[...$('overlay').querySelectorAll('button:not(:disabled),input,select,textarea')];if(!items.length)return;if(e.shiftKey&&document.activeElement===items[0]){e.preventDefault();items.at(-1).focus();}else if(!e.shiftKey&&document.activeElement===items.at(-1)){e.preventDefault();items[0].focus();}}},true);
 function btn(id,text,primary=false){return '<button class="'+(primary?'cta':'secondary')+'" id="'+id+'">'+text+'</button>';}
 function setupControls(prefix,versus=false) {
   function group(field, legend, choices) {
@@ -206,6 +207,7 @@ function pauseMenu(){if(!playing)return;dialog('pause',isTraining?'TREINO PAUSAD
 function result(state,online){const sc=state.score;home();const title=sc?'RESULTADO FINAL':'PARTIDA ENCERRADA';dialog('result',title,(sc?'<p class="roomcode">'+Number(sc[0])+' × '+Number(sc[1])+'</p>':'')+'<p>'+escapeHTML(state.reason||'Partida concluída.')+'</p><div class="btnrow">'+(online?(net?.isHost && !room?.closed?btn('again','Voltar à sala',true):''):btn('again','Treinar novamente',true))+btn('out','Menu principal')+'</div>');if($('again'))$('again').onclick=online?()=>run(()=>net.rematch()):openDeployment;$('out').onclick=online?leaveRoom:home;}
 function onlineMenu(invite='',format='standard') {
   const versus=format==='versus', title=versus?'TREINO VERSUS 3v3':'SALA PRIVADA';
+  if(versus&&location.hostname.endsWith('.github.io')){directMenu();return;}
   if(location.hostname.endsWith('.github.io')) {
     dialog('online-unavailable',title,'<p>O modo online precisa de um servidor de salas. O GitHub Pages hospeda apenas arquivos estáticos. O campo de treino com bots está disponível nesta versão.</p><div class="btnrow">'+btn('offlineTrain','Iniciar treino',true)+btn('backOffline','Voltar')+'</div>');
     $('offlineTrain').onclick=openDeployment;$('backOffline').onclick=hide;return;
@@ -220,6 +222,45 @@ function onlineMenu(invite='',format='standard') {
   $('roomCode').value=invite;
   $('openRoom').onclick=()=>connect(true,'',format);
   $('joinForm').onsubmit=e=>{e.preventDefault();connect(false,$('roomCode').value.trim().toUpperCase(),format);};
+}
+function directMenu(){
+ if(net?.direct&&room?.players.length===2){lobby(room);return;}
+ if(net)return;
+ dialog('direct-menu','TREINO VERSUS P2P','<p>Você e dois bots contra um amigo e dois bots. A conexão é direta entre navegadores, sem servidor de salas.</p>'+setupControls('direct',true)+'<p class="smallnote">Troque o convite e a resposta por mensagem. Algumas redes podem bloquear WebRTC sem um servidor TURN.</p><div class="btnrow">'+btn('directHost','Criar convite',true)+btn('directGuest','Receber convite')+'</div>');
+ $('directHost').onclick=()=>directPair(true);
+ $('directGuest').onclick=()=>directPair(false);
+}
+function directPair(host){
+ if(net)return;
+ if(!globalThis.RTCPeerConnection){notify('Este navegador não oferece WebRTC.');return;}
+ const client=new DirectVersus({
+  onLobby(data){if(net!==client)return;room=data;if(!data.matchId&&!playing&&!data.closed)lobby(data);},
+  onStart(roster){if(net!==client)return;isTraining=false;try{enter();game.online(roster,client,client.id);}catch(e){leaveRoom();notify('Falha ao abrir a arena: '+e.message);}},
+  onInput:(id,input)=>game.receiveInput(id,input),onState:state=>game.receiveState(state),
+  onStatus:msg=>notify(msg),onResult:r=>{if(net===client){room=client.room;result(r,true);}},
+  onEnd:msg=>{if(net===client){leaveRoom();notify(msg);}}
+ });
+ client.heroes=Object.keys(HEROES);net=client;
+ const settings={name,hero,mode:setup.mode};
+ const error=err=>{if(net!==client)return;if($('formErr'))$('formErr').textContent=err.message||'Falha na conexão.';if($('pairAction'))$('pairAction').disabled=false;};
+ async function copyPair(){const out=$('pairOut');if(!out?.value)return;try{await navigator.clipboard.writeText(out.value);notify('Código copiado.');}catch{out.focus();out.select();notify('Copie o texto selecionado.');}}
+ dialog('direct-pair',host?'CRIAR CONVITE P2P':'ENTRAR NO TREINO P2P',
+  (host?'<p>1. Envie o convite ao amigo. 2. Cole aqui a resposta que ele gerar.</p>':'<p>1. Cole o convite recebido. 2. Envie a resposta gerada de volta ao anfitrião.</p>')+
+  (host?'<label for="pairOut">Seu convite</label><textarea id="pairOut" rows="3" readonly placeholder="Gerando convite…"></textarea><div class="btnrow">'+btn('pairCopy','Copiar convite')+'</div>':'')+
+  '<label for="pairIn">'+(host?'Resposta do amigo':'Convite recebido')+'</label><textarea id="pairIn" rows="3" spellcheck="false" autocomplete="off"></textarea><div class="btnrow">'+btn('pairAction',host?'Conectar':'Gerar resposta',true)+'</div>'+
+  (!host?'<label for="pairOut">Resposta para enviar ao anfitrião</label><textarea id="pairOut" rows="3" readonly></textarea><div class="btnrow">'+btn('pairCopy','Copiar resposta')+'</div>':'')+
+  '<p id="formErr" class="formerr" role="status"></p><p class="smallnote">Mantenha esta tela aberta até os dois entrarem na sala.</p>');
+ $('pairCopy').onclick=copyPair;
+ $('pairAction').onclick=async()=>{
+  if(net!==client)return;
+  const code=$('pairIn').value.trim();if(!code){error(Error('Cole o código completo.'));return;}
+  $('pairAction').disabled=true;
+  try{
+   if(host){await client.accept(code);if(net===client&&$('formErr'))$('formErr').textContent='Conectando…';}
+   else{const reply=await client.answer(code,settings);if(net===client&&$('pairOut')){$('pairOut').value=reply;$('formErr').textContent='Envie a resposta ao anfitrião.';}}
+  }catch(e){error(e);}
+ };
+ if(host){$('pairAction').disabled=true;client.offer(settings).then(code=>{if(net===client&&$('pairOut')){$('pairOut').value=code;$('pairAction').disabled=false;}}).catch(error);}
 }
 $('online').onclick=()=>onlineMenu();
 $('versus').onclick=()=>onlineMenu('','versus');
@@ -263,15 +304,15 @@ function lobby(data){
  const roomStatus = waitingForNetwork ? 'Conectando jogadores…' :
    (me.ready?'Sua prontidão está confirmada.':'Confirme a prontidão para iniciar.');
  dialog('lobby',versus?'TREINO VERSUS':'SALA PRIVADA','<p class="lobby-mode">'+mode.name+' <span>'+teamSize+'v'+teamSize+'</span></p>'+(versus?'<p>Duelo entre dois jogadores. Cada equipe recebe dois bots automaticamente.</p>':'')+
-   '<p>Código de convite <button id="copyCode" class="roomcode">'+escapeHTML(data.code)+'</button></p>'+
+   (net.direct?'<p class="smallnote">Conexão P2P direta · dois jogadores conectados</p>':'<p>Código de convite <button id="copyCode" class="roomcode">'+escapeHTML(data.code)+'</button></p>')+
    '<div class="teamlist">'+teams+'</div><p class="panel-label">SELECIONE SEU AGENTE</p><div class="room-agent-grid" role="group" aria-label="Operadores da sala">'+heroOptions+'</div>'+
    '<div class="btnrow">'+btn('ready',me.ready?'Cancelar prontidão':'Estou pronto',!me.ready)+(versus?'':btn('swap','Trocar equipe'))+
-   btn('invite','Copiar convite')+'</div>'+(net.isHost?'<div class="btnrow"><button id="startRoom" class="cta" '+
+   (net.direct?'':btn('invite','Copiar convite'))+'</div>'+(net.isHost?'<div class="btnrow"><button id="startRoom" class="cta" '+
      (allReady&&!waitingForNetwork?'':'disabled')+'>Iniciar partida</button></div>':'')+
    '<input id="inviteFallback" readonly hidden aria-label="Link de convite"><p class="smallnote">'+data.players.length+'/'+capacity+
    (versus?' jogadores reais · 4 bots · ':' jogadores · ')+(Number.isFinite(data.ping)?Math.round(data.ping)+' ms · ':'')+roomStatus+
    '</p><p class="formerr" role="status" id="formErr"></p>');
- $('invite').onclick=copyInvite;$('copyCode').onclick=copyInvite;$('ready').onclick=()=>run(()=>net.ready(!me.ready));if($('swap'))$('swap').onclick=()=>run(()=>net.chooseTeam(1-me.team));$('modalContent').querySelectorAll('[data-room-agent]').forEach(b=>b.onclick=()=>run(()=>net.chooseHero(b.dataset.roomAgent)));if($('startRoom'))$('startRoom').onclick=()=>run(()=>net.start());
+ if($('invite'))$('invite').onclick=copyInvite;if($('copyCode'))$('copyCode').onclick=copyInvite;$('ready').onclick=()=>run(()=>net.ready(!me.ready));if($('swap'))$('swap').onclick=()=>run(()=>net.chooseTeam(1-me.team));$('modalContent').querySelectorAll('[data-room-agent]').forEach(b=>b.onclick=()=>run(()=>net.chooseHero(b.dataset.roomAgent)));if($('startRoom'))$('startRoom').onclick=()=>run(()=>net.start());
 }
 paintHead();paintCards();paintSetup();paintSelected();
 const params=new URLSearchParams(location.search),invitation=params.get('sala');if(invitation)onlineMenu(invitation.toUpperCase(),params.get('treino')==='versus'?'versus':'standard');
