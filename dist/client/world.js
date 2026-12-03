@@ -85,11 +85,13 @@ function block(id, kind, x, z, w, d, h, label) {
 export const REACTOR_DIVIDER = block('manutencao-reatores', 'building', 0, -26.6, 10.2, 20, 6.2,
   ['MANUTENÇÃO', 'ROTA NORTE / PASSARELA', 'M1']);
 
-// Two accessible, mirrored logistics halls. The roof is elevated and blocks rays,
+// Accessible logistics and machinery halls. The roof is elevated and blocks rays,
 // but is deliberately excluded from the ground-level navigation obstacles.
 export const INTERIORS=Object.freeze([
  Object.freeze({id:'galpao-embarque-o',name:'Galpão E1 · Logística',code:'E1',x:-14,z:33,w:9,d:6,h:5.2,door:3.6,ink:'lime'}),
- Object.freeze({id:'galpao-embarque-l',name:'Galpão E2 · Suprimentos',code:'E2',x:14,z:33,w:9,d:6,h:4.8,door:3.6,ink:'coral'})
+ Object.freeze({id:'galpao-embarque-l',name:'Galpão E2 · Suprimentos',code:'E2',x:14,z:33,w:9,d:6,h:4.8,door:3.6,ink:'coral'}),
+ Object.freeze({id:'armazem-oeste',name:'W3 · Armazém costeiro',code:'W3',x:-27,z:7,w:5,d:14,h:5.5,door:3.4,ink:'lime',theme:'warehouse'}),
+ Object.freeze({id:'casa-bombas',name:'L4 · Casa de bombas',code:'L4',x:27,z:6,w:5,d:12,h:4.8,door:3.4,ink:'coral',theme:'pump'})
 ]);
 export function interiorAt(p){
  return INTERIORS.find(b=>Math.abs(p.x-b.x)<b.w/2-.25&&Math.abs(p.z-b.z)<b.d/2-.25)||null;
@@ -103,7 +105,8 @@ function hallSolids(b){
    for(const wingSide of [-1,1])walls.push(make('entrada'+side+'-'+wingSide,b.x+wingSide*(b.door/2+wing/2),b.z+side*(b.d/2-t/2),wing,t,b.h));
  }
  // Single offset storage bay; the central 3.6 m aisle stays clear.
- walls.push(make('estoque',b.x+Math.sign(b.x)*3.05,b.z,1.25,1.8,1.65,'crate'));
+ if(!b.theme)walls.push(make('estoque',b.x+Math.sign(b.x)*3.05,b.z,1.25,1.8,1.65,'crate'));
+ else for(const z of [b.z-b.d*.22,b.z+b.d*.22])walls.push(make('equipamento-'+z,b.x+Math.sign(b.x)*1.85,z,.55,1.6,1.65,b.theme==='pump'?'machine':'crate'));
  return walls;
 }
 export const INTERIOR_OVERHEAD=Object.freeze(INTERIORS.flatMap(b=>[
@@ -143,11 +146,9 @@ export const BLOCKS = [
   block('cobertura-patio-o', 'barrier', -22, 22, 2.8, 1.25, 1.25),
 
   // Western quay flank and eastern pump-house flank.
-  block('armazem-oeste', 'building', -27, 7, 5, 14, 5.5, ['ARMAZÉM', 'CAIS  /  OESTE', 'W3']),
   block('carga-oeste', 'crate', -24, -7, 3, 3, 2.6),
   block('cobertura-oeste', 'barrier', -30.5, -2, 2.6, 1.2, 1.2),
   block('carga-oeste-sul', 'crate', -30, 18, 3.2, 3.2, 2.8),
-  block('casa-bombas', 'building', 27, 6, 5, 12, 4.8, ['BOMBAS', 'ENERGIA  /  LESTE', 'L4']),
   block('turbina-leste', 'tank', 25, -5, 3.4, 3.4, 3.8),
   block('cobertura-leste', 'barrier', 30.5, 16, 2.6, 1.2, 1.2),
 

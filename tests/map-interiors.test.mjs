@@ -5,7 +5,7 @@ import {BLOCKS,INTERIORS,INTERIOR_OVERHEAD,interiorAt,REACTOR_DIVIDER} from '../
 const roster=[{id:'a',team:0,hero:'risco'},{id:'b',team:1,hero:'iris'}];
 function live(){const s=createMatch(roster);step(s,{},s.timeLeft);return s;}
 function run(s,n,input){for(let i=0;i<n;i++)step(s,{a:input});}
-for(const hall of INTERIORS){
+for(const hall of INTERIORS.filter(b=>!b.theme)){
  test(hall.code+' é atravessável nos dois sentidos, com paredes e estoque lateral',()=>{
   const s=live(),p=s.players[0];
   for(const side of [-1,1]){

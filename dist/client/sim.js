@@ -1,4 +1,4 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD } from './world.js?v=map02';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD } from './world.js?v=map03';
 
 // Difficulty applies symmetrically to both teams in solo training.
 // Versus stays on normal so the host cannot select a unilateral advantage.
@@ -284,9 +284,14 @@ function rayBox(origin, dir, x, z, w, d, bottom, top) {
 }
 function coverRay(a, d, limit, solids) {
   let target = null, range = limit;
-  for (const b of [...solids,...INTERIOR_OVERHEAD]) {
+  for (const b of solids) {
     const t = rayBox(a, d, b.x, b.z, b.w, b.d, b.y || 0, (b.y || 0) + b.h);
     if (t < range) { range = t; target = b; }
+  }
+  // Ground-level sight rays cannot touch a roof; avoid array copies in the hot path.
+  if(Math.max(a.y,a.y+d.y*range)>=3.15)for(const b of INTERIOR_OVERHEAD){
+    const t=rayBox(a,d,b.x,b.z,b.w,b.d,b.y,b.y+b.h);
+    if(t<range){range=t;target=b;}
   }
   return { target, range };
 }
@@ -480,7 +485,7 @@ function shotImpact(target,x,y,z){
   if(!target)return {surface:'none'};
   if(target.alive||target.kind==='hologram')return {surface:'operator'};
   if(target.kind==='shield')return {surface:'shield'};
-  const surface=target===GATE||target.kind==='tank'?'metal':target.kind==='crate'?'crate':'concrete';
+  const surface=target===GATE||['tank','machine','interior-roof'].includes(target.kind)?'metal':target.kind==='crate'?'crate':'concrete';
   const faces=[
     [Math.abs(x-(target.x-target.w/2)),-1,0,0],[Math.abs(x-(target.x+target.w/2)),1,0,0],
     [Math.abs(y-(target.y||0)),0,-1,0],[Math.abs(y-((target.y||0)+target.h)),0,1,0],
@@ -772,7 +777,7 @@ function nearestNav(pos) {
   for (const [,n] of near) if (clearWalk(pos,n,CLOSED_MAP)) return n;
   return near[0]?.[1];
 }
-function routeTo(a,b) {
+export function routeTo(a,b) {
   const start = nearestNav(a), end = nearestNav(b);
   if (!start || !end) return [];
   const queue = [start], prev = new Map([[start,null]]);

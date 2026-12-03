@@ -59,6 +59,11 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### Map Update 3 — Rotas costeiras internas
+
+- W3 (armazém oeste) e L4 (casa de bombas) tornam-se acessíveis, com duas entradas de 3,4 m, equipamentos sólidos, tubulações altas, luminárias, piso demarcado e sinalização própria. Quatro interiores no total. Minimapa acompanha os novos sólidos.
+- Evita cópias de listas a cada raio e ignora coberturas elevadas quando o raio fica abaixo de 3,15 m. Preserva o divisor e as edificações centrais. Plataformas e escadas ainda exigem física vertical e navegação dedicada.
+
 ### Map Update 2 — Galpões acessíveis
 
 - E1/E2 na zona de embarque passam a ter interiores atravessáveis, duas entradas de 3,6 m, paredes sólidas, estoque lateral, cobertura elevada e iluminação visual industrial. Aberturas são espelhadas, com corredor central livre.

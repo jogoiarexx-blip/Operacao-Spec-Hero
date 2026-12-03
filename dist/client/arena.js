@@ -1,6 +1,6 @@
 import { OperatorRetarget } from './operator-rig.js?v=move04';
 import { blastAge, blastFeedback, corePulse, WebGLBlast, CanvasBlast } from './rupture-fx.js?v=rupture01';
-import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf, stanceScale, eyeHeight, SECTOR_MARKS, INTERIORS, INTERIOR_OVERHEAD } from './world.js?v=map02';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf, stanceScale, eyeHeight, SECTOR_MARKS, INTERIORS, INTERIOR_OVERHEAD } from './world.js?v=map03';
 import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js?v=iris-apply01';
 
 import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=nexo01';
@@ -185,6 +185,12 @@ function buildBlock(a,yard,b,idx) {
   const box=(c,dx,dy,dz,bw,bh,bd,rx=0,ry=0,rz=0)=>yard.box(c,x+dx,dy,z+dz,bw,bh,bd,rx,ry,rz);
   a.shadow(x,z,w,d,h);
   if(kind==='interior-wall'){box('concrete',0,h/2,0,w,h,d);return;}
+  if(kind==='machine'){
+    box('steel',0,h/2,0,w,h,d);box('blue',0,h*.55,0,w*.96,h*.50,d*.96);
+    const side=x>0?-1:1;
+    for(const z of [-d*.28,0,d*.28])box('trim',side*(w/2-.018),h*.48,z,.035,h*.60,.12);
+    box('aqua',side*(w/2-.012),h*.79,0,.025,.09,.26);return;
+  }
   if(kind==='reactor'||kind==='tower')return;
   const aw=w/2, ad=d/2;
   if(kind==='building'){
@@ -302,6 +308,10 @@ function routeOverlay(a){
       g.fillRect(r.x-r.w/2,r.z-r.d/2,r.w,r.d);
     }
     g.globalAlpha=1;
+    for(const hall of INTERIORS.filter(b=>b.theme)){
+      g.fillStyle='#34535d';g.fillRect(hall.x-1.4,hall.z-hall.d/2,2.8,hall.d);
+      g.fillStyle=PALETTE[hall.ink];for(const side of [-1,1])g.fillRect(hall.x+side*1.37-.045,hall.z-hall.d/2,.09,hall.d);
+    }
     for(const mark of SECTOR_MARKS){
       g.save();g.translate(mark.x,mark.z);g.fillStyle=PALETTE[mark.ink];g.fillRect(-mark.w/2,-.07,mark.w,.14);
       g.font='bold .36px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(mark.label,0,.43,mark.w);g.restore();
@@ -346,13 +356,22 @@ function interiorFittings(box){
      box(b.ink,b.x,b.h-.35,b.z+side*(b.d/2+.016),b.w,.10,.032);
      box('trim',b.x,3.15,b.z+side*(b.d/2-.14),b.door,.12,.30);
    }
-   for(const z of [b.z-1.8,b.z,b.z+1.8]){
+   const bays=Math.max(3,Math.floor(b.d/2.6));
+   for(let j=0;j<bays;j++){
+     const z=b.z-b.d/2+(j+.5)*b.d/bays;
      box('trim',b.x,b.h-.39,z,b.w-.55,.18,.12);
      box('white',b.x,b.h-.55,z,2.4,.14,.26);
      box('aqua',b.x,b.h-.63,z,2.2,.025,.19);
    }
-   for(const side of [-1,1])
+   for(const side of [-1,1]){
      box('deep',b.x+side*(b.w/2-.30),b.h-.47,b.z,.12,.14,b.d-.45);
+     if(b.theme){
+       // Pipes and cable tray are entirely above walkable headroom.
+       box('orange',b.x+side*(b.w/2-.23),b.h-.82,b.z,.13,.13,b.d-.50);
+       box('steel',b.x+side*(b.w/2-.23),b.h-1.05,b.z,.12,.10,b.d-.55);
+       for(let j=0;j<bays;j++)box('trim',b.x+side*(b.w/2-.23),b.h-.82,b.z-b.d/2+(j+.5)*b.d/bays,.22,.24,.12);
+     }
+   }
  }
 }
 function environment(a) {
@@ -437,7 +456,7 @@ function environment(a) {
   }
   routeOverlay(a);
   interiorFittings((...args)=>y.box(...args));
-  for(const b of INTERIORS)for(const side of [-1,1])a.sign(b.x,3.8,b.z+side*(b.d/2+.02),3.2,.72,side>0?0:Math.PI,b.code,'GALPÃO / PASSAGEM',b.ink,b.code);
+  for(const b of INTERIORS)for(const side of [-1,1])a.sign(b.x,3.8,b.z+side*(b.d/2+.02),3.2,.72,side>0?0:Math.PI,b.code,b.theme==='pump'?'BOMBAS / ENERGIA':b.theme==='warehouse'?'ARMAZÉM / CAIS':'GALPÃO / PASSAGEM',b.ink,b.code);
   harborFittings((...args)=>y.box(...args));
   // Service conduits and cable trays remain inside the existing roof footprints.
   for(const b of BLOCKS.filter(b=>b.kind==='building')){
@@ -1210,12 +1229,12 @@ class DeckView {
     const put=(x,y,z,w,h,d,col)=>this.fixed.push({x,y,z,w,h,d,col});
     harborFittings((color,x,y,z,w,h,d)=>put(x,y,z,w,h,d,PALETTE[color]));
     interiorFittings((color,x,y,z,w,h,d)=>put(x,y,z,w,h,d,PALETTE[color]));
-    for(const b of INTERIORS)for(const side of [-1,1])this.faces.push({x:b.x,y:3.8,z:b.z+side*(b.d/2+.025),w:3.2,h:.72,side,title:b.code,sub:'GALPÃO / PASSAGEM',color:PALETTE[b.ink]});
+    for(const b of INTERIORS)for(const side of [-1,1])this.faces.push({x:b.x,y:3.8,z:b.z+side*(b.d/2+.025),w:3.2,h:.72,side,title:b.code,sub:b.theme==='pump'?'BOMBAS / ENERGIA':b.theme==='warehouse'?'ARMAZÉM / CAIS':'GALPÃO / PASSAGEM',color:PALETTE[b.ink]});
     reactorLandmarks((shape,color,x,y,z,w,h,d)=>put(x,y,z,w,h,d,PALETTE[color]));
     for(const [bi,b] of BLOCKS.entries()){
-      const {x,z,w,h,d}=b,col=b.kind==='interior-wall'?PALETTE.concrete:b.kind==='building'?PALETTE.concrete:b.kind==='crate'?PALETTE.blue:b.kind==='barrier'?PALETTE.side:PALETTE.white;
+      const {x,z,w,h,d}=b,col=b.kind==='machine'?PALETTE.steel:b.kind==='interior-wall'?PALETTE.concrete:b.kind==='building'?PALETTE.concrete:b.kind==='crate'?PALETTE.blue:b.kind==='barrier'?PALETTE.side:PALETTE.white;
       put(x,h/2,z,w,h,d,col);
-      if(b.kind==='interior-wall')continue;
+      if(b.kind==='interior-wall'||b.kind==='machine')continue;
       put(x,.16,z,w+.08,.27,d+.08,PALETTE.steel);
       if(b.kind==='building'){
         put(x,h*.68,z,w+.08,.64,d+.08,PALETTE.deep);
@@ -1407,6 +1426,10 @@ class DeckView {
       this.floor(s*(BOUNDS.x-.3),0,.16,BOUNDS.z*2,'#e0ab74');
     }
     for(const r of ROUTE_MARKS)this.floor(r.x,r.z,r.w,r.d,PALETTE[r.color]);
+    for(const hall of INTERIORS.filter(b=>b.theme)){
+      this.floor(hall.x,hall.z,2.8,hall.d,'#34535d');
+      for(const side of [-1,1])this.floor(hall.x+side*1.37,hall.z,.09,hall.d,PALETTE[hall.ink]);
+    }
     for(const mark of SECTOR_MARKS)this.floor(mark.x,mark.z,mark.w,mark.d,PALETTE[mark.ink]);
     for(const site of SITES){
       this.floor(site.x,site.z,3.25,3.25,site.id==='A'?PALETTE.lime:PALETTE.coral);
