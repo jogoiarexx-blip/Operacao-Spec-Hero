@@ -59,6 +59,11 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### Core Visual Update 2
+
+- Núcleo de Ruptura com carcaça industrial, cristal energético protegido, faixas de identificação e luzes verdes, alaranjadas ou vermelhas conforme o estado da partida. Modelo permanece apoiado no piso. Extração recebe silhueta própria de cápsula energética.
+- Geometria procedural compartilhada com Canvas, sem novas texturas ou GLBs. Movimento reduzido desativa o pulso visual e a flutuação. Regras, tempo, dano e rede não foram modificados.
+
 ### Map Update 3 — Rotas costeiras internas
 
 - W3 (armazém oeste) e L4 (casa de bombas) tornam-se acessíveis, com duas entradas de 3,4 m, equipamentos sólidos, tubulações altas, luminárias, piso demarcado e sinalização própria. Quatro interiores no total. Minimapa acompanha os novos sólidos.

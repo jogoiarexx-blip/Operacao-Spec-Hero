@@ -1,6 +1,6 @@
 import { RuptureAudio } from './rupture-audio.js?v=rupture01';
-import { blastAge, blastFeedback } from './rupture-fx.js?v=rupture01';
-import { Arena } from './arena.js?v=map03';
+import { blastAge, blastFeedback } from './rupture-fx.js?v=core02';
+import { Arena } from './arena.js?v=core02';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
 import { weaponArt } from './weapon-art.js?v=combat02';
 import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=map03';

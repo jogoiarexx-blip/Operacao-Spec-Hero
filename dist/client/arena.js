@@ -1,5 +1,5 @@
 import { OperatorRetarget } from './operator-rig.js?v=move04';
-import { blastAge, blastFeedback, corePulse, WebGLBlast, CanvasBlast } from './rupture-fx.js?v=rupture01';
+import { blastAge, blastFeedback, WebGLBlast, CanvasBlast, CORE_MODEL, CAPSULE_MODEL, objectiveVisual } from './rupture-fx.js?v=core02';
 import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf, stanceScale, eyeHeight, SECTOR_MARKS, INTERIORS, INTERIOR_OVERHEAD } from './world.js?v=map03';
 import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js?v=iris-apply01';
 
@@ -8,7 +8,7 @@ import { WEAPON_ART } from './weapon-art.js?v=combat02';
 import { preloadIris, hasOperatorModel, attachOperatorModel, tickOperatorModel, releaseOperatorModel, OperatorViewMotion } from './iris-model.js?v=move04';
 
 const T = window.THREE;
-const CORE_INKS = Array.from({length:17}, (_, i) => '#ff'+(48+10*i).toString(16)+'41');
+// Objective geometry and palettes are shared with the software renderer.
 // Roughness, metalness, wear scale and wear strength for each paint.
 const SURFACE = {
   concrete:[.88,0,.9,1], side:[.6,.25,1,.85], trim:[.42,.6,1.3,.7], steel:[.36,.75,1.5,.8], dark:[.5,.45,1,.75],
@@ -734,14 +734,20 @@ export class Arena {
     this.sparks=new Sparks(QUALITY[this.qualityKey].sparks);this.scene.add(this.sparks.points);
     environment(this);
     this.core=new T.Group();
-    for(const [geo,c,x,y,z,w,h,d] of [
-      [this.cube,'steel',0,.10,0,.63,.19,.47],[this.cube,'deep',0,.27,0,.49,.28,.35],
-      [this.dot,'lime',0,.45,0,.18,.23,.18],[this.cube,'aqua',0,.22,-.185,.32,.045,.022],
-      [this.cube,'white',-.25,.26,0,.05,.29,.34],[this.cube,'white',.25,.26,0,.05,.29,.34]
-    ]){const o=new T.Mesh(geo,this.mat(c));o.position.set(x,y,z);o.scale.set(w,h,d);this.core.add(o);}
-    this.coreEnergy=this.core.children[2];
-    this.coreIdle=this.coreEnergy.material;
-    this.coreArmed=new T.MeshBasicMaterial({color:0xff4130});
+    this.objectiveEnergy=new T.MeshBasicMaterial({color:0xc8f557,toneMapped:false});
+    const makeObjective=recipe=>{
+      const group=new T.Group();
+      for(const p of recipe){
+        const geo=p.shape==='crystal'?this.dot:p.shape==='cylinder'?this.cylinder:p.shape==='rounded'?this.rounded:this.cube;
+        const mesh=new T.Mesh(geo,p.ink==='energy'?this.objectiveEnergy:this.mat(p.ink));
+        mesh.position.set(p.x,p.y,p.z);mesh.scale.set(p.w,p.h,p.d);
+        group.add(mesh);
+      }
+      return group;
+    };
+    this.coreBody=makeObjective(CORE_MODEL);
+    this.capsuleBody=makeObjective(CAPSULE_MODEL);
+    this.core.add(this.coreBody,this.capsuleBody);
     this.scene.add(this.core);
     this.blast=new WebGLBlast(T,this);
   }
@@ -1155,19 +1161,15 @@ export class Arena {
     this.updateObjectives(state,local);
     updateWorldFX(this,state,own,dt,!!view.reduceMotion);
     const core=state.mode==='extracao' ? state.capsule : state.mode==='controle' ? null : state.core;
-    const armed=state.mode==='ruptura' && state.phase==='armed';
     this.core.visible=placedCore(core) && !state.detonation;
     if(this.core.visible){
-      const glow=armed?corePulse(state.timeLeft).glow:0;
-      const motion=view.reduceMotion?0:1;
-      this.core.position.set(core.x,.08+motion*(armed?.034*glow:.043*Math.sin(this.clock*2.9)),core.z);
-      this.core.rotation.set(armed?motion*.05*Math.sin(this.clock*29)*glow:0,
-        armed?motion*.24*Math.sin(this.clock*7)*glow:this.clock*.8,
-        armed?motion*.06*Math.cos(this.clock*21)*glow:0);
-      this.core.scale.setScalar(core.site?1.3:1);
-      this.coreEnergy.material=armed?this.coreArmed:this.coreIdle;
-      this.coreArmed.color.setRGB(1.1+glow*1.8,.09+glow*.38,.024+glow*.17);
-      this.coreEnergy.scale.set(.18*(1+glow*.65),.23*(1+glow),.18*(1+glow*.65));
+      const visual=objectiveVisual(state,!!view.reduceMotion);
+      this.coreBody.visible=!visual.extraction;this.capsuleBody.visible=visual.extraction;
+      const bob=visual.extraction&&!view.reduceMotion?.035*(1+Math.sin(this.clock*2.9)):0;
+      this.core.position.set(core.x,.015+bob,core.z);
+      this.core.rotation.set(0,visual.extraction&&!view.reduceMotion?this.clock*.65:0,0);
+      this.core.scale.setScalar(visual.scale);
+      this.objectiveEnergy.color.set(visual.ink).convertSRGBToLinear().multiplyScalar(visual.brightness);
     }
     this.blast.update(state,local,this.qualityKey,this.camera);
     this.sparks.update(dt);
@@ -1200,8 +1202,6 @@ export class Arena {
     if(this.software){this.software.dispose();return;}
     const gs=new Set([this.dot,this.ring,this.sphere,this.rounded]),ms=new Set([...this.defaults.values(),...this.gears.values()]),tx=new Set([this.envMap]);
     this.blast.dispose();
-    this.coreEnergy.material=this.coreIdle;
-    this.coreArmed.dispose();
     this.post?.dispose();
     for(const actor of this.actorCache.values()){
       releaseOperatorModel(actor);
@@ -1451,9 +1451,12 @@ class DeckView {
     }
     const item=state.mode==='extracao'?state.capsule:state.mode==='controle'?null:state.core;
     if(placedCore(item) && !state.detonation){
-      const glow=state.phase==='armed'?corePulse(state.timeLeft).glow:-1;
-      this.box({x:item.x,y:.27,z:item.z,w:.57,h:.37,d:.45,col:PALETTE.deep});
-      this.box({x:item.x,y:.47,z:item.z,w:.23,h:.21,d:.20,col:glow<0?PALETTE.lime:CORE_INKS[Math.round(glow*16)]});
+      const visual=objectiveVisual(state,reduced),scale=visual.scale;
+      for(const part of (visual.extraction?CAPSULE_MODEL:CORE_MODEL)){
+        const size=part.shape==='crystal'?1.6:1;
+        this.box({x:item.x+part.x*scale,y:.015+part.y*scale,z:item.z+part.z*scale,
+          w:part.w*scale*size,h:part.h*scale*size,d:part.d*scale*size,col:part.ink==='energy'?visual.ink:PALETTE[part.ink]});
+      }
     }
     if(state.phase==='armed'||state.detonation){
       this.blast ||= new CanvasBlast();

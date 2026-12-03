@@ -20,6 +20,45 @@ export function corePulse(left) {
   const phase = elapsed * .72 + elapsed * elapsed * .027 + final * final * .32;
   return { index: Math.floor(phase), glow: Math.exp(-5 * (phase % 1)) };
 }
+// Fictional energy objective: shared visual recipe, no gameplay state changes.
+const part=(shape,ink,x,y,z,w,h,d)=>Object.freeze({shape,ink,x,y,z,w,h,d});
+export const CORE_MODEL=Object.freeze([
+ part('rounded','steel',0,.11,0,.92,.18,.72),
+ part('rounded','dark',0,.25,0,.75,.23,.59),
+ part('rounded','deep',0,.39,0,.56,.25,.46),
+ part('crystal','energy',0,.57,0,.19,.22,.19),
+ part('cylinder','trim',0,.39,0,.49,.065,.49),
+ ...[-1,1].flatMap(side=>[
+   part('rounded','steel',side*.36,.28,0,.15,.35,.61),
+   part('box','orange',side*.36,.46,0,.13,.045,.32),
+   part('box','trim',side*.27,.51,0,.075,.12,.39),
+   part('box','energy',side*.36,.26,-.31,.095,.12,.025),
+   part('box','energy',side*.36,.26,.31,.095,.12,.025),
+   part('rounded','dark',side*.37,.08,0,.17,.13,.68),
+   part('box','orange',side*.27,.15,-.365,.12,.045,.025),
+   part('box','orange',side*.27,.15,.365,.12,.045,.025)
+ ]),
+ ...[-1,1].flatMap(side=>[
+   part('box','glass',0,.32,side*.305,.43,.17,.035),
+   ...[-1,0,1].map(i=>part('box','energy',i*.115,.32,side*.33,.076,.065,.018))
+ ])
+]);
+export const CAPSULE_MODEL=Object.freeze([
+ part('rounded','steel',0,.13,0,.47,.22,.47),
+ part('cylinder','deep',0,.36,0,.38,.35,.38),
+ part('cylinder','trim',0,.54,0,.44,.075,.44),
+ part('crystal','energy',0,.66,0,.15,.14,.15),
+ part('box','aqua',0,.36,-.196,.20,.14,.022),
+ part('box','aqua',0,.36,.196,.20,.14,.022)
+]);
+export function objectiveVisual(state,reduced=false){
+ const extraction=state.mode==='extracao',armed=!extraction&&state.phase==='armed';
+ const left=Number.isFinite(state.timeLeft)?Math.max(0,state.timeLeft):CORE_BLAST.fuse;
+ const critical=armed&&left<=CORE_BLAST.warning;
+ const glow=armed&&!reduced?corePulse(Math.min(left,CORE_BLAST.fuse)).glow:0;
+ return {extraction,armed,critical,glow,ink:extraction?'#78efff':critical?'#ff4935':armed?'#ff9260':'#c8f557',
+  brightness:armed?1.05+glow*.7:1.05,scale:armed?1.10:1};
+}
 export function blastAge(state) {
   return state.detonation && state.phase === 'roundEnd' ? CORE_BLAST.aftermath - state.timeLeft : Infinity;
 }

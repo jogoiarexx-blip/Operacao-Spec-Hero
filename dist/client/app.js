@@ -1,4 +1,4 @@
-import { Game } from './game.js?v=map03';
+import { Game } from './game.js?v=core02';
 import { botDifficultyOf } from './sim.js?v=map03';
 import { IRIS_MOTIONS, hasOperatorModel, mountOperatorPreview } from './iris-model.js?v=move04';
 let closeOperatorPreview=null;
