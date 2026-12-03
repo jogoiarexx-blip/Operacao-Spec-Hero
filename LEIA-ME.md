@@ -59,6 +59,11 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### Map Update 2 — Galpões acessíveis
+
+- E1/E2 na zona de embarque passam a ter interiores atravessáveis, duas entradas de 3,6 m, paredes sólidas, estoque lateral, cobertura elevada e iluminação visual industrial. Aberturas são espelhadas, com corredor central livre.
+- A mesma geometria serve à movimentação, aos raios de disparo, à navegação dos bots, ao minimapa e aos dois renderizadores. Telhados e vergas elevados bloqueiam raios sem bloquear a navegação no piso. O divisor dos reatores permanece fechado.
+
 ### Map Update 1 — Estação Maré Alta
 
 - Nove setores nomeados, minimapa tático de aliados atualizado a 10 Hz e identificação da área atual. Geometria estática pré-renderizada em Canvas; não exibe inimigos ou coordenadas ocultas do Núcleo.

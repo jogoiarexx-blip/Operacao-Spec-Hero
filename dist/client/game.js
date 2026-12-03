@@ -1,10 +1,10 @@
 import { RuptureAudio } from './rupture-audio.js?v=rupture01';
 import { blastAge, blastFeedback } from './rupture-fx.js?v=rupture01';
-import { Arena } from './arena.js?v=map01';
+import { Arena } from './arena.js?v=map02';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
 import { weaponArt } from './weapon-art.js?v=combat02';
-import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=move03';
-import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread, BOUNDS, BLOCKS, GATE, MAP_SECTORS, mapSector, tacticalMapPlayers } from './world.js?v=map01';
+import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=map02';
+import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread, BOUNDS, BLOCKS, GATE, MAP_SECTORS, mapSector, tacticalMapPlayers, INTERIORS, interiorAt } from './world.js?v=map02';
 
 const STEP = 1 / 60;
 const SEND_RATE = 1 / 30;
@@ -667,6 +667,7 @@ export class Game {
           ctx.globalAlpha=.3;ctx.strokeStyle=colors[a.ink];ctx.strokeRect(sx(a.x-a.w/2),sz(a.z-a.d/2),a.w*3,a.d*3);
         }
         ctx.globalAlpha=1;
+        for(const hall of INTERIORS){ctx.strokeStyle='#9bb6bb';ctx.strokeRect(sx(hall.x-hall.w/2),sz(hall.z-hall.d/2),hall.w*3,hall.d*3);}
         for(const b of BLOCKS){ctx.fillStyle=b.kind==='barrier'?'#78909a':'#3e5360';ctx.fillRect(sx(b.x-b.w/2),sz(b.z-b.d/2),b.w*3,b.d*3);}
         ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 12px sans-serif';
         for(const site of SITES){ctx.strokeStyle=site.id==='A'?'#b9f279':'#ff987a';ctx.lineWidth=1.7;ctx.beginPath();ctx.arc(sx(site.x),sz(site.z),7,0,Math.PI*2);ctx.stroke();ctx.fillStyle=ctx.strokeStyle;ctx.fillText(site.id,sx(site.x),sz(site.z));}
@@ -676,7 +677,7 @@ export class Game {
     }
     const m=this.tacticalMap;
     m.panel.hidden=!me.alive||s.phase==='finished'||s.phase==='roundEnd';
-    const label=sector?.name||'Maré Alta';
+    const label=interiorAt(me)?.name||sector?.name||'Maré Alta';
     if(m.heading.textContent!==label)m.heading.textContent=label;
     const now=performance.now();
     if(m.panel.hidden||!m.ctx||now-m.last<100)return;

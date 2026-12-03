@@ -1,4 +1,4 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight } from './world.js?v=move01';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD } from './world.js?v=map02';
 
 // Difficulty applies symmetrically to both teams in solo training.
 // Versus stays on normal so the host cannot select a unilateral advantage.
@@ -284,7 +284,7 @@ function rayBox(origin, dir, x, z, w, d, bottom, top) {
 }
 function coverRay(a, d, limit, solids) {
   let target = null, range = limit;
-  for (const b of solids) {
+  for (const b of [...solids,...INTERIOR_OVERHEAD]) {
     const t = rayBox(a, d, b.x, b.z, b.w, b.d, b.y || 0, (b.y || 0) + b.h);
     if (t < range) { range = t; target = b; }
   }

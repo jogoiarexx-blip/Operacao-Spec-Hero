@@ -85,6 +85,31 @@ function block(id, kind, x, z, w, d, h, label) {
 export const REACTOR_DIVIDER = block('manutencao-reatores', 'building', 0, -26.6, 10.2, 20, 6.2,
   ['MANUTENÇÃO', 'ROTA NORTE / PASSARELA', 'M1']);
 
+// Two accessible, mirrored logistics halls. The roof is elevated and blocks rays,
+// but is deliberately excluded from the ground-level navigation obstacles.
+export const INTERIORS=Object.freeze([
+ Object.freeze({id:'galpao-embarque-o',name:'Galpão E1 · Logística',code:'E1',x:-14,z:33,w:9,d:6,h:5.2,door:3.6,ink:'lime'}),
+ Object.freeze({id:'galpao-embarque-l',name:'Galpão E2 · Suprimentos',code:'E2',x:14,z:33,w:9,d:6,h:4.8,door:3.6,ink:'coral'})
+]);
+export function interiorAt(p){
+ return INTERIORS.find(b=>Math.abs(p.x-b.x)<b.w/2-.25&&Math.abs(p.z-b.z)<b.d/2-.25)||null;
+}
+function hallSolids(b){
+ const t=.28,wing=(b.w-b.door)/2;
+ const walls=[];
+ const make=(suffix,x,z,w,d,h,kind='interior-wall')=>({...block(b.id+'-'+suffix,kind,x,z,w,d,h),color:'#536d76',hall:b.id});
+ for(const side of [-1,1]){
+   walls.push(make('lateral'+side,b.x+side*(b.w/2-t/2),b.z,t,b.d,b.h));
+   for(const wingSide of [-1,1])walls.push(make('entrada'+side+'-'+wingSide,b.x+wingSide*(b.door/2+wing/2),b.z+side*(b.d/2-t/2),wing,t,b.h));
+ }
+ // Single offset storage bay; the central 3.6 m aisle stays clear.
+ walls.push(make('estoque',b.x+Math.sign(b.x)*3.05,b.z,1.25,1.8,1.65,'crate'));
+ return walls;
+}
+export const INTERIOR_OVERHEAD=Object.freeze(INTERIORS.flatMap(b=>[
+ {...block(b.id+'-telhado','interior-roof',b.x,b.z,b.w,b.d,.24),y:b.h-.24},
+ ...[-1,1].map(side=>({...block(b.id+'-verga'+side,'interior-roof',b.x,b.z+side*(b.d/2-.14),b.door,.28,b.h-3.15),y:3.15}))
+]));
 export const BLOCKS = [
   block('armazem-cais', 'building', -6.2, 5, 4.4, 12, 4.7),
   block('oficina', 'building', 6.2, 5.5, 4.4, 11, 4.3),
@@ -105,8 +130,7 @@ export const BLOCKS = [
   block('cobertura-turbina-n', 'barrier', 14, -17.5, 2.8, 1.25, 1.25),
 
   // Attacker staging yard: two sheds form a central choke with flanking alleys.
-  block('galpao-embarque-o', 'building', -14, 33, 9, 6, 5.2, ['EMBARQUE', 'PÁTIO  /  ROTA A', 'E1']),
-  block('galpao-embarque-l', 'building', 14, 33, 9, 6, 4.8, ['EMBARQUE', 'PÁTIO  /  ROTA B', 'E2']),
+  ...INTERIORS.flatMap(hallSolids),
   block('arco-carga-o', 'crate', -4.6, 30, 2.6, 2.6, 2.8),
   block('arco-carga-l', 'crate', 4.6, 30, 2.6, 2.6, 2.8),
   block('barreira-patio-o', 'barrier', -7, 40, 3.5, 1.2, 1.3),

@@ -1,6 +1,6 @@
 import { OperatorRetarget } from './operator-rig.js?v=move04';
 import { blastAge, blastFeedback, corePulse, WebGLBlast, CanvasBlast } from './rupture-fx.js?v=rupture01';
-import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf, stanceScale, eyeHeight, SECTOR_MARKS } from './world.js?v=map01';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf, stanceScale, eyeHeight, SECTOR_MARKS, INTERIORS, INTERIOR_OVERHEAD } from './world.js?v=map02';
 import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js?v=iris-apply01';
 
 import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=nexo01';
@@ -184,6 +184,7 @@ function buildBlock(a,yard,b,idx) {
   const {x,z,w,d,h,kind}=b;
   const box=(c,dx,dy,dz,bw,bh,bd,rx=0,ry=0,rz=0)=>yard.box(c,x+dx,dy,z+dz,bw,bh,bd,rx,ry,rz);
   a.shadow(x,z,w,d,h);
+  if(kind==='interior-wall'){box('concrete',0,h/2,0,w,h,d);return;}
   if(kind==='reactor'||kind==='tower')return;
   const aw=w/2, ad=d/2;
   if(kind==='building'){
@@ -335,6 +336,25 @@ function harborFittings(box){
     for(let j=0;j<3;j++)box('blue',x,1.02,z+1.05+j*1.43,2.65,.53,1.12);
   }
 }
+// Shared visual-only hall fittings. All ground-level obstacles are in BLOCKS;
+// decorative beams and fixtures sit above the maximum normal jump height.
+function interiorFittings(box){
+ for(const b of INTERIORS){
+   for(const roof of INTERIOR_OVERHEAD.filter(r=>r.id.startsWith(b.id+'-')))
+     box('steel',roof.x,roof.y+roof.h/2,roof.z,roof.w,roof.h,roof.d);
+   for(const side of [-1,1]){
+     box(b.ink,b.x,b.h-.35,b.z+side*(b.d/2+.016),b.w,.10,.032);
+     box('trim',b.x,3.15,b.z+side*(b.d/2-.14),b.door,.12,.30);
+   }
+   for(const z of [b.z-1.8,b.z,b.z+1.8]){
+     box('trim',b.x,b.h-.39,z,b.w-.55,.18,.12);
+     box('white',b.x,b.h-.55,z,2.4,.14,.26);
+     box('aqua',b.x,b.h-.63,z,2.2,.025,.19);
+   }
+   for(const side of [-1,1])
+     box('deep',b.x+side*(b.w/2-.30),b.h-.47,b.z,.12,.14,b.d-.45);
+ }
+}
 function environment(a) {
   const y=new Yard(a), bx=BOUNDS.x,bz=BOUNDS.z, r=rng(788);
   reactorLandmarks((shape,...args)=>y[shape](...args));
@@ -416,6 +436,8 @@ function environment(a) {
     for(const k of [0,1])for(const side of [-1,1])y.box(col,x+side*.34,.018,z+k*.58,.20,.014,1.06,0,-side*.76,0);
   }
   routeOverlay(a);
+  interiorFittings((...args)=>y.box(...args));
+  for(const b of INTERIORS)for(const side of [-1,1])a.sign(b.x,3.8,b.z+side*(b.d/2+.02),3.2,.72,side>0?0:Math.PI,b.code,'GALPÃO / PASSAGEM',b.ink,b.code);
   harborFittings((...args)=>y.box(...args));
   // Service conduits and cable trays remain inside the existing roof footprints.
   for(const b of BLOCKS.filter(b=>b.kind==='building')){
@@ -1187,10 +1209,13 @@ class DeckView {
     }
     const put=(x,y,z,w,h,d,col)=>this.fixed.push({x,y,z,w,h,d,col});
     harborFittings((color,x,y,z,w,h,d)=>put(x,y,z,w,h,d,PALETTE[color]));
+    interiorFittings((color,x,y,z,w,h,d)=>put(x,y,z,w,h,d,PALETTE[color]));
+    for(const b of INTERIORS)for(const side of [-1,1])this.faces.push({x:b.x,y:3.8,z:b.z+side*(b.d/2+.025),w:3.2,h:.72,side,title:b.code,sub:'GALPÃO / PASSAGEM',color:PALETTE[b.ink]});
     reactorLandmarks((shape,color,x,y,z,w,h,d)=>put(x,y,z,w,h,d,PALETTE[color]));
     for(const [bi,b] of BLOCKS.entries()){
-      const {x,z,w,h,d}=b,col=b.kind==='building'?PALETTE.concrete:b.kind==='crate'?PALETTE.blue:b.kind==='barrier'?PALETTE.side:PALETTE.white;
+      const {x,z,w,h,d}=b,col=b.kind==='interior-wall'?PALETTE.concrete:b.kind==='building'?PALETTE.concrete:b.kind==='crate'?PALETTE.blue:b.kind==='barrier'?PALETTE.side:PALETTE.white;
       put(x,h/2,z,w,h,d,col);
+      if(b.kind==='interior-wall')continue;
       put(x,.16,z,w+.08,.27,d+.08,PALETTE.steel);
       if(b.kind==='building'){
         put(x,h*.68,z,w+.08,.64,d+.08,PALETTE.deep);
