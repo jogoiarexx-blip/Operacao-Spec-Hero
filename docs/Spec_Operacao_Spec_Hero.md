@@ -118,6 +118,8 @@ A abordagem segue o GDD. Hospedar a simulação no navegador de um jogador reduz
 
 **Desempenho (V0.5 CP03).** A renderização agrupa sombras do piso e lotes espaciais do cenário. Os perfis Baixo e Médio usam uma textura procedural calculada na abertura da arena para desgaste e ondulação. A simulação mantém 60 Hz. A resolução se adapta separadamente conforme o tempo de quadro. A Íris carrega um glTF com texturas WebP e vértices, pesos e poses de referência equivalentes ao GLB original. O carregador web usa o original se a versão compacta falhar. Veja [as medições do CP03](CP03_Desempenho.md).
 
+**Bots V4 (CP04).** O anfitrião elege um líder por equipe e distribui as funções por modo, com escolha de escolta, reforço e neutralização. Os contatos são registros temporários de posição, obtidos por visão ou som. Uma nova consulta de visibilidade antecede o disparo. A navegação evita escudos ativos, e o plano de esquadrão fica no anfitrião. [Validação da coordenação](CP04_Bots.md).
+
 ### 7. Estado e protocolo propostos
 
 **Identidade.** A sala contém ID, host, modo, tamanho das equipes, vagas e prontidão. A partida contém ID, revisão das regras, tick do host, fase, prazo, times, jogadores, estado do objetivo e placar. Ruptura inclui número e lado da rodada. Cada jogador tem ID estável no retorno, time, herói, posição, vida, munição, recargas e estado de presença. O host deriva o emissor pelo vínculo autenticado da sessão. Reconectar exige uma credencial individual temporária distinta do convite.

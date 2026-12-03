@@ -1,4 +1,4 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CATWALK_NAV, STAIR_REACH, STEP_HEIGHT, walkSurface, isAirborne, itemDistance } from './world.js?v=cp03';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CATWALK_NAV, STAIR_REACH, STEP_HEIGHT, walkSurface, isAirborne, itemDistance } from './world.js?v=cp04';
 
 // Difficulty applies symmetrically to both teams in solo training.
 // Versus stays on normal so the host cannot select a unilateral advantage.
@@ -385,7 +385,7 @@ function visible(a, b, solids) {
   const len = Math.hypot(b.x - a.x, destY - eyeY, b.z - a.z);
   if (!len) return true;
   const dir = { x: (b.x - a.x) / len, y: (destY - eyeY) / len, z: (b.z - a.z) / len };
-  return !coverRay({ ...a, y: eyeY }, dir, len, solids).target;
+  return !coverRay({x:a.x,y:eyeY,z:a.z},dir,len,solids).target;
 }
 function shieldFits(s,b,solids) {
   if(Math.abs(b.x)+b.w/2>=BOUNDS.x||Math.abs(b.z)+b.d/2>=BOUNDS.z)return false;
@@ -865,16 +865,38 @@ function grid() {
   }
   return nav;
 }
+// Test the swept footprint once per block on the flat deck. This also catches
+// clipped corners between samples while retaining the same navigation clearance.
+function flatWalk(a,b,solids){
+  const r=.4, dx=b.x-a.x,dz=b.z-a.z;
+  if(Math.abs(b.x)>BOUNDS.x-r||Math.abs(b.z)>BOUNDS.z-r)return false;
+  const first=1/Math.max(1,Math.ceil(Math.hypot(dx,dz)/.4));
+  const invX=dx?1/dx:0,invZ=dz?1/dz:0;
+  for(const block of solids){
+    const x=block.x-a.x,z=block.z-a.z,w=block.w/2+r,d=block.d/2+r;
+    let entry=first,exit=1;
+    if(dx){
+      const lo=(x-w)*invX,hi=(x+w)*invX;
+      entry=Math.max(entry,Math.min(lo,hi));exit=Math.min(exit,Math.max(lo,hi));
+    }else if(Math.abs(x)>=w)continue;
+    if(dz){
+      const lo=(z-d)*invZ,hi=(z+d)*invZ;
+      entry=Math.max(entry,Math.min(lo,hi));exit=Math.min(exit,Math.max(lo,hi));
+    }else if(Math.abs(z)>=d)continue;
+    if(entry<exit||entry===1&&inside(b.x,b.z,block,r))return false;
+  }
+  return true;
+}
 function clearWalk(a,b,solids) {
   const alongDeck=Math.min(a.z,b.z)<=CATWALK.z+STAIR_REACH+.5&&Math.max(a.z,b.z)>=CATWALK.z-STAIR_REACH-.5&&
     Math.min(a.x,b.x)<=CATWALK.w/2+.5&&Math.max(a.x,b.x)>=-CATWALK.w/2-.5;
-  const n=Math.max(1,Math.ceil(distance(a,b)/(alongDeck?.16:.4)));
+  if(!alongDeck)return flatWalk(a,b,solids);
+  const n=Math.max(1,Math.ceil(distance(a,b)/.16));
   const start=a.y?walkSurface(a.x,a.z,a.y):0, end=b.y?walkSurface(b.x,b.z,b.y):0;
   const canStep=!!(start||end)&&!isAirborne(a);
   let y=start;
   for(let i=1;i<=n;i++){
     const x=a.x+(b.x-a.x)*i/n,z=a.z+(b.z-a.z)*i/n;
-    if(!alongDeck){if(!open(x,z,solids,.4))return false;continue;}
     const next=walkHeight(x,z,y,solids,.4,1.8,canStep);
     if(next===null||Math.abs(next-walkSurface(x,z,next))>EPS)return false;
     y=next;
@@ -882,7 +904,7 @@ function clearWalk(a,b,solids) {
   return Math.abs(y-end)<=EPS;
 }
 const navDistance=(a,b)=>a.y||b.y?Math.hypot(a.x-b.x,a.z-b.z,2*((a.y||0)-(b.y||0))):distance(a,b);
-function nearestNav(pos) {
+function nearestNav(pos,solids=CLOSED_MAP) {
   const near = [];
   const nodes=grid(), y=pos.y||0;
   const consider=node=>{
@@ -895,27 +917,38 @@ function nearestNav(pos) {
   }
   for(const node of elevatedNav)consider(node);
   near.sort((a,b) => a[0]-b[0]);
-  for (const [,n] of near) if (clearWalk(pos,n,CLOSED_MAP)) return n;
+  for (const [,n] of near) if (clearWalk(pos,n,solids)) return n;
   return near.find(([,n])=>Math.abs((pos.y||0)-n.y)<.5)?.[1];
 }
-export function routeTo(a,b) {
-  const start = nearestNav(a), end = nearestNav(b);
+const routes=new Map();
+export function routeTo(a,b,solids=CLOSED_MAP) {
+  const shields=solids===CLOSED_MAP||solids===BLOCKS?[]:solids.filter(o=>o.kind==='shield');
+  const start=nearestNav(a,solids),end=nearestNav(b,solids);
   if (!start || !end) return [];
+  const key=start.x+','+start.y+','+start.z+'>'+end.x+','+end.y+','+end.z;
+  const cached=shields.length?null:routes.get(key);
+  const point=n=>({x:n.x,z:n.z,...(n.y&&{y:n.y})});
+  if(cached)return cached.map(point);
   const queue = [start], prev = new Map([[start,null]]);
   for (let i = 0; i < queue.length && !prev.has(end); i++) {
     for (const n of queue[i].adj) {
-      if (!prev.has(n)) { prev.set(n, queue[i]); queue.push(n); }
+      if(!prev.has(n)&&(!shields.length||clearWalk(queue[i],n,shields))){prev.set(n,queue[i]);queue.push(n);}
     }
   }
   if (!prev.has(end)) return [];
   const path = [];
-  for (let n = end; n; n = prev.get(n)) path.push({x:n.x,z:n.z,...(n.y&&{y:n.y})});
-  return path.reverse();
+  for(let n=end;n;n=prev.get(n))path.push(n);
+  path.reverse();
+  if(!shields.length){
+    if(routes.size>=96)routes.delete(routes.keys().next().value);
+    routes.set(key,path);
+  }
+  return path.map(point);
 }
 function waypoint(s, p, dest, solids) {
   if (clearWalk(p, dest, solids)) return dest;
   if (!p.route || navDistance(p.route.dest, dest) > 2 || !p.route.path.length || s.tick >= p.route.until) {
-    p.route = { dest, until: s.tick + 180, path: routeTo(p,dest) };
+    p.route = { dest, until: s.tick + 180, path: routeTo(p,dest,solids) };
   }
   while (p.route.path.length && navDistance(p, p.route.path[0]) < .45) p.route.path.shift();
   return p.route.path[0] || dest;
@@ -923,10 +956,15 @@ function waypoint(s, p, dest, solids) {
 // Host-only tactical memory; no network payload or external AI.
 const botMemory = new WeakMap();
 const squadMemory = new WeakMap();
+const alive = p=>p.alive&&p.connected;
+const leadership = {duna:0,nexo:1,iris:2,risco:3};
+const CONTACT_TICKS = 240;
 function squadPlan(s){
   let plan=squadMemory.get(s);
   if(!plan||plan.round!==s.round){
-    plan={round:s.round,site:SITES[(s.round-1)%2],next:0,contacts:[new Map(),new Map()],steps:new Map()};
+    plan={round:s.round,steps:new Map(),teams:[0,1].map(()=>({
+      site:SITES[(s.round-1)%2],nextSite:0,refresh:0,tasks:new Map(),contacts:new Map()
+    }))};
     squadMemory.set(s,plan);
   }
   return plan;
@@ -941,47 +979,112 @@ function recordFootstep(s,p,oldX,oldZ){
       p.footDistance=0;p.footTick=s.tick;p.footKind=p.moveMode==='sprint'?'run':'walk';
     }
   }
-  if(!s.training||quiet||isAirborne(p)||travel<.025&&p.landTick!==s.tick)return;
-  const steps=squadPlan(s).steps;
-  const last=steps.get(p.id);
-  if(!last||s.tick-last.tick>=24)steps.set(p.id,{team:p.team,x:p.x,z:p.z,tick:s.tick});
+  if(s.training&&p.footTick===s.tick){
+    squadPlan(s).steps.set(p.id,{team:p.team,x:p.x,y:p.y,z:p.z,tick:s.tick});
+  }
 }
 function reportContact(s,p,target){
   if(target.kind==='hologram')return;
-  const contacts=squadPlan(s).contacts[p.team];
-  contacts.set(target.id,{x:target.x,z:target.z,tick:s.tick});
+  const contacts=squadPlan(s).teams[p.team].contacts;
+  contacts.set(target.id,{x:target.x,y:target.y,z:target.z,tick:s.tick});
 }
-function chooseSquadSite(s,carrier,plan){
-  if(s.tick<plan.next||s.interact?.kind==='plant'||s.timeLeft<15)return plan.site;
-  plan.next=s.tick+150;
-  const members=s.players.filter(a=>a.alive&&a.connected&&a.team===carrier.team);
-  const contacts=[...plan.contacts[carrier.team].values()].filter(c=>s.tick-c.tick<360);
-  const cost=site=>distance(carrier,site)+members.reduce((n,a)=>n+distance(a,site)*.10,0)
-    +contacts.reduce((n,c)=>n+Math.max(0,18-distance(c,site))*1.3,0);
-  const alt=SITES.find(a=>a!==plan.site);
-  if(alt&&distance(carrier,plan.site)>5&&cost(alt)+10<cost(plan.site))plan.site=alt;
-  return plan.site;
+function chooseSquadSite(s,carrier,team,contacts){
+  if(s.tick<team.nextSite||s.interact?.kind==='plant'||s.timeLeft<15)return;
+  team.nextSite=s.tick+150;
+  const cost=site=>distance(carrier,site)+distance(team.leader,site)*.15+
+    contacts.reduce((n,c)=>n+Math.max(0,18-distance(c,site))*1.3,0);
+  const alt=SITES.find(site=>site!==team.site);
+  if(distance(carrier,team.site)>5&&cost(alt)+9<cost(team.site))team.site=alt;
+}
+function coordinateSquad(s,p,plan,carrier){
+  const team=plan.teams[p.team], attacking=p.team===s.attackTeam;
+  const mode=s.mode==='ruptura'?s.phase: s.mode==='controle'?s.control.index:s.capsule.status;
+  if(s.tick<team.refresh&&team.mode===mode&&team.carrier===carrier&&team.bots.every(alive))return team;
+  team.refresh=s.tick+24;team.mode=mode;team.carrier=carrier;
+  const bots=s.players.filter(a=>a.team===p.team&&a.bot&&alive(a));
+  team.bots=bots;
+  team.leader=bots.reduce((best,a)=>!best||leadership[a.hero]<leadership[best.hero]?a:best,null);
+  const tasks=team.tasks, previousDefuser=team.defuser;
+  tasks.clear();team.defuser=null;
+  for(const [id,c] of team.contacts)if(s.tick-c.tick>=CONTACT_TICKS)team.contacts.delete(id);
+  const contacts=[...team.contacts.values()];
+  const choose=(role,target,bonus=()=>0)=>{
+    let selected=null,best=Infinity;
+    for(const a of bots){
+      if(tasks.has(a.id))continue;
+      const cost=navDistance(a,target)-bonus(a);
+      if(cost<best){selected=a;best=cost;}
+    }
+    if(selected)tasks.set(selected.id,{role,target});
+    return selected;
+  };
+  if(carrier?.team===p.team&&carrier.bot)tasks.set(carrier.id,{role:'carrier'});
+  if(s.mode==='controle'){
+    const zone=CONTROL_ZONES[s.control.index];
+    choose('holder',zone,a=>a.hero==='duna'?4:0);
+    const guard=choose('screen',zone,a=>a.hero==='nexo'?3:0);
+    if(guard&&bots.length<3&&s.control.occupancy!==p.team)tasks.set(guard.id,{role:'holder',target:zone});
+  }else if(s.mode==='extracao'){
+    if(!carrier&&s.capsule.status!=='waiting')choose('collector',s.capsule);
+    else if(carrier?.team===p.team)choose('escort',carrier,a=>a.hero==='duna'?5:a.hero==='iris'?3:0);
+    else if(carrier){
+      // The capsule's carrier position is hidden. Prioritize sightings near the delivery pad.
+      const base=DELIVERY_BASES[other(p.team)];
+      const contact=contacts.filter(c=>distance(c,base)<27).sort((a,b)=>b.tick-a.tick)[0];
+      choose('intercept',contact||base,a=>a.hero==='risco'?4:0);
+      choose('screen',base,a=>a.hero==='duna'?3:0);
+    }
+  }else if(s.phase==='armed'&&!attacking){
+    if(previousDefuser&&bots.includes(previousDefuser)){
+      team.defuser=previousDefuser;
+      tasks.set(previousDefuser.id,{role:'defuser',target:s.core});
+    }else team.defuser=choose('defuser',s.core);
+  }else if(s.phase==='live'&&attacking){
+    if(carrier?.bot)chooseSquadSite(s,carrier,team,contacts);
+    if(!carrier)choose('collector',s.core);
+    else choose('escort',carrier,a=>a.hero==='duna'?7:a.hero==='iris'?4:0);
+    choose('flank',team.site,a=>a.hero==='risco'?7:a.hero==='nexo'?3:0);
+  }else if(s.phase==='live'){
+    const numbers=SITES.map(site=>contacts.filter(c=>distance(c,site)<10).length);
+    const response=numbers[0]>numbers[1]?0:1;
+    if(numbers[response]>=2&&bots.length>=2){
+      choose('guard',SITES[1-response],a=>a.hero==='duna'?3:0);
+      if(bots.length>=3)choose('guard',SITES[response]);
+      choose('rotate',SITES[response],a=>a.hero==='risco'||a.hero==='nexo'?4:0);
+    }
+    for(const site of SITES)if(![...tasks.values()].some(task=>task.target===site)){
+      choose('guard',site,a=>a.hero==='duna'?3:0);
+    }
+  }
+  return team;
 }
 function supportPosition(origin,slot,solids,heading=0,reach=2.8){
   const side=slot%2?1:-1;
-  for(const angle of [heading+side*1.1,heading-side*1.1,heading+side*2,heading-side*2,heading+Math.PI]){
-    const d=direction(angle),c={x:origin.x+d.x*reach,z:origin.z+d.z*reach};
-    if(open(c.x,c.z,solids,.6))return c;
+  const floor=origin.y?walkSurface(origin.x,origin.z,origin.y):0;
+  for(const angle of [heading+side*1.1,heading-side*1.1,heading+side*2,heading-side*2,heading+Math.PI,heading]){
+    const d=direction(angle),x=origin.x+d.x*reach,z=origin.z+d.z*reach;
+    if(!floor&&(nearCatwalk(x,z,.7)?volumeOpen(x,0,z,solids,.6,1.8):open(x,z,solids,.6)))return {x,z};
+    if(floor){
+      const y=walkSurface(x,z,floor+STEP_HEIGHT);
+      if(y&&Math.abs(y-floor)<.7&&volumeOpen(x,y,z,solids,.5,1.8))return {x,y,z};
+    }
   }
-  return {x:origin.x,z:origin.z};
+  return {x:origin.x,y:floor,z:origin.z};
 }
 function recoverBot(s,p,m,dest,solids){
   if(s.tick<(m.progressAt||0))return;
-  const stuck=m.progress&&distance(p,m.progress)<.45&&navDistance(p,dest)>1.5;
-  m.progress={x:p.x,z:p.z};m.progressAt=s.tick+45;
+  const stuck=m.progress&&navDistance(p,m.progress)<.45&&navDistance(p,dest)>1.5;
+  m.progress={x:p.x,y:p.y,z:p.z};m.progressAt=s.tick+45;
   if(!stuck)return;
   p.route=null;m.way=null;m.navAt=0;
   // Local escape only when the last intended movement failed; never teleport.
   const heading=toward(p,dest);
-  for(const angle of [1.57,-1.57,2.35,-2.35,Math.PI]){
-    const d=direction(heading+angle),candidate={x:p.x+d.x*1.8,z:p.z+d.z*1.8};
-    if(open(candidate.x,candidate.z,solids,.5)&&clearWalk(p,candidate,solids)){
-      m.escape=candidate;m.escapeUntil=s.tick+28;break;
+  const side=m.escapeSide||1;
+  for(const angle of [side*1.57,-side*1.57,side*2.35,-side*2.35,Math.PI]){
+    const d=direction(heading+angle),x=p.x+d.x*1.8,z=p.z+d.z*1.8;
+    const candidate={x,z,y:walkSurface(x,z,p.y+STEP_HEIGHT)};
+    if(clearWalk(p,candidate,solids)){
+      m.escape=candidate;m.escapeUntil=s.tick+28;m.escapeSide=-side;break;
     }
   }
 }
@@ -1006,7 +1109,7 @@ function botInput(s, p) {
   const slot = s.players.filter(a => a.team === p.team).indexOf(p);
   const guard=SITES[slot%2];
   let m=botMemory.get(p);
-  if(!m){m={seed:botSeed(p.id),scan:0,foe:null,react:0,navAt:0,site:SITES[(s.round-1)%2]};botMemory.set(p,m);}
+  if(!m){m={seed:botSeed(p.id),scan:0,foe:null,react:0,navAt:0};botMemory.set(p,m);}
   const plan=squadPlan(s);
   const cfg=BOT_DIFFICULTIES[botDifficultyOf(s.botDifficulty)];
   const style=p.hero==='iris'?'support':p.hero==='duna'?'guardian':p.hero==='risco'?'flanker':'scout';
@@ -1014,65 +1117,67 @@ function botInput(s, p) {
   if(s.tick>=m.scan){
     const old=m.foe;
     const targets=[...s.players.filter(a=>a.alive&&a.connected),...s.effects.filter(e=>e.kind==='hologram'&&e.hp>0)];
-    m.foe=targets.filter(a=>a.team!==p.team&&distance(p,a)<28&&visible(p,a,solids))
-      .sort((a,b)=>(distance(p,a)-(a===old?2:0))-(distance(p,b)-(b===old?2:0)))[0]||null;
-    if(m.foe){
-      if(m.foe!==old)m.react=s.tick+cfg.reaction+m.seed%cfg.jitter;
-      reportContact(s,p,m.foe);
+    const facing=direction(p.yaw);
+    const sightings=targets.filter(a=>{
+      if(a.team===p.team)return false;
+      const range=distance(p,a),dot=facing.x*(a.x-p.x)+facing.z*(a.z-p.z);
+      return range<28&&dot>=-.26*range&&visible(p,a,solids);
+    });
+    const seen=sightings.sort((a,b)=>(distance(p,a)-(a.id===old?.id?2:0))-(distance(p,b)-(b.id===old?.id?2:0)))[0];
+    m.foe=seen?{id:seen.id,kind:seen.kind,bot:seen.bot,x:seen.x,y:seen.y,z:seen.z}:null;
+    if(seen){
+      if(seen.id!==old?.id)m.react=s.tick+cfg.reaction+m.seed%cfg.jitter;
+      for(const target of sightings)reportContact(s,p,target);
     }else{
       // Investigate a nearby audible shot, not a hidden enemy's live coordinates.
       const sound=s.effects.filter(e=>e.kind==='shot'&&e.team!==p.team&&distance(p,e)<16)
         .sort((a,b)=>distance(p,a)-distance(p,b))[0];
-      if(sound)m.heard={x:sound.x,z:sound.z,tick:s.tick};
-      else {const foot=[...plan.steps.values()].filter(e=>e.team!==p.team&&s.tick-e.tick<36&&distance(p,e)<8).sort((a,b)=>distance(p,a)-distance(p,b))[0];if(foot)m.heard={x:foot.x,z:foot.z,tick:foot.tick};}
+      if(sound&&m.heardShot!==sound.id){m.heardShot=sound.id;m.heard={x:sound.x,z:sound.z,tick:s.tick};}
+      else {const foot=[...plan.steps.values()].filter(e=>e.team!==p.team&&s.tick-e.tick<36&&distance(p,e)<8).sort((a,b)=>distance(p,a)-distance(p,b))[0];if(foot)m.heard={x:foot.x,y:foot.y,z:foot.z,tick:foot.tick};}
     }
     m.scan=s.tick+cfg.scan+m.seed%4;
   }
-  const foe=m.foe&&(m.foe.kind==='hologram'?s.effects.includes(m.foe)&&m.foe.hp>0:m.foe.alive&&m.foe.connected)?m.foe:null;
-  const carrier = s.players.find(a => a.id === (s.core || s.capsule)?.carrier);
-  if(s.mode==='ruptura'&&attacking&&carrier?.bot&&carrier===p)chooseSquadSite(s,carrier,plan);
-  const site=plan.site;
-  const i = { yaw: p.yaw, pitch: 0, moveX: 0, moveZ: 0 };
-  let dest, canShoot = true;
-  if (s.mode === 'controle') {
-    const zone = CONTROL_ZONES[s.control.index];
-    dest = { x: zone.x + (slot - 1) * 1.1, z: zone.z + (p.team ? -.65 : .65) };
-  } else if (s.mode === 'extracao') {
-    if (carrier === p) dest = DELIVERY_BASES[p.team];
-    else if (carrier?.team === p.team) dest = supportPosition(carrier,slot,solids,toward(carrier,DELIVERY_BASES[p.team]));
-    else if (!carrier && s.capsule.status !== 'waiting') {
-      dest = s.capsule;
-      i.interact = itemDistance(p, dest) <= 1.85;
-    } else dest = CAPSULE_SPAWN;
-  } else if (s.phase === 'armed') {
-    if (!attacking) {
-      const defuser=s.players.find(a=>a.id===s.interact?.id&&a.alive&&a.connected&&a.team===p.team)
-        ||s.players.filter(a=>a.bot&&a.alive&&a.connected&&a.team===p.team)
-          .sort((a,b)=>distance(a,s.core)-distance(b,s.core)||String(a.id).localeCompare(String(b.id)))[0];
-      if(defuser===p||s.timeLeft<9){dest=s.core;i.interact=itemDistance(p,dest)<=1.85;}
-      else dest=supportPosition(s.core,slot,solids,0,3.4);
-    } else dest=supportPosition(s.core,slot,solids,Math.PI,3.5);
-  } else if (attacking && !carrier) {
-    dest = s.core;
-    const human = s.players.find(a => !a.bot && a.team === p.team && a.alive);
-    const waitForHuman = human && s.timeLeft > 99 && distance(human, s.core) < 4;
-    i.interact = !waitForHuman && itemDistance(p,dest) <= 1.85;
-  } else if (carrier === p) {
-    dest = site; i.interact = distance(p,site) <= 1.85;
-  } else if (attacking) {
-    // One escort follows the carrier; another advances to the chosen site.
-    const support=s.players.filter(a=>a.bot&&a.alive&&a.connected&&a.team===p.team&&a!==carrier)
-      .sort((a,b)=>distance(a,carrier)-distance(b,carrier)||String(a.id).localeCompare(String(b.id)));
-    const escort=support[0]===p&&distance(carrier,site)>8;
-    dest=escort?supportPosition(carrier,slot,solids,toward(carrier,site),3.2):
-      supportPosition(site,slot,solids,Math.PI,style==='flanker'?5:3.5);
-  } else {
-    dest={x:guard.x+(slot?1:-1),z:guard.z-3};
-    if(!foe&&m.heard&&s.tick-m.heard.tick<150&&distance(m.heard,guard)<14)
-      dest={x:m.heard.x,z:m.heard.z};
+  const foe=m.foe;
+  const carrier=s.players.find(a=>a.id===(s.core||s.capsule)?.carrier);
+  const team=coordinateSquad(s,p,plan,carrier), task=team.tasks.get(p.id);
+  const role=task?.role, site=team.site;
+  const i={yaw:p.yaw,pitch:0,moveX:0,moveZ:0};
+  let dest;
+  if(s.mode==='controle'){
+    const zone=CONTROL_ZONES[s.control.index];
+    const reach=role==='holder'||s.control.occupancy!==p.team?1.6:4;
+    dest=supportPosition(zone,slot,solids,p.team?0:Math.PI,reach);
+  }else if(s.mode==='extracao'){
+    if(carrier===p)dest=DELIVERY_BASES[p.team];
+    else if(carrier?.team===p.team)dest=supportPosition(carrier,slot,solids,toward(carrier,DELIVERY_BASES[p.team]),role==='escort'?2.6:4);
+    else if(role==='collector'){
+      dest=s.capsule;i.interact=itemDistance(p,dest)<=1.85;
+    }else if(role==='intercept')dest=task.target;
+    else dest=supportPosition(task?.target||CAPSULE_SPAWN,slot,solids,p.team?0:Math.PI,4);
+  }else if(s.phase==='armed'){
+    if(!attacking&&(role==='defuser'||s.timeLeft<8)){
+      dest=s.core;i.interact=itemDistance(p,dest)<=1.85;
+    }else dest=supportPosition(s.core,slot,solids,attacking?Math.PI:0,3.5);
+  }else if(attacking){
+    if(role==='collector'){
+      dest=s.core;
+      const human=s.players.find(a=>!a.bot&&a.team===p.team&&alive(a)&&itemDistance(a,s.core)<4);
+      i.interact=!(human&&s.timeLeft>99)&&itemDistance(p,dest)<=1.85;
+    }else if(role==='carrier'){
+      dest=site;i.interact=itemDistance(p,site)<=1.85;
+    }else if(role==='escort'){
+      dest=supportPosition(carrier,slot,solids,toward(carrier,site),2.7);
+    }else{
+      const origin=carrier?.team===p.team&&distance(carrier,site)>12?carrier:site;
+      dest=supportPosition(origin,slot,solids,toward(origin,site),role==='flank'?6:4);
+    }
+  }else{
+    const defend=task?.target||guard;
+    dest={x:defend.x+(slot?1:-1),z:defend.z+(role==='rotate'?2.5:-3)};
+    if(!foe&&role!=='rotate'&&m.heard&&s.tick-m.heard.tick<150&&distance(m.heard,defend)<11)
+      dest=m.heard;
   }
-  if (i.interact) canShoot = false;
-  const critical=carrier===p||s.mode==='ruptura'&&(s.phase==='armed'&&!attacking||attacking&&!carrier)||s.mode==='extracao'&&!carrier;
+  const critical=carrier===p||role==='collector'||role==='defuser';
   const low=p.hp<HEROES[p.hero].hp*clamp(cfg.retreat+(style==='support'?.08:style==='guardian'?-.05:0),.15,.65);
   // Human pings are team orders within the current objective area, not global overrides.
   // Preserve the carrier, plant/defuse interactions, and extraction deliveries.
@@ -1084,15 +1189,17 @@ function botInput(s, p) {
       if(volumeOpen(mark.x,y,mark.z,solids,.5,1.8))dest={x:mark.x,y,z:mark.z};
     }
   }
-  if(!critical&&!i.interact&&foe&&low){
+  if(!i.interact&&(!critical||role==='carrier')&&foe&&low){
     if(s.tick>=(m.coverAt||0)){m.cover=botCover(p,foe,solids);m.coverAt=s.tick+40;}
     if(m.cover)dest=m.cover;
   }else m.cover=null;
   // The attacking flanker can use the high crossing when the objective is ahead.
-  if(!critical&&!i.interact&&!foe&&s.phase==='live'&&s.mode==='ruptura'&&attacking&&style==='flanker'){
+  if(role==='flank'&&!i.interact&&!foe&&s.phase==='live'&&s.mode==='ruptura'){
     if(p.y>2.5&&p.z<CATWALK.z+.65)m.crossed=true;
-    if(!m.crossed&&p.z>=CATWALK.z-.5&&Math.abs(p.x)<7&&dest.z<CATWALK.z-STAIR_REACH){
-      dest=CATWALK;
+    if(!m.crossed&&p.z>=CATWALK.z-.5&&Math.abs(p.x)<7)dest=CATWALK;
+    else if(!m.flanked&&s.timeLeft>28&&p.z>6&&carrier?.team===p.team&&distance(carrier,site)>17){
+      dest={x:Math.sign(site.x)*13,z:13};
+      if(distance(p,dest)<1)m.flanked=true;
     }
   }
   let heading = p.yaw;
@@ -1100,7 +1207,7 @@ function botInput(s, p) {
     recoverBot(s,p,m,dest,solids);
     if(m.escape&&s.tick<m.escapeUntil&&distance(p,m.escape)>.55)dest=m.escape;
   }else{m.progress=null;m.escape=null;}
-  if (!i.interact && distance(p,dest) > .55) {
+  if (!i.interact && navDistance(p,dest) > .55) {
     if(!m.way||s.tick>=m.navAt||navDistance(m.dest,dest)>1.5||m.gate!==s.gate.open||navDistance(p,m.way)<.5){
       if(m.gate!==s.gate.open)p.route=null;
       m.way=waypoint(s,p,dest,solids);m.dest={x:dest.x,y:dest.y,z:dest.z};m.navAt=s.tick+10;m.gate=s.gate.open;
@@ -1110,15 +1217,23 @@ function botInput(s, p) {
   const weapon=weaponOf(p);
   const cycle=(s.tick+m.seed%137)%cfg.window;
   // Independent bursts, reaction delay, and bounded aim error keep practice fair.
-  if(canShoot&&foe&&s.tick>=m.react&&cycle<cfg.burst&&distance(p,foe)<Math.min(28,weapon.range)
+  if(!i.interact&&foe&&s.tick>=m.react&&cycle<cfg.burst&&distance(p,foe)<Math.min(28,weapon.range)
     &&(foe.bot||foe.kind==='hologram'||(s.tick+m.seed%83)%320<cfg.humanWindow)){
-    const error=Math.sin(s.tick*.037+m.seed%101)*cfg.error;
-    i.yaw=toward(p,foe)+error;
-    i.pitch=Math.atan2((foe.y||0)+1.15*stanceScale(foe)-p.y-eyeHeight(p),Math.max(.01,distance(p,foe)))+error*.35;
+    const liveTarget=foe.kind==='hologram'?s.effects.find(e=>e.id===foe.id&&e.hp>0):
+      s.players.find(a=>a.id===foe.id&&alive(a));
+    if(liveTarget&&distance(p,liveTarget)<Math.min(28,weapon.range)&&visible(p,liveTarget,solids)){
+      const error=Math.sin(s.tick*.037+m.seed%101)*cfg.error;
+      i.yaw=toward(p,liveTarget)+error;
+      i.pitch=Math.atan2((liveTarget.y||0)+1.15*stanceScale(liveTarget)-p.y-eyeHeight(p),Math.max(.01,distance(p,liveTarget)))+error*.35;
+      if(i.moveZ){i.moveZ=Math.cos(heading-i.yaw);i.moveX=-Math.sin(heading-i.yaw);}
+      i.fire=true;
+      i.aim=p.weaponId==='marksman'||distance(p,liveTarget)>12;
+      i.pitch-=p.recoilPitch||0;
+    }
+  }
+  if(!foe&&!i.interact&&m.heard&&s.tick-m.heard.tick<42&&distance(p,m.heard)<12){
+    i.yaw=toward(p,m.heard);
     if(i.moveZ){i.moveZ=Math.cos(heading-i.yaw);i.moveX=-Math.sin(heading-i.yaw);}
-    i.fire=visible(p,foe,solids);
-    i.aim=i.fire&&(p.weaponId==='marksman'||distance(p,foe)>12);
-    i.pitch-=p.recoilPitch||0;
   }
   i.reload=!i.interact&&(!p.ammo||(!foe&&p.ammo<=Math.floor(weapon.ammo*.35)));
   // Higher-difficulty bots use the existing movement rules, never special speed.
@@ -1135,15 +1250,17 @@ function botInput(s, p) {
   }
   if(!i.interact){
     const allies=s.players.filter(a=>a.alive&&a.connected&&a.team===p.team);
-    const injured=allies.some(a=>a!==p&&a.hp<HEROES[a.hero].hp*.78&&distance(p,a)<=13);
+    const injured=allies.some(a=>a!==p&&a.hp<HEROES[a.hero].hp*.78&&distance(p,a)<=13&&visible(p,a,solids));
     const closeAlly=allies.some(a=>a!==p&&distance(p,a)<7);
     if(p.hero==='iris'){
       i.skill1=injured&&!p.cd1;
       i.skill2=!!foe&&closeAlly&&!p.cd2&&low;
       i.ultimate=p.charge>=100&&allies.some(a=>distance(a,p)<6&&a.hp<HEROES[a.hero].hp*.55);
     }else if(p.hero==='duna'){
-      i.skill1=!!foe&&i.fire&&low&&!p.cd1&&!critical;
-      i.ultimate=p.charge>=100&&!!i.fire&&!critical;
+      const protect=role==='escort'||s.phase==='armed'&&!attacking&&role!=='defuser';
+      i.skill1=!!foe&&distance(p,foe)<14&&(low||protect)&&!p.cd1&&!critical;
+      if(i.skill1){i.yaw=toward(p,foe);i.moveX=i.moveZ=0;}
+      i.ultimate=!i.skill1&&p.charge>=100&&!!i.fire&&!critical;
     }else if(p.hero==='risco'){
       i.skill2=!!foe&&i.fire&&!p.cd2;
       i.ultimate=p.charge>=100&&!!foe&&s.effects.some(e=>e.kind==='hologram'&&e.owner===p.id&&e.hp>0);

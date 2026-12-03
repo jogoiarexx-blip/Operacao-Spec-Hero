@@ -15,9 +15,9 @@ test('disparo sem obstáculo não gera impacto falso',()=>{
  step(s,{a:{fire:true}});
  assert.equal(s.effects.find(e=>e.kind==='shot').surface,'none');
 });
-test('bot com ameaça próxima e arma vazia usa pistola e mantém carregadores',()=>{
+test('bot com ameaça próxima visível e arma vazia usa pistola e mantém carregadores',()=>{
  const s=live({training:true,teamSize:2});const bot=s.players.find(p=>p.bot&&p.team===0),rival=s.players.find(p=>p.team===1&&!p.bot);
- Object.assign(bot,{x:-12,z:16,weaponId:'carbine',ammo:0,slot:1,sidearmAmmo:12,reloadLeft:0,burst:0});
+ Object.assign(bot,{x:-12,z:16,yaw:Math.PI,weaponId:'carbine',ammo:0,slot:1,sidearmAmmo:12,reloadLeft:0,burst:0});
  Object.assign(rival,{x:-12,z:19});
  for(let j=0;j<20&&bot.slot!==2;j++)step(s);
  assert.equal(bot.slot,2);assert.equal(bot.weaponId,'service');assert.equal(bot.holsteredWeapon,'carbine');assert.equal(bot.holsteredAmmo,0);

@@ -61,6 +61,11 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### V0.5 CP04 — Bots V4
+
+- Os bots dividem escolta, flanco, defesa, rotação e desarme conforme a situação. A equipe compartilha a última posição observada dos rivais, e os disparos exigem linha de visão.
+- Os agentes usam suas especialidades para apoiar o esquadrão. Escudos temporários passam a pesar na busca de caminhos. [Relatório de simulação](docs/CP04_Bots.md).
+
 ### V0.5 CP03 — Desempenho e carregamento
 
 - Renderização em lotes por setor, sombras estáticas agrupadas, animação de operadores distantes em frequência reduzida e resolução adaptativa mais responsiva. Baixo e Médio usam desgaste e água com texturas de ruído pré-calculadas.
