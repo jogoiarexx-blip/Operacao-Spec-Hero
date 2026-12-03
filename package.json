@@ -1,1 +1,1 @@
-{"name":"operacao-spec-hero","version":"0.4.1","private":true,"type":"module","scripts":{"start":"node server.mjs","dev":"node server.mjs --qa","test":"node --test tests/*.mjs","build":"node build.mjs"},"engines":{"node":">=22.13"}}
+{"name":"operacao-spec-hero","version":"0.4.1","private":true,"type":"module","scripts":{"start":"node server.mjs","dev":"node server.mjs --qa","test":"node --test tests/*.mjs","build":"node build.mjs","validate:map":"node tools/validate-map.mjs"},"engines":{"node":">=22.13"}}

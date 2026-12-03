@@ -15,7 +15,7 @@ export const CONTROL_ZONES = [
   ...SITES.map(site => ({ x: site.x, z: site.z, label: site.id, radius: 3.4 })),
   { ...CAPSULE_SPAWN, label: 'Passarela', radius: 3.4 }
 ];
-export const DELIVERY_BASES = [41, -41].map(z => ({ x: 0, z, radius: 3, label: 'Base aliada' }));
+export const DELIVERY_BASES = [41, -40].map(z => ({ x: 0, z, radius: 3, label: 'Base aliada' }));
 export const SPAWNS = [
   [{ x: -1.5, z: 46 }, { x: 1.5, z: 46 }, { x: 0, z: 48.5 }],
   [{ x: -1.5, z: -46 }, { x: 1.5, z: -46 }, { x: 0, z: -48.5 }]
@@ -114,6 +114,9 @@ export const INTERIOR_OVERHEAD=Object.freeze(INTERIORS.flatMap(b=>[
  {...block(b.id+'-telhado','interior-roof',b.x,b.z,b.w,b.d,.24),y:b.h-.24},
  ...[-1,1].map(side=>({...block(b.id+'-verga'+side,'interior-roof',b.x,b.z+side*(b.d/2-.14),b.door,.28,b.h-3.15),y:3.15}))
 ]));
+// Keep the west aisle between the tower and the sealed core wide enough for navigation.
+export const CONTROL_TOWER=block('torre-controle','tower',-9.25,-35,4.6,4.3,12);
+
 export const BLOCKS = [
   block('armazem-cais', 'building', -6.2, 5, 4.4, 12, 4.7),
   block('oficina', 'building', 6.2, 5.5, 4.4, 11, 4.3),
@@ -126,7 +129,14 @@ export const BLOCKS = [
   block('turbina-norte', 'tank', 16.6, -1.4, 3.4, 3.4, 3.6),
   block('painel-turbinas', 'barrier', 10.1, 1.6, 2.4, 1.2, 1.4),
   block('terminal', 'crate', 0, -3, 2.8, 2.6, 2.8),
-  block('cobertura-base-s', 'barrier', 2.6, 16, 4, 1.2, 1.3),
+  // Two offset equipment bays shelter the ground routes from the raised deck.
+  ...[-1,1].flatMap(side => {
+    const flank=side<0?'o':'l';
+    return [
+      block('painel-patio-'+flank,'machine',side*3.9,20.55,1.75,1.42,2.85),
+      block('cobertura-patio-central-'+flank,'barrier',side*5.1,15.5,2.45,1.05,1.25)
+    ];
+  }),
   // Flanking cover: symmetrical approaches, outside the spawn and objective circles.
   block('cobertura-cais-s', 'barrier', -14, 17.5, 2.8, 1.25, 1.25),
   block('cobertura-cais-n', 'barrier', -14, -17.5, 2.8, 1.25, 1.25),
@@ -157,7 +167,7 @@ export const BLOCKS = [
   block('reator-a', 'reactor', -21.9, -14, 4.2, 4.2, 12),
   block('reator-b1', 'reactor', 22, -14, 2.6, 2.6, 10),
   block('reator-b2', 'reactor', 23, -18, 2.6, 2.6, 12),
-  block('torre-controle', 'tower', -8.2, -35, 4.6, 4.3, 12),
+  CONTROL_TOWER,
   REACTOR_DIVIDER,
   block('carga-reator-b', 'crate', 8, -31, 3, 3, 2.7),
   block('oficina-norte', 'building', 18, -35, 8, 5, 4.6, ['OFICINA', 'REATOR B  /  APOIO', 'N2']),
@@ -190,6 +200,7 @@ export const CATWALK_SOLIDS = Object.freeze([
   deck,
   ...[-1,1].flatMap(side=>[
     steel('rail',side*CATWALK.w/2,CATWALK.y,CATWALK.z,.1,.86,CATWALK.d),
+    ...[-1,1].map(end=>steel('screen',side*CATWALK.w/2,CATWALK.y+.83,CATWALK.z+end*2.58,.1,.74,2.04)),
     ...[-1,1].map(end=>steel('support',side*1.53,0,CATWALK.z+end*2.55,.22,deck.y,.27))
   ]),
   ...stairs

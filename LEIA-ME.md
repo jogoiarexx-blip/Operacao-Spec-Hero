@@ -61,6 +61,11 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### V0.5 CP02 — Balanceamento da Estação Maré Alta
+
+- A passarela recebeu painéis laterais e o pátio recebeu coberturas em ambos os lados da saída. A torre foi deslocada para abrir o corredor oeste da manutenção para jogadores e bots. Os interiores W3 e L4 receberam guias de circulação.
+- A entrega norte da cápsula fica em (0, −40). O comando `npm run validate:map` mede os percursos e verifica exposição e travessia. Os resultados estão no [relatório do CP02](docs/CP02_Balanceamento.md).
+
 ### V0.5 CP01 — Verticalidade na Estação Maré Alta
 
 - Passarela industrial com duas escadas, corrimãos sólidos, piso de aço com desgaste, sinalização e luminárias. A altura participa das colisões, dos disparos e da coleta de itens.

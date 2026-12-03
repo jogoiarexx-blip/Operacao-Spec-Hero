@@ -1,4 +1,4 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CATWALK_NAV, STAIR_REACH, STEP_HEIGHT, walkSurface, isAirborne, itemDistance } from './world.js?v=cp01';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CATWALK_NAV, STAIR_REACH, STEP_HEIGHT, walkSurface, isAirborne, itemDistance } from './world.js?v=cp02';
 
 // Difficulty applies symmetrically to both teams in solo training.
 // Versus stays on normal so the host cannot select a unilateral advantage.
@@ -566,7 +566,7 @@ function shotImpact(target,x,y,z){
   if(!target)return {surface:'none'};
   if(target.alive||target.kind==='hologram')return {surface:'operator'};
   if(target.kind==='shield')return {surface:'shield'};
-  const surface=target===GATE||['tank','machine','interior-roof','deck','rail','step'].includes(target.kind)?'metal':target.kind==='crate'?'crate':'concrete';
+  const surface=target===GATE||['tank','machine','interior-roof','deck','rail','step','screen'].includes(target.kind)?'metal':target.kind==='crate'?'crate':'concrete';
   const faces=[
     [Math.abs(x-(target.x-target.w/2)),-1,0,0],[Math.abs(x-(target.x+target.w/2)),1,0,0],
     [Math.abs(y-(target.y||0)),0,-1,0],[Math.abs(y-((target.y||0)+target.h)),0,1,0],

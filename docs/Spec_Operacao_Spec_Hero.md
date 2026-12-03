@@ -88,6 +88,8 @@ Duna, Risco e Íris formam o elenco do protótipo. A carga da ultimate aumenta c
 
 **Verticalidade (V0.5 CP01).** A Passarela de Carga ocupa o eixo do pátio em (0, 24,8), com tabuleiro de 3,4 × 6,8 m a 2,64 m do solo. Duas escadas de 12 degraus ligam as extremidades ao piso da estação. O vão inferior permite passagem transversal. Colisões e raios consultam a mesma geometria do tabuleiro, dos degraus e dos corrimãos. Os bots ligam os pontos de navegação das escadas à malha do solo. Núcleo, cápsula e armas caídas usam a altura do piso de queda. O minimapa indica o desnível da estrutura e a altura dos aliados. A divisória de manutenção separa os reatores A e B.
 
+**Balanceamento (V0.5 CP02).** A torre de controle abre um corredor oeste de 1,85 m junto à manutenção. O centro da entrega norte fica em (0, −40). Os painéis nas laterais da passarela são coberturas fixas que interceptam raios, e as duas escadas permanecem abertas. O validador usa a simulação a 60 Hz e a malha dos bots para testar acessos, comparar tempos e conferir exposição. Veja [os resultados do CP02](CP02_Balanceamento.md).
+
 ### 5. Interface e acessibilidade
 
 | Situação | Informação e ação necessárias |

@@ -1,11 +1,11 @@
-import { OperatorRetarget } from './operator-rig.js?v=cp01';
-import { blastAge, blastFeedback, WebGLBlast, CanvasBlast, CORE_MODEL, CAPSULE_MODEL, objectiveVisual } from './rupture-fx.js?v=cp01';
-import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf, stanceScale, eyeHeight, SECTOR_MARKS, INTERIORS, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS } from './world.js?v=cp01';
+import { OperatorRetarget } from './operator-rig.js?v=cp02';
+import { blastAge, blastFeedback, WebGLBlast, CanvasBlast, CORE_MODEL, CAPSULE_MODEL, objectiveVisual } from './rupture-fx.js?v=cp02';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf, stanceScale, eyeHeight, SECTOR_MARKS, INTERIORS, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CONTROL_TOWER } from './world.js?v=cp02';
 import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js?v=iris-apply01';
 
 import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=nexo01';
 import { WEAPON_ART } from './weapon-art.js?v=combat02';
-import { preloadIris, hasOperatorModel, attachOperatorModel, tickOperatorModel, releaseOperatorModel, OperatorViewMotion } from './iris-model.js?v=cp01';
+import { preloadIris, hasOperatorModel, attachOperatorModel, tickOperatorModel, releaseOperatorModel, OperatorViewMotion } from './iris-model.js?v=cp02';
 
 const T = window.THREE;
 // Objective geometry and palettes are shared with the software renderer.
@@ -366,6 +366,17 @@ function interiorFittings(box){
    for(const side of [-1,1]){
      box('deep',b.x+side*(b.w/2-.30),b.h-.47,b.z,.12,.14,b.d-.45);
      if(b.theme){
+       const guide=b.theme==='pump'?'orange':'lime';
+       const x=b.x+side*(b.door/2-.22);
+       box(guide,x,.019,b.z,.072,.028,b.d-.26);
+       box('steel',b.x+side*(b.w/2-.30),b.h-1.27,b.z,.22,.13,b.d-.65);
+       for(const end of [-1,1]){
+         const z=b.z+end*(b.d/2-.14);
+         box('trim',b.x+side*(b.door/2+.08),2.85,z,.15,.64,.31);
+         box(guide,b.x+side*(b.door/2+.08),3.04,z,.17,.065,.32);
+       }
+     }
+     if(b.theme){
        // Pipes and cable tray are entirely above walkable headroom.
        box('orange',b.x+side*(b.w/2-.23),b.h-.82,b.z,.13,.13,b.d-.50);
        box('steel',b.x+side*(b.w/2-.23),b.h-1.05,b.z,.12,.10,b.d-.55);
@@ -380,7 +391,9 @@ const CATWALK_FACES = [-1,1].map(side=>({
 }));
 function catwalkFittings(box) {
   for(const b of CATWALK_SOLIDS){
-    box(b.kind==='rail'?'dark':b.kind==='step'?'steel':'trim',b.x,b.y+b.h/2,b.z,b.w,b.h,b.d);
+    const paint=b.kind==='screen'?'blue':b.kind==='rail'?'dark':b.kind==='step'?'steel':'trim';
+    box(paint,b.x,b.y+b.h/2,b.z,b.w,b.h,b.d);
+    if(b.kind==='screen')box('trim',b.x,b.y+b.h-.035,b.z,b.w+.026,.07,b.d);
     if(b.kind==='rail'){
       box('orange',b.x,b.y+b.h-.04,b.z,b.w+.018,.08,b.d);
     }else if(b.kind==='step'){
@@ -423,6 +436,19 @@ function mountCatwalk(a) {
   a.scene.add(mesh);
   for(const b of CATWALK_FACES)a.sign(b.x,b.y,b.z,b.w,b.h,b.side>0?0:Math.PI,b.title,b.sub,'orange','P7');
 }
+function towerFittings(part){
+  const {x,z,w,d}=CONTROL_TOWER;
+  part('box','trim',x,3,z,w,6.4,d);
+  part('box','concrete',x,8.1,z,3,5.3,3.15);
+  part('box','deep',x,10.6,z,6.6,1.25,4.9);
+  part('box','glass',x,11.58,z,6.2,1.2,4.4);
+  part('box','white',x,12.33,z,7.15,.36,5.32);
+  part('box','coral',x-2.74,10.64,z+2.47,.58,.23,.09);
+  for(let k=0;k<6;k++)part('box','steel',x-2.55+k*1.01,11.57,z+2.23,.09,1.14,.12);
+  part('cylinder','trim',x-.7,14.8,z,.12,4.9,.12);
+  part('cylinder','steel',x-.7,14.1,z,1.07,.13,1.07);
+  part('cylinder','coral',x-.7,17.32,z,.18,.20,.18);
+}
 function environment(a) {
   const y=new Yard(a), bx=BOUNDS.x,bz=BOUNDS.z, r=rng(788);
   reactorLandmarks((shape,...args)=>y[shape](...args));
@@ -450,17 +476,8 @@ function environment(a) {
   ridgeGeo.computeVertexNormals();
   a.scene.add(new T.Mesh(ridgeGeo,weathered(new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.95,metalness:0}),{scale:.35,wear:1})));
   // The elevated port-control cabin is visible over the workshops from the approach.
-  y.box('trim',-8.2,3,-35,4.6,6.4,4.3);
-  y.box('concrete',-8.2,8.1,-35,3.0,5.3,3.15);
-  y.box('deep',-8.2,10.6,-35,6.6,1.25,4.9);
-  y.box('glass',-8.2,11.58,-35,6.2,1.20,4.4);
-  y.box('white',-8.2,12.33,-35,7.15,.36,5.32);
-  y.box('coral',-10.94,10.64,-32.53,.58,.23,.09);
-  for(let k=0;k<6;k++)y.box('steel',-10.75+k*1.01,11.57,-32.77,.09,1.14,.12);
-  y.cylinder('trim',-8.9,14.8,-35,.12,4.9,.12);
-  y.cylinder('steel',-8.9,14.1,-35,1.07,.13,1.07);
-  y.cylinder('coral',-8.9,17.32,-35,.18,.20,.18);
-  a.sign(-8.2,8.15,-33.39,2.15,1.12,0,'07','CONTROLE','pale','MA');
+  towerFittings((shape,...args)=>y[shape](...args));
+  a.sign(CONTROL_TOWER.x,8.15,CONTROL_TOWER.z+1.61,2.15,1.12,0,'07','CONTROLE','pale','MA');
   // A nearby research pier, coastal control tower and container cranes frame the dock.
   crane(y,-46,-62,1.30,1);crane(y,50,-68,.96,-1);crane(y,-47,40,.83,-1);crane(y,48,58,1.05,1);
   for(const [x,z,s] of [[-30,-66,1],[52,12,.8],[2,-70,1.2],[-50,6,.68],[22,66,.82],[-24,68,.9]]){
@@ -1293,6 +1310,7 @@ class DeckView {
     for(const b of INTERIORS)for(const side of [-1,1])this.faces.push({x:b.x,y:3.8,z:b.z+side*(b.d/2+.025),w:3.2,h:.72,side,title:b.code,sub:b.theme==='pump'?'BOMBAS / ENERGIA':b.theme==='warehouse'?'ARMAZÉM / CAIS':'GALPÃO / PASSAGEM',color:PALETTE[b.ink]});
     reactorLandmarks((shape,color,x,y,z,w,h,d)=>put(x,y,z,w,h,d,PALETTE[color]));
     for(const [bi,b] of BLOCKS.entries()){
+      if(b.kind==='tower')continue;
       const {x,z,w,h,d}=b,col=b.kind==='machine'?PALETTE.steel:b.kind==='interior-wall'?PALETTE.concrete:b.kind==='building'?PALETTE.concrete:b.kind==='crate'?PALETTE.blue:b.kind==='barrier'?PALETTE.side:PALETTE.white;
       put(x,h/2,z,w,h,d,col);
       if(b.kind==='interior-wall'||b.kind==='machine')continue;
@@ -1339,9 +1357,7 @@ class DeckView {
       put(x,2,z,11,4.8,7,PALETTE.side);put(x,4.5,z,11.4,.6,7.3,PALETTE.blue);
       for(let k=0;k<7;k++)put(x-4.55+k*1.5,3.2,z+3.52,1.14,.78,.10,PALETTE.glass);
     }
-    put(-8.2,4.5,-35,3.6,9.2,3.5,PALETTE.concrete);put(-8.2,10.1,-35,6.6,1.4,4.9,PALETTE.deep);
-    put(-8.2,11.42,-35,6.2,1.45,4.4,PALETTE.glass);put(-8.2,12.35,-35,7.15,.38,5.32,PALETTE.white);
-    put(-8.9,14.7,-35,.17,4.9,.17,PALETTE.steel);put(-8.9,17.22,-35,.18,.20,.18,PALETTE.coral);
+    towerFittings((shape,color,x,y,z,w,h,d)=>put(x,y,z,w,h,d,PALETTE[color]));
     this.clouds=[];const rand=rng(19);
     for(let i=0;i<44;i++)this.clouds.push([rand()*TAU, .04+rand()*.48,.03+rand()*.14,.008+rand()*.026]);
   }
