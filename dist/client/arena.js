@@ -1,6 +1,6 @@
 import { OperatorRetarget } from './operator-rig.js?v=move04';
 import { blastAge, blastFeedback, corePulse, WebGLBlast, CanvasBlast } from './rupture-fx.js?v=rupture01';
-import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf, stanceScale, eyeHeight } from './world.js?v=move01';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf, stanceScale, eyeHeight, SECTOR_MARKS } from './world.js?v=map01';
 import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js?v=iris-apply01';
 
 import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=nexo01';
@@ -188,6 +188,12 @@ function buildBlock(a,yard,b,idx) {
   const aw=w/2, ad=d/2;
   if(kind==='building'){
     box('concrete',0,h/2,0,w,h,d);
+    // Sector-specific fascia: western logistics, eastern machinery and neutral central infrastructure.
+    const sectorInk=x<-5?'lime':x>5?'coral':'aqua';
+    for(const side of [-1,1]){
+      box('deep',side*(aw+.025),h*.36,0,.035,.34,d-.20);
+      box(sectorInk,side*(aw+.048),h*.36,0,.025,.09,d-.28);
+    }
     box('side',0,.29,0,w+.07,.58,d+.07);
     box('steel',0,.12,0,w+.11,.12,d+.11);
     box('trim',0,h-.42,0,w+.08,.11,d+.08);
@@ -295,6 +301,10 @@ function routeOverlay(a){
       g.fillRect(r.x-r.w/2,r.z-r.d/2,r.w,r.d);
     }
     g.globalAlpha=1;
+    for(const mark of SECTOR_MARKS){
+      g.save();g.translate(mark.x,mark.z);g.fillStyle=PALETTE[mark.ink];g.fillRect(-mark.w/2,-.07,mark.w,.14);
+      g.font='bold .36px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText(mark.label,0,.43,mark.w);g.restore();
+    }
     for(const [x,z,label,color] of [[-11.8,21.7,'A / CAIS','lime'],[11.8,21.7,'B / ENERGIA','coral'],[0,18.1,'CENTRAL','aqua'],[-11.8,-21.8,'A / CAIS','lime'],[11.8,-21.8,'B / ENERGIA','coral']]){
       g.save();g.translate(x,z);if(z<0)g.rotate(Math.PI);
       g.fillStyle='#203945';g.fillRect(-2.05,-.48,4.1,.96);
@@ -1184,6 +1194,7 @@ class DeckView {
       put(x,.16,z,w+.08,.27,d+.08,PALETTE.steel);
       if(b.kind==='building'){
         put(x,h*.68,z,w+.08,.64,d+.08,PALETTE.deep);
+        put(x,h*.36,z,w+.10,.11,d+.10,PALETTE[x<-5?'lime':x>5?'coral':'aqua']);
         put(x,h*.69,z,w+.10,.32,d+.10,PALETTE.glass);
         put(x,h-.14,z,w+.18,.24,d+.18,PALETTE.white);
         for(const s of [-1,1]){
@@ -1371,6 +1382,7 @@ class DeckView {
       this.floor(s*(BOUNDS.x-.3),0,.16,BOUNDS.z*2,'#e0ab74');
     }
     for(const r of ROUTE_MARKS)this.floor(r.x,r.z,r.w,r.d,PALETTE[r.color]);
+    for(const mark of SECTOR_MARKS)this.floor(mark.x,mark.z,mark.w,mark.d,PALETTE[mark.ink]);
     for(const site of SITES){
       this.floor(site.x,site.z,3.25,3.25,site.id==='A'?PALETTE.lime:PALETTE.coral);
       this.floor(site.x,site.z,2.78,2.78,PALETTE.steel);

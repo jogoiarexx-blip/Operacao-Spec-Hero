@@ -1,10 +1,10 @@
 import { RuptureAudio } from './rupture-audio.js?v=rupture01';
 import { blastAge, blastFeedback } from './rupture-fx.js?v=rupture01';
-import { Arena } from './arena.js?v=move04';
+import { Arena } from './arena.js?v=map01';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
 import { weaponArt } from './weapon-art.js?v=combat02';
 import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=move03';
-import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread } from './world.js?v=move01';
+import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread, BOUNDS, BLOCKS, GATE, MAP_SECTORS, mapSector, tacticalMapPlayers } from './world.js?v=map01';
 
 const STEP = 1 / 60;
 const SEND_RATE = 1 / 30;
@@ -260,6 +260,7 @@ export class Game {
     this.ui.coreAlert.hidden = true;
     this.renderer?.dispose();
     this.renderer = null;
+    this.tacticalMap?.panel.remove();this.tacticalMap=null;
     this.ui.game.hidden = true;
     this.ui.game.querySelector('.game-ui').style.boxShadow = '';
     this.ui.cross.classList.remove('hit');
@@ -649,6 +650,47 @@ export class Game {
     this.hud.set(id,html); this.ui[id].innerHTML=html;
   }
 
+  drawTacticalMap(s,me,sector){
+    const parent=this.ui.game.querySelector('.game-ui');
+    if(!this.tacticalMap){
+      const panel=document.createElement('div');panel.className='tactical-map';
+      const heading=document.createElement('span'),canvas=document.createElement('canvas');
+      canvas.width=204;canvas.height=300;canvas.setAttribute('aria-label','Mapa tático: somente aliados e objetivos públicos');
+      heading.textContent='MARÉ ALTA';panel.append(heading,canvas);parent.append(panel);
+      const base=document.createElement('canvas');base.width=204;base.height=300;
+      const ctx=base.getContext('2d'),sx=x=>(x+BOUNDS.x)*3,sz=z=>(z+BOUNDS.z)*3;
+      if(ctx){
+        ctx.fillStyle='#111f2a';ctx.fillRect(0,0,204,300);
+        const colors={lime:'#8dbb62',coral:'#c88a6d',aqua:'#6ca9b5'};
+        for(const a of MAP_SECTORS){
+          ctx.globalAlpha=.13;ctx.fillStyle=colors[a.ink];ctx.fillRect(sx(a.x-a.w/2),sz(a.z-a.d/2),a.w*3,a.d*3);
+          ctx.globalAlpha=.3;ctx.strokeStyle=colors[a.ink];ctx.strokeRect(sx(a.x-a.w/2),sz(a.z-a.d/2),a.w*3,a.d*3);
+        }
+        ctx.globalAlpha=1;
+        for(const b of BLOCKS){ctx.fillStyle=b.kind==='barrier'?'#78909a':'#3e5360';ctx.fillRect(sx(b.x-b.w/2),sz(b.z-b.d/2),b.w*3,b.d*3);}
+        ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 12px sans-serif';
+        for(const site of SITES){ctx.strokeStyle=site.id==='A'?'#b9f279':'#ff987a';ctx.lineWidth=1.7;ctx.beginPath();ctx.arc(sx(site.x),sz(site.z),7,0,Math.PI*2);ctx.stroke();ctx.fillStyle=ctx.strokeStyle;ctx.fillText(site.id,sx(site.x),sz(site.z));}
+        ctx.fillStyle='#b7ccd2';ctx.font='10px sans-serif';ctx.fillText('N',102,10);ctx.strokeStyle='#75909b';ctx.strokeRect(.5,.5,203,299);
+      }
+      this.tacticalMap={panel,heading,canvas,base,ctx:canvas.getContext('2d'),last:-Infinity};
+    }
+    const m=this.tacticalMap;
+    m.panel.hidden=!me.alive||s.phase==='finished'||s.phase==='roundEnd';
+    const label=sector?.name||'Maré Alta';
+    if(m.heading.textContent!==label)m.heading.textContent=label;
+    const now=performance.now();
+    if(m.panel.hidden||!m.ctx||now-m.last<100)return;
+    m.last=now;const g=m.ctx,x=v=>(v+BOUNDS.x)*3,z=v=>(v+BOUNDS.z)*3;
+    g.clearRect(0,0,204,300);g.drawImage(m.base,0,0);
+    if(!s.gate?.open){g.fillStyle='#f0b878';g.fillRect(x(GATE.x-GATE.w/2),z(GATE.z-GATE.d/2),GATE.w*3,GATE.d*3);}
+    if(s.mode==='controle'&&s.objective){g.strokeStyle='#ffe49b';g.lineWidth=2;g.beginPath();g.arc(x(s.objective.x),z(s.objective.z),(s.objective.radius||3.4)*3,0,Math.PI*2);g.stroke();}
+    // No rival positions or hidden objective coordinates are drawn.
+    for(const p of tacticalMapPlayers(s,me)){
+      g.save();g.translate(x(p.x),z(p.z));g.rotate(-(p.self?this.yaw:p.yaw));
+      g.fillStyle=p.self?'#ffffff':'#b9f279';g.beginPath();g.moveTo(0,-6);g.lineTo(3.5,4);g.lineTo(0,2);g.lineTo(-3.5,4);g.closePath();g.fill();g.restore();
+    }
+  }
+
   drawHud(s,me) {
     const attack=me.team===s.attackTeam, role=attack?'ATAQUE':'DEFESA', enemy=1-me.team;
     const mode=s.mode || 'ruptura', rupture=mode==='ruptura';
@@ -671,8 +713,10 @@ export class Game {
       escape(timerLabel)+'</span><strong>'+clock(s.timeLeft)+'</strong>'+timerBar+'</div>'+teamCard(enemy,'RIVAIS','rivals'));
     const teamSize=s.teamSize || s.players.filter(p=>p.team===me.team).length;
     const matchInfo=rupture?'RODADA '+s.round+'/6':mode==='controle'?'120 PONTOS':'3 ENTREGAS';
+    const sector=mapSector(me);
     this.write('status','<span>'+(s.format==='versus'?'VERSUS · ':'')+MODE_NAMES[mode].toUpperCase()+
       '</span><span>'+teamSize+'v'+teamSize+'</span><span>'+matchInfo+'</span>');
+    this.drawTacticalMap(s,me,sector);
     const mate=s.players.find(p=>p.id!==me.id && p.team===me.team && p.alive && p.connected!==false);
     const p=!me.alive && mate ? mate : me, hero=HEROES[p.hero], weapon=weaponOf(p);
     const key=action=>keyName(this.bindings[action]);

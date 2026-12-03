@@ -143,3 +143,38 @@ export const BLOCKS = [
   block('barreira-defesa-o', 'barrier', -7, -41, 3.5, 1.2, 1.3),
   block('barreira-defesa-l', 'barrier', 7, -41, 3.5, 1.2, 1.3)
 ];
+
+
+// Named regions are shared by HUD, both renderers and the tactical overview.
+// Rectangles partition the playable deck; they do not change collision geometry.
+export const MAP_SECTORS=Object.freeze([
+ {id:'south',name:'Doca 07',x:0,z:40,w:68,d:20,ink:'aqua'},
+ {id:'north',name:'Base norte',x:0,z:-43,w:68,d:14,ink:'aqua'},
+ {id:'reactor-a',name:'Reator A',x:-19.5,z:-27,w:29,d:18,ink:'lime'},
+ {id:'reactor-b',name:'Reator B',x:19.5,z:-27,w:29,d:18,ink:'coral'},
+ {id:'maintenance',name:'Manutenção',x:0,z:-27,w:10,d:18,ink:'aqua'},
+ {id:'quay',name:'Cais oeste',x:-19.5,z:1,w:29,d:38,ink:'lime'},
+ {id:'energy',name:'Energia leste',x:19.5,z:1,w:29,d:38,ink:'coral'},
+ {id:'central',name:'Passarela central',x:0,z:1,w:10,d:38,ink:'aqua'},
+ {id:'yard',name:'Pátio de carga',x:0,z:25,w:68,d:10,ink:'aqua'}
+].map(Object.freeze));
+export function mapSector(p){
+ if(!Number.isFinite(p?.x)||!Number.isFinite(p?.z))return null;
+ return MAP_SECTORS.find(s=>Math.abs(p.x-s.x)<=s.w/2&&Math.abs(p.z-s.z)<=s.d/2)||null;
+}
+export function tacticalMapPlayers(state,viewer){
+ if(!viewer)return [];
+ return state.players.filter(p=>p.team===viewer.team&&p.alive&&p.connected!==false&&Number.isFinite(p.x)&&Number.isFinite(p.z))
+ .map(p=>({id:p.id,x:p.x,z:p.z,yaw:Number.isFinite(p.yaw)?p.yaw:0,self:p.id===viewer.id}));
+}
+// Flat deck markings and landmark stripes use existing material batches.
+// Coordinates deliberately leave spawn centres and objective circles untouched.
+export const SECTOR_MARKS=Object.freeze([
+ {x:-11.8,z:26,w:4.8,d:.14,ink:'lime',label:'CAIS OESTE'},
+ {x:11.8,z:26,w:4.8,d:.14,ink:'coral',label:'ENERGIA LESTE'},
+ {x:0,z:13.2,w:3.4,d:.13,ink:'aqua',label:'CENTRAL'},
+ {x:-15,z:-11.4,w:4.8,d:.13,ink:'lime',label:'REATOR A'},
+ {x:15,z:-11.4,w:4.8,d:.13,ink:'coral',label:'REATOR B'},
+ {x:0,z:37,w:3.4,d:.13,ink:'aqua',label:'DOCA 07'},
+ {x:0,z:-43,w:3.4,d:.13,ink:'aqua',label:'BASE NORTE'}
+].map(Object.freeze));

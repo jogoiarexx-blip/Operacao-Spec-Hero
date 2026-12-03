@@ -59,6 +59,11 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### Map Update 1 — Estação Maré Alta
+
+- Nove setores nomeados, minimapa tático de aliados atualizado a 10 Hz e identificação da área atual. Geometria estática pré-renderizada em Canvas; não exibe inimigos ou coordenadas ocultas do Núcleo.
+- Faixas industriais de setor nas fachadas e novas marcas planas no piso, presentes no WebGL e no fallback Canvas. Nenhuma mudança nos sólidos ou nas rotas A/B.
+
 ### Movement Update 4
 
 - Camada esquelética reutilizável de corrida, agachamento, deslize e transposição sobre os clipes existentes. Restaura a pose base antes de cada atualização do mixer, preservando o rig, recargas, disparos e habilidades. A fonte compartilhada também atende os operadores retargetados, sem novos GLBs.
