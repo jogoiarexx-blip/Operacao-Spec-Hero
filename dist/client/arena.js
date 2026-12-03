@@ -1,11 +1,11 @@
-import { OperatorRetarget } from './operator-rig.js?v=nexo01';
+import { OperatorRetarget } from './operator-rig.js?v=move04';
 import { blastAge, blastFeedback, corePulse, WebGLBlast, CanvasBlast } from './rupture-fx.js?v=rupture01';
 import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf, stanceScale, eyeHeight } from './world.js?v=move01';
 import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js?v=iris-apply01';
 
 import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=nexo01';
 import { WEAPON_ART } from './weapon-art.js?v=combat02';
-import { preloadIris, hasOperatorModel, attachOperatorModel, tickOperatorModel, releaseOperatorModel, OperatorViewMotion } from './iris-model.js?v=combat02';
+import { preloadIris, hasOperatorModel, attachOperatorModel, tickOperatorModel, releaseOperatorModel, OperatorViewMotion } from './iris-model.js?v=move04';
 
 const T = window.THREE;
 const CORE_INKS = Array.from({length:17}, (_, i) => '#ff'+(48+10*i).toString(16)+'41');
@@ -1042,11 +1042,15 @@ export class Arena {
     this.gate.visible=!state.gate?.open;
     this.gate.position.set(GATE.x,GATE.h/2+(state.gate?.remaining ? (1-state.gate.remaining/2)*GATE.h : 0),GATE.z);
     const fresh=this.viewId!==local.id||this.round!==state.round;
-    const distance=fresh||!this.lastPos?0:Math.hypot(local.x-this.lastPos.x,local.z-this.lastPos.z);
+    const dx=fresh||!this.lastPos?0:local.x-this.lastPos.x,dz=fresh||!this.lastPos?0:local.z-this.lastPos.z;
+    const distance=Math.hypot(dx,dz);
     this.stride=(this.stride||0)+Math.min(.28,distance)*2.1;
     this.walk=(this.walk||0)+(Math.min(1,distance/dt/5.5)-(this.walk||0))*(1-Math.exp(-dt*12));
     this.lastPos={x:local.x,z:local.z};this.viewId=local.id;this.round=state.round;
     const motion=(view.reduceMotion?0:1)*(1-.8*ads);
+    const lateral=distance>1.5?0:clamp((dx*Math.cos(yaw)-dz*Math.sin(yaw))/dt/5.5,-1,1);
+    const targetLean=view.reduceMotion?0:lateral*.026*(1-.9*ads);
+    this.moveLean=fresh?0:(this.moveLean||0)+(targetLean-(this.moveLean||0))*(1-Math.exp(-dt*11));
     // View recoil climbs per shot and settles; damage taken adds a short decaying shake.
     if(fresh){this.lastHarm=local.damageTick;this.recoil=0;this.shake=0;this.prevYaw=yaw;}
     if(local.damageTick!==this.lastHarm && local.damageTick>=0)this.shake=Math.min(1,(this.shake||0)+.7);
@@ -1057,7 +1061,7 @@ export class Arena {
     this.sway=((this.sway||0)+clamp(turn/dt,-6,6)*.004*motion)*Math.exp(-dt*10);
     const jitter=this.shake*this.shake*.022*motion;
     this.camera.rotation.order='YXZ';
-    this.camera.rotation.set(pitch+(Math.random()-.5)*jitter,yaw+(Math.random()-.5)*jitter,(Math.random()-.5)*jitter*.6,'YXZ');
+    this.camera.rotation.set(pitch+(Math.random()-.5)*jitter,yaw+(Math.random()-.5)*jitter,(Math.random()-.5)*jitter*.6-this.moveLean,'YXZ');
     const landDip=Math.max(0,1-(state.tick-(local.landTick??-1000))/12)*.045*motion;
     this.camera.position.set(local.x,(local.y||0)+eyeHeight(local)+Math.cos((this.stride||0)*2)*.012*this.walk*motion-landDip,local.z);this.camera.updateMatrixWorld();this.sky.position.copy(this.camera.position);
     if(!this.gun||this.gunHero!==model){
@@ -1089,6 +1093,7 @@ export class Arena {
     this.gun.position.y-=.12*slidePose*motion;
     this.gun.rotation.z-=.16*slidePose*motion;
     this.gun.position.y-=landDip*1.6;
+    this.gun.position.x-=this.moveLean*.32;this.gun.rotation.z+=this.moveLean*1.4;
     const vaultPose=local.moveMode==='vault'?Math.sin(Math.PI*clamp((local.vaultLeft||0)/.68,0,1)):0;
     this.gun.position.y-=.3*vaultPose*motion;this.gun.rotation.x-=.35*vaultPose*motion;
     this.gun.visible=!!local.alive;

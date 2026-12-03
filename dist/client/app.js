@@ -1,6 +1,6 @@
-import { Game } from './game.js?v=move03';
+import { Game } from './game.js?v=move04';
 import { botDifficultyOf } from './sim.js?v=move03';
-import { IRIS_MOTIONS, hasOperatorModel, mountOperatorPreview } from './iris-model.js?v=combat02';
+import { IRIS_MOTIONS, hasOperatorModel, mountOperatorPreview } from './iris-model.js?v=move04';
 let closeOperatorPreview=null;
 import { weaponArt } from './weapon-art.js?v=combat02';
 import { RoomNet } from './net.js?v=versus01';

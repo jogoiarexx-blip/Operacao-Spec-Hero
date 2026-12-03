@@ -1,6 +1,6 @@
 // Positions from the source rig guide the target's joint directions.
 // Each target keeps its own attachment points and segment lengths.
-import { createOperatorSampler, hidesOperatorWeapon } from './iris-model.js?v=nexo01';
+import { createOperatorSampler, hidesOperatorWeapon } from './iris-model.js?v=move04';
 
 export const OPERATOR_JOINTS = Object.freeze({
   hips:'Bone_001', chest:'Bone_003',
@@ -73,7 +73,7 @@ export class OperatorRetarget {
     const floorCorrection=!dead && player.y<.07?bounded(.09-ankleFloor,.18):0;
     for(const group of this.floorMeshes)group.position.y+=floorCorrection;
     gun.visible=!dead&&!hidesOperatorWeapon(rig.kind);
-    gun.scale.z=gunLength*(player.weaponId==='carbine'||player.weaponId==='fragment'?1:.69);
+    gun.scale.z=gunLength*(['carbine','fragment','smg','assault','marksman','heavy'].includes(player.weaponId)?1:.69);
     return true;
   }
   dispose(){this.sampler?.dispose();}

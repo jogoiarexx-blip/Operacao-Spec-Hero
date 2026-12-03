@@ -30,6 +30,59 @@ export function chooseOperatorAction({dead=false,airborne=false,land=false,cast=
 
 export const chooseIrisAction=chooseOperatorAction;
 
+// Visual-only skeletal pose layer in character axes. Applied after the base clip,
+// restored before the next mixer step so offsets cannot accumulate.
+export function locomotionPose({dead=false,moveMode='normal',crouchAmount=0,sprintBlend=0,vaultLeft=0,side=0,speed=0,aim=false,airborne=false}={}){
+  const crouch=dead?0:clamp(crouchAmount);
+  const slide=dead?0:moveMode==='slide'?1:0;
+  const vault=dead?0:moveMode==='vault'?Math.sin(Math.PI*clamp(vaultLeft/.68)):0;
+  const run=dead||airborne?0:clamp(sprintBlend)*(1-crouch);
+  const lean=dead||airborne?0:clamp(side/5.5,-1,1)*.075*(aim?.35:1);
+  return {
+    hips:[-.065*crouch+.05*run,0,lean*.35],
+    spine:[.16*crouch+.11*run-.12*slide+.15*vault,0,lean*.65],
+    chest:[-.075*crouch+.045*run+.13*vault,0,lean*.4],
+    thighL:[.22*crouch+.25*slide+.30*vault,0,0],
+    thighR:[.22*crouch+.43*slide+.20*vault,0,0],
+    shinL:[-.32*crouch-.16*slide-.30*vault,0,0],
+    shinR:[-.32*crouch-.30*slide-.24*vault,0,0],
+    footL:[.10*crouch+.08*slide,0,0],
+    footR:[.10*crouch+.08*slide,0,0],
+    upperArmL:[-.11*run-.14*slide+.22*vault,0,0],
+    upperArmR:[-.11*run-.14*slide+.22*vault,0,0]
+  };
+}
+export function locomotionAction(input){
+  if(input.dead)return 'death';
+  if(input.moveMode==='vault')return 'jump';
+  if(input.moveMode==='slide'&&!input.cast&&!input.reload&&!input.fire)return 'aim';
+  return chooseOperatorAction(input);
+}
+function clearLocomotion(v){
+  if(!v.locomotion)return;
+  for(const entry of v.locomotion.values())if(entry.applied){entry.bone.quaternion.copy(entry.base);entry.applied=false;}
+}
+function applyLocomotion(v,input){
+  if(input.dead||v.preview)return;
+  const offsets=locomotionPose(input);
+  const th=T();
+  if(!v.locomotion){
+    const parts=v.parts||resolvePose(v.model);
+    v.locomotion=new Map(Object.entries(parts).filter(([name])=>Object.hasOwn(offsets,name)).map(([name,p])=>
+      [name,{bone:p.bone,base:p.bone.quaternion.clone(),inverse:p.inverse.clone(),axis:p.inverse.clone().invert(),applied:false}]));
+    v.locomotionDelta=new th.Quaternion();v.locomotionEuler=new th.Euler(0,0,0,'XYZ');
+  }
+  for(const [name,entry] of v.locomotion){
+    const [x,y,z]=offsets[name];
+    if(Math.abs(x)+Math.abs(y)+Math.abs(z)<.0001)continue;
+    entry.base.copy(entry.bone.quaternion);
+    v.locomotionEuler.set(x,y,z,'XYZ');
+    v.locomotionDelta.setFromEuler(v.locomotionEuler).premultiply(entry.inverse).multiply(entry.axis);
+    entry.bone.quaternion.multiply(v.locomotionDelta).normalize();entry.applied=true;
+  }
+}
+
+
 export function clipKind(name){
   const s=String(name||'').toLowerCase().replace(/[^a-z0-9]+/g,' ');
   const rules=[['death',/death|dying|dead|defeat/],['surge',/ultimate|surge|super/],['heal',/heal|support/],
@@ -332,9 +385,10 @@ function procedural(v,kind,dt,speed,clock,pitch,reduced){
   v.model.rotation.z+=((rigid&&!reduced?Math.sin(phase)*walk*.045:0)-v.model.rotation.z)*alpha;
 }
 function animate(v,input,dt,reduced=false){
+  clearLocomotion(v);
   dt=clamp(dt||1/60,.001,.1);v.speed+=(clamp(input.speed||0,0,7)-v.speed)*(1-Math.exp(-dt*12));
   v.gait+=dt*(v.speed>4.05?10:7.8)*clamp(v.speed/2.8);v.clock=(v.clock||0)+dt;
-  const kind=input.override||chooseOperatorAction({...input,speed:v.speed});
+  const kind=input.override||locomotionAction({...input,speed:v.speed});
   if(kind!==v.kind){
     const old=v.action,next=v.actions[kind]||null;
     const stride=old&&MOVEMENT.has(v.kind)&&MOVEMENT.has(kind)?
@@ -370,6 +424,7 @@ function animate(v,input,dt,reduced=false){
     v.mixer.update(dt);
     v.model.position.y*=Math.exp(-dt*10);v.model.rotation.x*=Math.exp(-dt*10);v.model.rotation.z*=Math.exp(-dt*10);
   }else if(!v.cameraOnly)procedural(v,kind,dt,v.speed,v.clock,input.pitch||0,reduced);
+  applyLocomotion(v,input);
   if(v.cameraOnly)return;
   // The separate prop follows the wrist; it never controls aim or collision.
   v.weapon.visible=!input.dead&&!UNARMED.has(kind)&&(!v.preview||['aim','fire','reload'].includes(kind));
@@ -418,6 +473,7 @@ function advanceIris(v,p,state,dt,motion,reduced,dead){
   const old=v.last, sameRound=old?.round===state.round, same=sameRound&&old.alive===p.alive;
   const airborne=(p.y||0)>.06;
   if(!same){
+    clearLocomotion(v);
     v.castLeft=0;v.cast='';v.landLeft=0;
     if(p.alive && old){
       v.mixer.stopAllAction();v.action=null;v.kind=null;v.speed=0;
@@ -441,7 +497,7 @@ function advanceIris(v,p,state,dt,motion,reduced,dead){
   v.landLeft=Math.max(0,(v.landLeft||0)-dt);
   const interaction=state.interact?.id===p.id?state.interact:null;
   const interact=interaction?.kind || (state.gate?.operator===p.id?'interact':'');
-  animate(v,{...motion,dead,retrigger,airborne,land:v.landLeft>0,cast:v.castLeft>0?v.cast:'',
+  animate(v,{...motion,dead,retrigger,airborne,moveMode:p.moveMode,crouchAmount:p.crouchAmount||0,sprintBlend:p.sprintBlend||0,vaultLeft:p.vaultLeft||0,land:v.landLeft>0,cast:v.castLeft>0?v.cast:'',
     reload:p.reloadLeft>0,reloadLeft:p.reloadLeft,reloadDuration:weaponOf(p).reload,aim:motion.aim??!!p.aim,longGun:['carbine','fragment','smg','assault','marksman','heavy'].includes(p.weaponId),
     fire:state.tick-(p.shotTick??-1000)<12,hit:state.tick-(p.damageTick??-1000)<13,
     interact,progress:interaction?.progress,pitch:p.pitch||0},dt,reduced);
@@ -534,6 +590,7 @@ export class OperatorViewMotion {
   }
   reset(){
     if(this.rig){
+      clearLocomotion(this.rig);
       this.rig.mixer.stopAllAction();
       Object.assign(this.rig,{action:null,kind:null,last:null,time:0,speed:0,cast:'',castLeft:0,landLeft:0});
     }

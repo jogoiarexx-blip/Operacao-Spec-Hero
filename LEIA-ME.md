@@ -59,6 +59,11 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### Movement Update 4
+
+- Camada esquelética reutilizável de corrida, agachamento, deslize e transposição sobre os clipes existentes. Restaura a pose base antes de cada atualização do mixer, preservando o rig, recargas, disparos e habilidades. A fonte compartilhada também atende os operadores retargetados, sem novos GLBs.
+- Inclinação lateral suave da câmera e da arma, desativada com movimento reduzido e atenuada em ADS. Interpolação P2P adapta a janela à cadência de snapshots, sem extrapolação nem alteração de estado autoritativo.
+
 ### Movement Update 3
 
 - W + Espaço diante de barreiras baixas permite transposição controlada de até 0,68 s, com custo de 18 de energia e verificação de corredor/aterrissagem. Paredes, comporta e divisor de reatores continuam sólidos. Disparos e interações são bloqueados durante a ação.

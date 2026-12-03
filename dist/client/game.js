@@ -1,6 +1,6 @@
 import { RuptureAudio } from './rupture-audio.js?v=rupture01';
 import { blastAge, blastFeedback } from './rupture-fx.js?v=rupture01';
-import { Arena } from './arena.js?v=move03';
+import { Arena } from './arena.js?v=move04';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
 import { weaponArt } from './weapon-art.js?v=combat02';
 import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=move03';
@@ -369,7 +369,10 @@ export class Game {
     if (this.gotSnapshot && state.tick<=this.state.tick) return;
     this.needsAim = !this.gotSnapshot;
     this.previousSnapshot = this.gotSnapshot && this.state.round===state.round && this.state.phase===state.phase ? this.state : null;
-    this.snapshotAt = performance.now();
+    const receivedAt=performance.now();
+    const spacing=this.snapshotAt?receivedAt-this.snapshotAt:50;
+    this.snapshotSpan=this.previousSnapshot?clamp((this.snapshotSpan||50)*.8+clamp(spacing,25,100)*.2,25,100):50;
+    this.snapshotAt=receivedAt;
     this.state = state; this.gotSnapshot=true;
     this.syncRound();
     const me = state.players.find(p=>p.id===this.localId);
@@ -452,7 +455,7 @@ export class Game {
     const state = this.host ? publicState(this.state,me.team) : this.state;
     const previous = this.previousSnapshot;
     if (!previous || this.host) return state;
-    const factor=clamp((performance.now()-this.snapshotAt)/50,0,1);
+    const factor=clamp((performance.now()-this.snapshotAt)/(this.snapshotSpan||50),0,1);
     if (factor>=1) return state;
     return {...state, players:state.players.map(p=>{
       const old=previous.players.find(q=>q.id===p.id);
