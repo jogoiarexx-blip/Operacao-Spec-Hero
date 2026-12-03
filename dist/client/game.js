@@ -1,10 +1,10 @@
-import { RuptureAudio } from './rupture-audio.js?v=cp02';
-import { blastAge, blastFeedback } from './rupture-fx.js?v=cp02';
-import { Arena } from './arena.js?v=cp02';
+import { RuptureAudio } from './rupture-audio.js?v=cp03';
+import { blastAge, blastFeedback } from './rupture-fx.js?v=cp03';
+import { Arena } from './arena.js?v=cp03';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
 import { weaponArt } from './weapon-art.js?v=combat02';
-import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=cp02';
-import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread, BOUNDS, BLOCKS, GATE, MAP_SECTORS, mapSector, tacticalMapPlayers, INTERIORS, interiorAt, CATWALK, STAIR_REACH, walkSurface, itemDistance } from './world.js?v=cp02';
+import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=cp03';
+import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread, BOUNDS, BLOCKS, GATE, MAP_SECTORS, mapSector, tacticalMapPlayers, INTERIORS, interiorAt, CATWALK, STAIR_REACH, walkSurface, itemDistance } from './world.js?v=cp03';
 
 const STEP = 1 / 60;
 const SEND_RATE = 1 / 30;
@@ -111,7 +111,7 @@ export class Game {
     this.timer = setInterval(() => this.pulse(), 1000 / 60);
     const animate = now => {
       if (!this.running) return;
-      const elapsed = clamp((now-this.lastFrame)/1000, 0, .1);
+      const elapsed = clamp((now-this.lastFrame)/1000, 0, .25);
       this.lastFrame = now;
       if (!this.paused || this.net) this.draw(elapsed);
       this.frame = requestAnimationFrame(animate);
@@ -514,7 +514,8 @@ export class Game {
     this.shop.querySelector('.buy-feedback').textContent=this.pendingBuy?'Aguardando confirmação da compra…':me.buyResult||'Escolha uma arma de acordo com seu saldo.';
   }
 
-  draw(dt) {
+  draw(frameTime) {
+    const dt=Math.min(frameTime,.1);
     const state=this.state, me=state.players.find(p=>p.id===this.localId);
     if (!me) return;
     if(this.state.phase==='prep'&&this.gotSnapshot&&this.lastShopRound!==this.state.round){this.lastShopRound=this.state.round;this.openShop();}
@@ -526,7 +527,7 @@ export class Game {
     this.ui.game.classList.toggle('ads-active',this.ads>.65);
     this.ui.game.classList.toggle('sprint-active',me.alive&&me.moveMode==='sprint');
     this.ui.game.classList.toggle('scope-active',me.alive&&me.weaponId==='marksman'&&this.ads>=.85&&!this.shopping&&!this.paused);
-    this.renderer.render(viewState,this.localId,{yaw:this.yaw,pitch:this.pitch,reduceMotion:this.reduceMotion,ads:this.ads},dt);
+    this.renderer.render(viewState,this.localId,{yaw:this.yaw,pitch:this.pitch,reduceMotion:this.reduceMotion,ads:this.ads},frameTime);
     const local=viewState.players.find(p=>p.id===me.id);
     this.coreAudio?.update(viewState,local,this.settings()?.muted,this.paused);
     const blast = blastFeedback(viewState,local,this.reduceMotion);

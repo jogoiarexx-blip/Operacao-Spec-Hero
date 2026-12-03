@@ -1,4 +1,4 @@
-import { CORE_BLAST } from './world.js?v=cp02';
+import { CORE_BLAST } from './world.js?v=cp03';
 
 export const BLAST_BUDGET = Object.freeze({ baixo: 20, medio: 45, alto: 78, ultra: 112 });
 const MAX = BLAST_BUDGET.ultra;
@@ -274,9 +274,8 @@ export class WebGLBlast {
       age < 2 ? 23 * Math.exp(-age * 5) + .42 * clamp(1 - age / 2) : 0;
   }
   dispose() {
-    this.sprites.removeFromParent();
-    this.surface.removeFromParent();
-    this.light.removeFromParent();
+    for(const o of [this.sprites,this.surface,this.light])o.parent?.remove(o);
+    this.sprites.dispose?.();
     this.geometry.dispose();
     this.material.dispose();
     this.scarGeometry.dispose();

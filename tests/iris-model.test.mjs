@@ -74,3 +74,34 @@ test('the animation GLB covers each preview state and only targets the original 
    }
  }
 });
+
+test('compact Iris reuses the original geometry, joints, weights and bind poses',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const assets=new URL('../dist/client/assets/',import.meta.url);
+ const [source,manifest,binary]=await Promise.all([
+  readFile(new URL('iris.glb',assets)),
+  readFile(new URL('iris-runtime/iris.gltf',assets),'utf8'),
+  readFile(new URL('iris-runtime/model.bin',assets))
+ ]);
+ const length=source.readUInt32LE(12), original=JSON.parse(source.toString('utf8',20,20+length)), runtime=JSON.parse(manifest);
+ assert.deepEqual(runtime.nodes,original.nodes);
+ assert.deepEqual(runtime.meshes,original.meshes);
+ assert.deepEqual(runtime.skins,original.skins);
+ for(const [i,accessor] of runtime.accessors.entries()){
+  const old=original.accessors[i];
+  const {bufferView,...properties}=accessor;
+  const {bufferView:oldView,...oldProperties}=old;
+  assert.deepEqual(properties,oldProperties);
+  const a=runtime.bufferViews[bufferView], b=original.bufferViews[oldView], offset=28+length+(b.byteOffset||0);
+  assert.ok(binary.subarray(a.byteOffset,a.byteOffset+a.byteLength).equals(source.subarray(offset,offset+b.byteLength)));
+ }
+ let size=Buffer.byteLength(manifest)+binary.length;
+ for(const texture of runtime.textures){
+  const image=runtime.images[texture.extensions.EXT_texture_webp.source];
+  const bytes=await readFile(new URL('iris-runtime/'+image.uri,assets));
+  assert.equal(bytes.toString('ascii',0,4),'RIFF');
+  assert.equal(bytes.toString('ascii',8,12),'WEBP');
+  size+=bytes.length;
+ }
+ assert.ok(size<source.length*.6);
+});

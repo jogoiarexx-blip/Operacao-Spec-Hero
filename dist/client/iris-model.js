@@ -1,4 +1,4 @@
-import { weaponOf, isAirborne } from './world.js?v=cp02';
+import { weaponOf, isAirborne } from './world.js?v=cp03';
 
 // Iris: original Meshy GLB, loaded once. Visual-only animation; simulation stays authoritative.
 const LOOPS = new Set(['idle','walk','run','backpedal','left','right','aim','showcase']);
@@ -117,7 +117,8 @@ export function skinWeights(point,segments){
   }
 
 const HEIGHT=1.78;
-const MODEL='assets/iris.glb';
+const MODEL='assets/iris-runtime/iris.gltf';
+const ORIGINAL_MODEL='assets/iris.glb';
 const NEXO='assets/nexo/nexo.gltf?v=nexo01';
 const MOTION='assets/iris-motion.glb?v=iris-motion01';
 const MOUNT='IrisWeaponMount';
@@ -267,7 +268,18 @@ export function preloadOperatorModel(id){
   const th=T();if(!th?.GLTFLoader||!th?.SkeletonUtils)return Promise.resolve(null);
   const loader=new th.GLTFLoader(), iris=id==='iris';
   const url=iris?window.__SPEC_IRIS_GLB__:window.__SPEC_NEXO_GLTF__;
-  const resource=loader.loadAsync(url||new URL(iris?MODEL:NEXO,document.baseURI).href);
+  let resource=loader.loadAsync(url||new URL(iris?MODEL:NEXO,document.baseURI).href);
+  if(iris)resource=resource.then(asset=>{
+    let maps=false;
+    asset.scene.traverse(o=>{
+      if(o.isSkinnedMesh&&o.material?.map&&o.material.normalMap&&o.material.metalnessMap)maps=true;
+    });
+    if(!maps)throw new Error('Texturas da Íris indisponíveis');
+    return asset;
+  }).catch(error=>{
+    if(url)throw error;
+    return loader.loadAsync(new URL(ORIGINAL_MODEL,document.baseURI).href);
+  });
   const request=Promise.all([resource,iris?loadIrisMotion():null]).then(([gltf,motion])=>{
     let root=normalize(gltf.scene),skinned=false;
     root.traverse(o=>{if(o.isSkinnedMesh)skinned=true;});

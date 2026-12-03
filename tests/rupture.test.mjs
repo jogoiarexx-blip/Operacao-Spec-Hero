@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatch, publicState, step } from '../dist/client/sim.js';
 import { BLOCKS, CORE_BLAST, ECONOMY, SITES } from '../dist/client/world.js';
-import { BLAST_BUDGET, BlastParticles, blastFeedback, corePulse } from '../dist/client/rupture-fx.js';
+import { BLAST_BUDGET, BlastParticles, WebGLBlast, blastFeedback, corePulse } from '../dist/client/rupture-fx.js';
 
 const roster = [
   { id: 'attack', team: 0, hero: 'risco' }, { id: 'ally', team: 0, hero: 'iris' },
@@ -129,4 +129,18 @@ test('o relógio acelera pulsos e o pool mantém orçamento, LOD, determinismo e
   step(s,{},7);
   pool.sample(s,near,'ultra');
   assert.equal(pool.count,0);
+});
+
+test('closing an arena detaches blast objects with the bundled Three.js API',()=>{
+  const detached=[], disposed=[];
+  const object=name=>({name,parent:{remove:o=>detached.push(o.name)}});
+  const resource=name=>({dispose:()=>disposed.push(name)});
+  const sprites=Object.assign(object('sprites'),resource('instances'));
+  const surface=Object.assign(object('surface'),{children:[{material:resource('surface material')}]});
+  WebGLBlast.prototype.dispose.call({
+    sprites,surface,light:object('light'),geometry:resource('particles'),
+    material:resource('particle material'),scarGeometry:resource('scar')
+  });
+  assert.deepEqual(detached,['sprites','surface','light']);
+  assert.deepEqual(disposed,['instances','particles','particle material','scar','surface material']);
 });

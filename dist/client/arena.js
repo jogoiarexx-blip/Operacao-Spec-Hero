@@ -1,11 +1,11 @@
-import { OperatorRetarget } from './operator-rig.js?v=cp02';
-import { blastAge, blastFeedback, WebGLBlast, CanvasBlast, CORE_MODEL, CAPSULE_MODEL, objectiveVisual } from './rupture-fx.js?v=cp02';
-import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf, stanceScale, eyeHeight, SECTOR_MARKS, INTERIORS, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CONTROL_TOWER } from './world.js?v=cp02';
-import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js?v=iris-apply01';
+import { OperatorRetarget } from './operator-rig.js?v=cp03';
+import { blastAge, blastFeedback, WebGLBlast, CanvasBlast, CORE_MODEL, CAPSULE_MODEL, objectiveVisual } from './rupture-fx.js?v=cp03';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf, stanceScale, eyeHeight, SECTOR_MARKS, INTERIORS, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CONTROL_TOWER } from './world.js?v=cp03';
+import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals, detailTexture } from './look.js?v=cp03';
 
 import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=nexo01';
 import { WEAPON_ART } from './weapon-art.js?v=combat02';
-import { preloadIris, hasOperatorModel, attachOperatorModel, tickOperatorModel, releaseOperatorModel, OperatorViewMotion } from './iris-model.js?v=cp02';
+import { hasOperatorModel, attachOperatorModel, tickOperatorModel, releaseOperatorModel, OperatorViewMotion } from './iris-model.js?v=cp03';
 
 const T = window.THREE;
 // Objective geometry and palettes are shared with the software renderer.
@@ -133,10 +133,26 @@ class Yard {
     this.box(color,(p.x+q.x)/2,(p.y+q.y)/2,(p.z+q.z)/2,width,v.length(),depth,rot.x,rot.y,rot.z);
   }
   finish() {
+    const box=new T.Box3(), bounds=new T.Box3();
     for (const {geo,mat,list} of this.queue.values()) {
-      const o=new T.InstancedMesh(geo,mat,list.length);
-      list.forEach((m,i)=>o.setMatrixAt(i,m)); o.frustumCulled=false;
-      o.castShadow=!mat.isMeshBasicMaterial; o.receiveShadow=true; this.a.scene.add(o);
+      const sectors=new Map();
+      for(const matrix of list){
+        const gridZ=list.length>=48?Math.floor((matrix.elements[14]+16)/32):0;
+        if(!sectors.has(gridZ))sectors.set(gridZ,[]);
+        sectors.get(gridZ).push(matrix);
+      }
+      if(!geo.boundingBox)geo.computeBoundingBox();
+      for(const instances of sectors.values()){
+        const batchGeo=geo.clone();
+        bounds.makeEmpty();
+        for(const matrix of instances)bounds.union(box.copy(geo.boundingBox).applyMatrix4(matrix));
+        // This Three.js revision frustum-tests the geometry sphere for InstancedMesh.
+        batchGeo.boundingSphere=bounds.getBoundingSphere(new T.Sphere());
+        const mesh=new T.InstancedMesh(batchGeo,mat,instances.length);
+        instances.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix));
+        mesh.frustumCulled=true;mesh.castShadow=!mat.isMeshBasicMaterial;mesh.receiveShadow=true;
+        this.a.scene.add(mesh);
+      }
     }
     this.queue.clear();
   }
@@ -456,12 +472,12 @@ function environment(a) {
   deck.anisotropy=Math.min(8,a.renderer.capabilities.getMaxAnisotropy());
   const bumps=deckNormals(); bumps.wrapS=bumps.wrapT=T.RepeatWrapping; bumps.repeat.copy(deck.repeat); bumps.anisotropy=deck.anisotropy;
   const floor=new T.Mesh(new T.PlaneGeometry(bx*2+1,bz*2+1),weathered(new T.MeshStandardMaterial({
-    map:deck,normalMap:bumps,normalScale:new T.Vector2(.55,.55),roughness:.86,metalness:.05,envMapIntensity:.3}),{scale:.55,wear:.55}));
+    map:deck,normalMap:bumps,normalScale:new T.Vector2(.55,.55),roughness:.86,metalness:.05,envMapIntensity:.3}),{scale:.55,wear:.55,detail:a.detail}));
   floor.rotation.x=-Math.PI/2; floor.receiveShadow=true; a.scene.add(floor);
   const sky=new T.Mesh(new T.SphereGeometry(330,32,16),new T.ShaderMaterial({vertexShader:skyVS,fragmentShader:skyFS,side:T.BackSide,depthWrite:false}));
   sky.renderOrder=-5; a.scene.add(sky); a.sky=sky;
   a.reflections(sky.material);
-  a.water=water(a.scene.fog,a.sun.position); a.scene.add(a.water);
+  a.water=water(a.scene.fog,a.sun.position,a.detail); a.scene.add(a.water);
   void r;
   // Jagged islands form a continuous horizon in every direction.
   const ridge=[],colors=[];
@@ -474,7 +490,7 @@ function environment(a) {
   }
   const ridgeGeo=new T.BufferGeometry();ridgeGeo.setAttribute('position',new T.Float32BufferAttribute(ridge,3));ridgeGeo.setAttribute('color',new T.Float32BufferAttribute(colors.map((c,i)=>c*[.62,.66,.58][i%3]),3));
   ridgeGeo.computeVertexNormals();
-  a.scene.add(new T.Mesh(ridgeGeo,weathered(new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.95,metalness:0}),{scale:.35,wear:1})));
+  a.scene.add(new T.Mesh(ridgeGeo,weathered(new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.95,metalness:0}),{scale:.35,wear:1,detail:a.detail})));
   // The elevated port-control cabin is visible over the workshops from the approach.
   towerFittings((shape,...args)=>y[shape](...args));
   a.sign(CONTROL_TOWER.x,8.15,CONTROL_TOWER.z+1.61,2.15,1.12,0,'07','CONTROLE','pale','MA');
@@ -766,22 +782,23 @@ export class Arena {
   constructor(canvas,{quality='alto'}={}) {
     this.qualityKey=qualityOf(quality);this.canvas=canvas;this.clock=0;this.defaults=new Map();this.gears=new Map();this.notices=new Map();this.players=new Map();this.fx=new Map();this.weapons=new Map();this.actorCache=new Map();
     this.siteSigns=[];this.objectiveSigns=new Map();this.dynamic=1;this.frames=[];this.lastAdjust=0;this.seen=new Map();
+    const antialias=QUALITY[this.qualityKey].msaa>0;
     let context;
-    try { context=T && (canvas.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'}) || canvas.getContext('webgl',{antialias:true,alpha:false})); } catch {}
+    try { context=T && (canvas.getContext('webgl2',{antialias,alpha:false,powerPreference:'high-performance'}) || canvas.getContext('webgl',{antialias,alpha:false})); } catch {}
     if(!context){this.software=new DeckView(canvas);return;}
-    try { this.renderer=new T.WebGLRenderer({canvas,context,antialias:true,alpha:false}); }
+    try { this.renderer=new T.WebGLRenderer({canvas,context,antialias,alpha:false}); }
     catch { this.software=new DeckView(canvas);return; }
     const gl=this.renderer;
     gl.outputEncoding=T.sRGBEncoding;gl.autoClear=false;
     gl.toneMapping=T.ACESFilmicToneMapping;gl.toneMappingExposure=.82;
     gl.shadowMap.type=T.PCFSoftShadowMap;
-    preloadIris();
+    this.detail={enabled:{value:false},tile:{value:detailTexture()}};
     this.scene=new T.Scene();this.scene.fog=new T.FogExp2(0xc5d5d2,.0056);
     this.camera=new T.PerspectiveCamera(71,1,.055,420);
     this.weaponScene=new T.Scene();this.weaponCamera=new T.PerspectiveCamera(53,1,.035,6);
     this.cube=new T.BoxGeometry(1,1,1);this.rounded=roundedBox(.18);
     this.sphere=new T.SphereGeometry(.5,18,12);
-    this.gate=new T.Mesh(this.cube,weathered(new T.MeshStandardMaterial({color:new T.Color(0xeb9859).convertSRGBToLinear(),metalness:.45,roughness:.5})));
+    this.gate=new T.Mesh(this.cube,weathered(new T.MeshStandardMaterial({color:new T.Color(0xeb9859).convertSRGBToLinear(),metalness:.45,roughness:.5}),{detail:this.detail}));
     this.gate.scale.set(GATE.w,GATE.h,GATE.d);this.gate.castShadow=this.gate.receiveShadow=true;
     this.scene.add(this.gate);
     this.cylinder=new T.CylinderGeometry(.5,.5,1,20);
@@ -796,10 +813,11 @@ export class Arena {
     this.sun.shadow.bias=-.00035;this.sun.shadow.normalBias=.025;
     const rim=new T.DirectionalLight(0x8acbeb,.7);
     rim.position.set(26,16,-35);this.scene.add(rim);
-    this.fakeShadows=new T.Group();this.scene.add(this.fakeShadows);
+    this.fakeShadows=new T.Group();this.shadowVertices=[];this.scene.add(this.fakeShadows);
     this.setQuality(quality);
     this.sparks=new Sparks(QUALITY[this.qualityKey].sparks);this.scene.add(this.sparks.points);
     environment(this);
+    this.mountFloorShadows();
     this.core=new T.Group();
     this.objectiveEnergy=new T.MeshBasicMaterial({color:0xc8f557,toneMapped:false});
     const makeObjective=recipe=>{
@@ -824,6 +842,7 @@ export class Arena {
     key=qualityOf(key);const q=QUALITY[key],gl=this.renderer;
     const shadowsChanged=gl.shadowMap.enabled!==!!q.shadows || this.sun.shadow.mapSize.x!==q.shadows;
     this.qualityKey=key;this.dynamic=1;this.frames.length=0;
+    this.detail.enabled.value=key==='baixo'||key==='medio';
     gl.shadowMap.enabled=!!q.shadows;this.sun.castShadow=!!q.shadows;
     if(q.shadows && this.sun.shadow.mapSize.x!==q.shadows){
       this.sun.shadow.mapSize.set(q.shadows,q.shadows);this.sun.shadow.map?.dispose();this.sun.shadow.map=null;
@@ -845,7 +864,8 @@ export class Arena {
     stage.add(new T.Mesh(new T.SphereGeometry(50,32,16),skyMaterial));
     const ground=new T.Mesh(new T.CircleGeometry(48,24),new T.MeshBasicMaterial({color:new T.Color(0x3d6670).convertSRGBToLinear(),toneMapped:false}));
     ground.rotation.x=-Math.PI/2;ground.position.y=-3;stage.add(ground);
-    this.envMap=pm.fromScene(stage,0,.1,100).texture;pm.dispose();ground.geometry.dispose();ground.material.dispose();
+    this.environmentTarget=pm.fromScene(stage,0,.1,100);
+    this.envMap=this.environmentTarget.texture;pm.dispose();ground.geometry.dispose();ground.material.dispose();
     this.scene.environment=this.weaponScene.environment=this.envMap;
   }
   mat(key) {
@@ -854,7 +874,7 @@ export class Arena {
       if(GLOW.includes(key))this.defaults.set(key,new T.MeshBasicMaterial({color:color.multiplyScalar(1.2),toneMapped:false}));
       else{
         const [roughness,metalness,scale,wear]=SURFACE[key]||[.7,.1,1,1];
-        this.defaults.set(key,weathered(new T.MeshStandardMaterial({color,roughness,metalness,envMapIntensity:key==='glass'?1.2:.6}),{scale,wear}));
+        this.defaults.set(key,weathered(new T.MeshStandardMaterial({color,roughness,metalness,envMapIntensity:key==='glass'?1.2:.6}),{scale,wear,detail:this.detail}));
       }
     }
     return this.defaults.get(key);
@@ -914,10 +934,16 @@ export class Arena {
   shadow(x,z,w,d,h) {
     const L=x-w/2,R=x+w/2,F=z+d/2,B=z-d/2,dx=h*.65,dz=-h*.58;
     const outline=[[L,F],[R,F],[R+dx,F+dz],[R+dx,B+dz],[L+dx,B+dz],[L,B]];
-    const pos=[];for(let j=1;j<outline.length-1;j++)for(const k of [0,j,j+1])pos.push(outline[k][0],.024,outline[k][1]);
-    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-    if(!this.floorShadow)this.floorShadow=new T.MeshBasicMaterial({color:0x1c394c,transparent:true,opacity:.21,side:T.DoubleSide,depthWrite:false});
-    const m=new T.Mesh(geo,this.floorShadow);m.renderOrder=1;this.fakeShadows.add(m);
+    for(let j=1;j<outline.length-1;j++){
+      for(const k of [0,j,j+1])this.shadowVertices.push(outline[k][0],.024,outline[k][1]);
+    }
+  }
+  mountFloorShadows(){
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(this.shadowVertices,3));
+    this.shadowVertices.length=0;
+    const mat=new T.MeshBasicMaterial({color:0x1c394c,transparent:true,opacity:.21,side:T.DoubleSide,depthWrite:false});
+    const mesh=new T.Mesh(geo,mat);mesh.renderOrder=1;this.fakeShadows.add(mesh);
   }
   resize(){
     const w=this.canvas.clientWidth||window.innerWidth,h=this.canvas.clientHeight||window.innerHeight;
@@ -970,30 +996,35 @@ export class Arena {
       plate.visible=ally || state.tick-(p.damageTick??-1e9)<180;
       if(plate.visible)paintPlate(plate,p,ally,max);
       if(!this.players.has(o)){
-        this.scene.add(o);this.players.set(o,{pace:0});o.position.set(p.x,p.y||0,p.z);o.rotation.y=p.yaw||0;
+        this.scene.add(o);this.players.set(o,{pace:0,poseWait:0,motion:{}});o.position.set(p.x,p.y||0,p.z);o.rotation.y=p.yaw||0;
       }
       o.scale.y=stanceScale(p);
       const tilt=(p.stair||0)*.045+(p.moveMode==='slide'?.16:p.moveMode==='vault'?-.09:p.moveMode==='sprint'?-.055:0);
       o.rotation.x=reduced?0:tilt;
-      const walk=this.players.get(o), prev=o.position.clone();
-      const snap=prev.distanceToSquared(new T.Vector3(p.x,p.y||0,p.z))>13;
-      o.position.lerp(new T.Vector3(p.x,p.y||0,p.z),snap?1:t);
+      const walk=this.players.get(o), prevX=o.position.x,prevY=o.position.y,prevZ=o.position.z;
+      const x=p.x-prevX,y=(p.y||0)-prevY,z=p.z-prevZ;
+      const snap=x*x+y*y+z*z>13, blend=snap?1:t;
+      o.position.set(prevX+x*blend,prevY+y*blend,prevZ+z*blend);
       const delta=Math.atan2(Math.sin((p.yaw||0)-o.rotation.y),Math.cos((p.yaw||0)-o.rotation.y));
       o.rotation.y+=delta*t;
-      const dx=o.position.x-prev.x,dz=o.position.z-prev.z;
+      const dx=x*blend,dz=z*blend,dy=y*blend,travel=Math.hypot(dx,dy,dz);
       const yaw=p.yaw||0,sine=Math.sin(yaw),cosine=Math.cos(yaw),seconds=Math.max(dt,.001);
-      const motion={
-        speed:snap?0:Math.min(7,Math.hypot(dx,dz)/seconds),
-        side:(dx*cosine-dz*sine)/seconds,forward:(-dx*sine-dz*cosine)/seconds
-      };
+      const motion=walk.motion;
+      motion.speed=snap?0:Math.min(7,Math.hypot(dx,dz)/seconds);
+      motion.side=(dx*cosine-dz*sine)/seconds;motion.forward=(-dx*sine-dz*cosine)/seconds;
+      const dist2=(p.x-local.x)**2+(p.z-local.z)**2;
+      const interval=dist2>38**2?1/15:dist2>22**2&&this.detail.enabled.value?1/25:0;
+      walk.poseWait=Math.min(.12,walk.poseWait+dt);
+      if(!snap&&walk.poseWait+1e-6<interval)continue;
+      const poseDt=walk.poseWait;walk.poseWait=0;
       if(hasOperatorModel(p.hero)&&!o.userData.operatorFailed){
         if(!o.userData.operatorModel)attachOperatorModel(o,ally,p.hero);
-        if(tickOperatorModel(o,p,state,dt,motion,reduced))continue;
+        if(tickOperatorModel(o,p,state,poseDt,motion,reduced))continue;
       }
       if(o.userData.motionTarget){
         o.userData.retarget ||= new OperatorRetarget(T,o.userData.motionTarget);
-        if(o.userData.retarget.update(p,state,dt,motion,reduced,false))continue;
-        walk.pace+=Math.min(.28,motion.speed*seconds)*3.8;
+        if(o.userData.retarget.update(p,state,poseDt,motion,reduced,false))continue;
+        walk.pace+=Math.min(.28,motion.speed*poseDt)*3.8;
         for(const [i,chain] of o.userData.motionTarget.legs.entries()){
           const [upper,lower,foot]=chain.groups, [thigh,shin]=chain.lengths;
           const angle=Math.sin(walk.pace+i*Math.PI)*Math.min(1,motion.speed/4)*.42;
@@ -1003,8 +1034,8 @@ export class Arena {
         }
         continue;
       }
-      walk.pace+=Math.min(.3,prev.distanceTo(o.position))*3.8;
-      const amplitude=Math.min(1,prev.distanceTo(o.position)/seconds/3);
+      walk.pace+=Math.min(.3,travel)*3.8;
+      const amplitude=Math.min(1,travel/seconds/3);
       o.userData.legs.forEach((leg,i)=>{leg.rotation.x=Math.sin(walk.pace+i*Math.PI)*amplitude*.48;});
       o.userData.torso.position.y=Math.sin(walk.pace*2)*amplitude*.022;
     }
@@ -1153,7 +1184,8 @@ export class Arena {
       pitch+=Math.cos(age*47)*shake*.057;
     }
     if(!local.alive && focusBlast && !view.reduceMotion) pitch-=.17*Math.min(1,age*3);
-    dt=clamp(dt||1/60,.001,.1);this.clock+=dt;
+    const frameTime=clamp(dt||1/60,.001,.25);
+    dt=Math.min(frameTime,.1);this.clock+=dt;
     const visuals=vectorVisualState(state,this.vectorTrails,dt);this.vectorTrails=visuals.memory;state=visuals.state;
     const ads=own===local&&own.alive&&!own.reloadLeft?clamp(view.ads||0,0,1):0;
     const equipped=weaponOf(local),model=Object.hasOwn(WEAPON_ART,local.weaponId)?local.weaponId:'service',art=WEAPON_ART[model];
@@ -1260,32 +1292,35 @@ export class Arena {
         clamp(1-Math.hypot(local.x-state.detonation.x,local.z-state.detonation.z)/32,0,1):0;
       post.finish(Math.max(low*.55,this.shake*.6),heat*(this.qualityKey==='ultra'?.013:.007));
     }
-    this.adapt(dt);
+    this.adapt(frameTime);
   }
   // Dynamic resolution keeps frame pacing near the display rate on slower GPUs.
   adapt(dt){
-    const frames=this.frames;frames.push(dt);if(frames.length>40)frames.shift();
-    if(frames.length<40 || this.clock-this.lastAdjust<1.5)return;
+    const frames=this.frames;frames.push(dt);if(frames.length>30)frames.shift();
+    const low=this.qualityKey==='baixo';
+    if(frames.length<12 || this.clock-this.lastAdjust<.9)return;
     const avg=frames.reduce((a,b)=>a+b,0)/frames.length;
     let next=this.dynamic;
-    if(avg>1/48)next=Math.max(.6,this.dynamic-.1);
-    else if(avg<1/57)next=Math.min(1,this.dynamic+.05);
+    if(avg>1/(low?32:48))next=Math.max(.6,this.dynamic-(avg>.06?.15:.1));
+    else if(frames.length>=24&&avg<1/(low?45:57))next=Math.min(1,this.dynamic+.05);
     if(next!==this.dynamic){this.dynamic=next;this.lastAdjust=this.clock;frames.length=0;this.applyRatio();}
   }
   dispose() {
     clearWorldFX(this);
     this.operatorView?.dispose();
     if(this.software){this.software.dispose();return;}
-    const gs=new Set([this.dot,this.ring,this.sphere,this.rounded]),ms=new Set([...this.defaults.values(),...this.gears.values()]),tx=new Set([this.envMap]);
+    const gs=new Set([this.cube,this.cylinder,this.dot,this.ring,this.sphere,this.rounded]),ms=new Set([...this.defaults.values(),...this.gears.values()]),tx=new Set([this.detail.tile.value]);
     this.blast.dispose();
     this.post?.dispose();
+    this.environmentTarget?.dispose();
+    this.sun.shadow.map?.dispose();
     for(const actor of this.actorCache.values()){
       releaseOperatorModel(actor);
       actor.userData.retarget?.dispose();
     }
     const collect=o=>{if(o.isInstancedMesh)o.dispose?.();if(o.geometry)gs.add(o.geometry);if(o.material)for(const m of [].concat(o.material))ms.add(m);};
     for(const o of [this.scene,this.weaponScene,...this.actorCache.values(),...this.weapons.values()])o.traverse(collect);
-    for(const m of ms){if(m.map)tx.add(m.map);m.dispose();}for(const g of gs)g.dispose();for(const t of tx)t.dispose();
+    for(const m of ms){if(m.map)tx.add(m.map);if(m.normalMap)tx.add(m.normalMap);m.dispose();}for(const g of gs)g.dispose();for(const t of tx)t.dispose();
     this.renderer.dispose();
   }
 }

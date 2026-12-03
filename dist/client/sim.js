@@ -1,4 +1,4 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CATWALK_NAV, STAIR_REACH, STEP_HEIGHT, walkSurface, isAirborne, itemDistance } from './world.js?v=cp02';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CATWALK_NAV, STAIR_REACH, STEP_HEIGHT, walkSurface, isAirborne, itemDistance } from './world.js?v=cp03';
 
 // Difficulty applies symmetrically to both teams in solo training.
 // Versus stays on normal so the host cannot select a unilateral advantage.
@@ -211,7 +211,14 @@ function effect(s, kind, p, ttl, extra = {}) {
   return e;
 }
 function obstacles(s) {
-  return [...(s.gate.open ? BLOCKS : CLOSED_MAP), ...s.effects.filter(e => e.kind === 'shield' && e.hp > 0)];
+  const map=s.gate.open?BLOCKS:CLOSED_MAP;
+  let solids=map;
+  for(const e of s.effects){
+    if(e.kind!=='shield'||e.hp<=0)continue;
+    if(solids===map)solids=map.slice();
+    solids.push(e);
+  }
+  return solids;
 }
 function inside(x, z, b, r = RADIUS) {
   return Math.abs(x - b.x) < b.w / 2 + r && Math.abs(z - b.z) < b.d / 2 + r;
@@ -829,7 +836,7 @@ function resolveObjective(s, order, commands, dt) {
 }
 
 // A two-metre navigation grid is built lazily, only by local training participants.
-const nav = new Map();
+const nav = new Map(), elevatedNav=[];
 function grid() {
   if (!nav.size) {
     const mx = Math.floor((BOUNDS.x - 1) / 2) * 2, mz = Math.floor((BOUNDS.z - 1) / 2) * 2;
@@ -853,7 +860,7 @@ function grid() {
       if(next&&clearWalk(node,next,CLOSED_MAP)&&clearWalk(next,node,CLOSED_MAP)){
         node.adj.push(next);next.adj.push(node);
       }
-      nav.set('catwalk-'+index,node);
+      elevatedNav.push(node);
     }
   }
   return nav;
@@ -877,7 +884,16 @@ function clearWalk(a,b,solids) {
 const navDistance=(a,b)=>a.y||b.y?Math.hypot(a.x-b.x,a.z-b.z,2*((a.y||0)-(b.y||0))):distance(a,b);
 function nearestNav(pos) {
   const near = [];
-  for (const n of grid().values()) { const d = navDistance(pos,n); if (d < 9) near.push([d,n]); }
+  const nodes=grid(), y=pos.y||0;
+  const consider=node=>{
+    if(!node)return;
+    const d=(pos.x-node.x)**2+(pos.z-node.z)**2+4*(y-node.y)**2;
+    if(d<81)near.push([d,node]);
+  };
+  for(let x=Math.ceil((pos.x-9)/2)*2;x<pos.x+9;x+=2){
+    for(let z=Math.ceil((pos.z-9)/2)*2;z<pos.z+9;z+=2)consider(nodes.get(x+','+z));
+  }
+  for(const node of elevatedNav)consider(node);
   near.sort((a,b) => a[0]-b[0]);
   for (const [,n] of near) if (clearWalk(pos,n,CLOSED_MAP)) return n;
   return near.find(([,n])=>Math.abs((pos.y||0)-n.y)<.5)?.[1];

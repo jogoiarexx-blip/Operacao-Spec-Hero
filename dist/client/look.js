@@ -15,12 +15,42 @@ float dHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return
 float dNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(dHash(i),dHash(i+vec2(1,0)),f.x),mix(dHash(i+vec2(0,1)),dHash(i+1.),f.x),f.y);}`;
 
+// Periodic noise baked once per arena so the lower presets avoid procedural
+// octaves for every fragment of the scenery and the water.
+export function detailTexture() {
+  const size=128, pixels=new Uint8Array(size*size*4);
+  const noise=(x,y,n)=>{
+    const ix=Math.floor(x),iy=Math.floor(y),dx=x-ix,dy=y-iy;
+    const fx=dx*dx*(3-2*dx),fy=dy*dy*(3-2*dy);
+    const hash=(a,b)=>{
+      const seed=Math.imul(a%n+641,374761393)^Math.imul(b%n+971,668265263);
+      return ((Math.imul(seed^(seed>>>13),1274126177)^seed)>>>0)/4294967295;
+    };
+    const l=hash(ix,iy)*(1-fx)+hash(ix+1,iy)*fx;
+    const r=hash(ix,iy+1)*(1-fx)+hash(ix+1,iy+1)*fx;
+    return l*(1-fy)+r*fy;
+  };
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const u=x/size,v=y/size,i=(y*size+x)*4;
+    pixels[i]=255*(.52*noise(u*9,v*9,9)+.31*noise(u*28,v*28,28)+.17*noise(u*59,v*59,59));
+    pixels[i+1]=255*(.7*noise(u*5,v*5,5)+.3*noise(u*13,v*13,13));
+    pixels[i+2]=pixels[i];pixels[i+3]=255;
+  }
+  const tile=new T.DataTexture(pixels,size,size,T.RGBAFormat);
+  tile.wrapS=tile.wrapT=T.RepeatWrapping;
+  tile.magFilter=T.LinearFilter;tile.minFilter=T.LinearMipmapLinearFilter;
+  tile.generateMipmaps=true;tile.needsUpdate=true;
+  return tile;
+}
+
 // World-space triplanar wear: albedo breakup, roughness variation, rain streaks and contact darkening.
 // It works on instanced unit boxes, whose UVs would otherwise stretch with every scale.
-export function weathered(material, { scale = 1, wear = 1 } = {}) {
+export function weathered(material, { scale = 1, wear = 1, detail } = {}) {
   material.onBeforeCompile = shader => {
     shader.uniforms.detailScale = { value: scale };
     shader.uniforms.detailWear = { value: wear };
+    shader.uniforms.bakedDetail=detail?.enabled||{value:false};
+    shader.uniforms.detailTile=detail?.tile||{value:null};
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vDetailPos;varying vec3 vDetailN;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -30,14 +60,16 @@ export function weathered(material, { scale = 1, wear = 1 } = {}) {
         #endif
         dWorld=modelMatrix*dWorld;vDetailPos=dWorld.xyz;vDetailN=normalize(mat3(modelMatrix)*dNormal);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float detailScale;uniform float detailWear;varying vec3 vDetailPos;varying vec3 vDetailN;' + NOISE)
+      .replace('#include <common>', '#include <common>\nuniform float detailScale;uniform float detailWear;uniform bool bakedDetail;uniform sampler2D detailTile;varying vec3 vDetailPos;varying vec3 vDetailN;' + NOISE)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 dAxis=abs(vDetailN);
         bool dTop=dAxis.y>max(dAxis.x,dAxis.z);
         vec2 dUv=(dTop?vDetailPos.xz:(dAxis.x>dAxis.z?vDetailPos.zy:vDetailPos.xy))*detailScale;
-        float dN=dNoise(dUv*1.3)*.5+dNoise(dUv*5.1)*.3+dNoise(dUv*21.)*.2;
+        float dN=bakedDetail?texture2D(detailTile,dUv*.12).r:
+          dNoise(dUv*1.3)*.5+dNoise(dUv*5.1)*.3+dNoise(dUv*21.)*.2;
         float dSide=dTop?0.:1.;
-        float dStreak=dNoise(vec2(dUv.x*7.,vDetailPos.y*.6))*smoothstep(5.5,.3,vDetailPos.y)*dSide;
+        float dStreak=(bakedDetail?texture2D(detailTile,vec2(dUv.x*.31,vDetailPos.y*.06)).g:
+          dNoise(vec2(dUv.x*7.,vDetailPos.y*.6)))*(1.-smoothstep(.3,5.5,vDetailPos.y))*dSide;
         float dContact=mix(1.,.62+.38*smoothstep(0.,.9,vDetailPos.y),dSide);
         diffuseColor.rgb*=mix(1.,(.86+.24*dN)*(1.-.16*dStreak),detailWear)*dContact;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -149,9 +181,10 @@ export class PostFX {
 
 const waterVS = `uniform float time;varying vec3 vWorld;varying float vFog;
 void main(){vec4 w=modelMatrix*vec4(position,1.);vWorld=w.xyz;vec4 mv=viewMatrix*w;vFog=-mv.z;gl_Position=projectionMatrix*mv;}`;
-const waterFS = `uniform float time;uniform vec3 fogColor;uniform float fogDensity;uniform vec3 sunDir;varying vec3 vWorld;varying float vFog;
+const waterFS = `uniform float time;uniform vec3 fogColor;uniform float fogDensity;uniform vec3 sunDir;uniform bool bakedDetail;uniform sampler2D detailTile;varying vec3 vWorld;varying float vFog;
 ${NOISE}
 float h(vec2 p){
+ if(bakedDetail)return texture2D(detailTile,p*.055+vec2(time*.012,time*.009)).g;
  return dNoise(p*.21+vec2(time*.05,time*.03))*.6+dNoise(p*.55-vec2(time*.08,-time*.06))*.3+dNoise(p*1.7+time*.15)*.1;}
 void main(){
  vec2 p=vWorld.xz;float e=.35;
@@ -170,10 +203,10 @@ void main(){
 }`;
 
 // One analytic water plane replaces hundreds of foam slivers.
-export function water(fog, sun) {
+export function water(fog, sun, detail) {
   const material = new T.ShaderMaterial({
     vertexShader: waterVS, fragmentShader: waterFS,
-    uniforms: { time: { value: 0 }, fogColor: { value: fog.color.clone().convertSRGBToLinear() }, fogDensity: { value: fog.density },
+    uniforms: { time: { value: 0 }, bakedDetail:detail.enabled,detailTile:detail.tile,fogColor: { value: fog.color.clone().convertSRGBToLinear() }, fogDensity: { value: fog.density },
       sunDir: { value: sun.clone().normalize() } }
   });
   const mesh = new T.Mesh(new T.PlaneGeometry(900, 900, 1, 1), material);

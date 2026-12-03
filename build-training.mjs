@@ -31,13 +31,16 @@ for (const match of [...css.matchAll(/url\(([^)]+)\)/g)]) {
   const path = match[1].replace(/['"]/g,'');
   css = css.replace(match[0], 'url('+dataUri(path,await read(path))+')');
 }
-const irisAsset=dataUri('iris.glb',await read('assets/iris.glb'));
-const irisMotion=dataUri('iris-motion.glb',await read('assets/iris-motion.glb'));
-const nexoModel=JSON.parse(await read('assets/nexo/nexo.gltf','utf8'));
-for(const resource of [...nexoModel.buffers,...nexoModel.images]){
-  resource.uri=dataUri(resource.uri,await read('assets/nexo/'+resource.uri));
+async function embeddedModel(dir,file){
+  const model=JSON.parse(await read(dir+'/'+file,'utf8'));
+  for(const resource of [...model.buffers,...model.images]){
+    resource.uri=dataUri(resource.uri,await read(dir+'/'+resource.uri));
+  }
+  return dataUri(file,JSON.stringify(model));
 }
-const nexoAsset=dataUri('nexo.gltf',JSON.stringify(nexoModel));
+const irisAsset=await embeddedModel('assets/iris-runtime','iris.gltf');
+const irisMotion=dataUri('iris-motion.glb',await read('assets/iris-motion.glb'));
+const nexoAsset=await embeddedModel('assets/nexo','nexo.gltf');
 const tacticalCss=await read('menu-tactical.css','utf8');
 const html = (await read('index.html','utf8'))
   .replace(/src="(risco|duna|iris|nexo)\.webp"/g, (_,hero)=>'src="'+portraits[hero]+'"')

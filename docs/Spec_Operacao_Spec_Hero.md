@@ -116,6 +116,8 @@ Silhuetas, ícones e rótulos auxiliam a distinguir equipes e objetivos. Oferece
 
 A abordagem segue o GDD. Hospedar a simulação no navegador de um jogador reduz a infraestrutura dedicada a partidas privadas, com dependência da conexão e do processamento desse jogador. O servidor dedicado autoritativo fica como alternativa caso a evolução para ranqueadas exija arbitragem independente. O provedor de sinalização e TURN, a biblioteca de colisão e a codificação das mensagens ficam a critério da implementação, respeitando os contratos abaixo.
 
+**Desempenho (V0.5 CP03).** A renderização agrupa sombras do piso e lotes espaciais do cenário. Os perfis Baixo e Médio usam uma textura procedural calculada na abertura da arena para desgaste e ondulação. A simulação mantém 60 Hz. A resolução se adapta separadamente conforme o tempo de quadro. A Íris carrega um glTF com texturas WebP e vértices, pesos e poses de referência equivalentes ao GLB original. O carregador web usa o original se a versão compacta falhar. Veja [as medições do CP03](CP03_Desempenho.md).
+
 ### 7. Estado e protocolo propostos
 
 **Identidade.** A sala contém ID, host, modo, tamanho das equipes, vagas e prontidão. A partida contém ID, revisão das regras, tick do host, fase, prazo, times, jogadores, estado do objetivo e placar. Ruptura inclui número e lado da rodada. Cada jogador tem ID estável no retorno, time, herói, posição, vida, munição, recargas e estado de presença. O host deriva o emissor pelo vínculo autenticado da sessão. Reconectar exige uma credencial individual temporária distinta do convite.

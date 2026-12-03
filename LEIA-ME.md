@@ -61,6 +61,12 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### V0.5 CP03 — Desempenho e carregamento
+
+- Renderização em lotes por setor, sombras estáticas agrupadas, animação de operadores distantes em frequência reduzida e resolução adaptativa mais responsiva. Baixo e Médio usam desgaste e água com texturas de ruído pré-calculadas.
+- A Íris usa glTF com WebP no jogo e no pacote de treino. A malha, o rig e os 20 clipes são os originais. Os três mapas continuam em 2048 × 2048. A versão web tem fallback para o GLB original.
+- A simulação reaproveita as colisões estáticas quando não há escudos e limita a busca de navegação aos nós vizinhos. Consulte as [medições e limitações](docs/CP03_Desempenho.md).
+
 ### V0.5 CP02 — Balanceamento da Estação Maré Alta
 
 - A passarela recebeu painéis laterais e o pátio recebeu coberturas em ambos os lados da saída. A torre foi deslocada para abrir o corredor oeste da manutenção para jogadores e bots. Os interiores W3 e L4 receberam guias de circulação.
