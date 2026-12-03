@@ -14,11 +14,11 @@ const portraits = {};
 for (const hero of ['duna','risco','iris','nexo']) portraits[hero] = dataUri(hero+'.webp', await read(hero+'.webp'));
 
 const modules = {};
-for (const name of ['app','game','arena','look','world','sim','net','direct-versus','p2p-social','specfx','weapon-art','iris-model','operator-rig','rupture-fx','rupture-audio']) {
+for (const name of ['app','game','arena','look','world','sim','net','direct-versus','short-versus','p2p-social','specfx','weapon-art','iris-model','operator-rig','rupture-fx','rupture-audio']) {
   let source = await read(name+'.js','utf8');
-  source = source.replace(/(from ['"]\.\/[a-z-]+\.js)\?v=[a-zA-Z0-9_-]+(['"])/g, '$1$2');
+  source = source.replace(/(from ['"]\.\/[a-z0-9-]+\.js)\?v=[a-zA-Z0-9_-]+(['"])/g, '$1$2');
   // Data-URL modules resolve their shared imports through the document import map.
-  source = source.replace(/from (['"])\.\/([a-z-]+)\.js\1/g, "from 'spec-hero/$2'");
+  source = source.replace(/from (['"])\.\/([a-z0-9-]+)\.js\1/g, "from 'spec-hero/$2'");
   if (name === 'app') {
     source = 'const portraits = '+JSON.stringify(portraits)+';\n' + source.replaceAll("'+id+'.webp", "'+portraits[id]+'")
       .replace("hero+'.webp'", "portraits[hero]");
@@ -38,10 +38,12 @@ for(const resource of [...nexoModel.buffers,...nexoModel.images]){
   resource.uri=dataUri(resource.uri,await read('assets/nexo/'+resource.uri));
 }
 const nexoAsset=dataUri('nexo.gltf',JSON.stringify(nexoModel));
+const tacticalCss=await read('menu-tactical.css','utf8');
 const html = (await read('index.html','utf8'))
   .replace(/src="(risco|duna|iris|nexo)\.webp"/g, (_,hero)=>'src="'+portraits[hero]+'"')
   .replace('href="icon.svg"', 'href="'+dataUri('icon.svg',await read('icon.svg'))+'"')
   .replace(/<link rel="stylesheet" href="style\.css(?:\?v=[a-zA-Z0-9_-]+)?">/,()=>'<style>'+css+'\n#online,#versus{display:none}</style>')
+  .replace(/<link rel="stylesheet" href="menu-tactical\.css(?:\?v=[a-zA-Z0-9_-]+)?">/,()=>'<style>'+tacticalCss+'</style>')
   .replace('src="vendor/three.min.js"', 'src="'+dataUri('three.js',await read('vendor/three.min.js'))+'"')
   .replace('src="vendor/GLTFLoader.js"', 'src="'+dataUri('GLTFLoader.js',await read('vendor/GLTFLoader.js'))+'"')
   .replace('src="vendor/SkeletonUtils.js"', 'src="'+dataUri('SkeletonUtils.js',await read('vendor/SkeletonUtils.js'))+'"')

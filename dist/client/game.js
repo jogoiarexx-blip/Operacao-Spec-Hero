@@ -1,10 +1,10 @@
-import { RuptureAudio } from './rupture-audio.js?v=rupture01';
-import { blastAge, blastFeedback } from './rupture-fx.js?v=core02';
-import { Arena } from './arena.js?v=core02';
+import { RuptureAudio } from './rupture-audio.js?v=cp01';
+import { blastAge, blastFeedback } from './rupture-fx.js?v=cp01';
+import { Arena } from './arena.js?v=cp01';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
 import { weaponArt } from './weapon-art.js?v=combat02';
-import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=map03';
-import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread, BOUNDS, BLOCKS, GATE, MAP_SECTORS, mapSector, tacticalMapPlayers, INTERIORS, interiorAt } from './world.js?v=map03';
+import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=cp01';
+import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread, BOUNDS, BLOCKS, GATE, MAP_SECTORS, mapSector, tacticalMapPlayers, INTERIORS, interiorAt, CATWALK, STAIR_REACH, walkSurface, itemDistance } from './world.js?v=cp01';
 
 const STEP = 1 / 60;
 const SEND_RATE = 1 / 30;
@@ -669,6 +669,9 @@ export class Game {
         ctx.globalAlpha=1;
         for(const hall of INTERIORS){ctx.strokeStyle='#9bb6bb';ctx.strokeRect(sx(hall.x-hall.w/2),sz(hall.z-hall.d/2),hall.w*3,hall.d*3);}
         for(const b of BLOCKS){ctx.fillStyle=b.kind==='barrier'?'#78909a':'#3e5360';ctx.fillRect(sx(b.x-b.w/2),sz(b.z-b.d/2),b.w*3,b.d*3);}
+        ctx.fillStyle='#996b42';ctx.fillRect(sx(CATWALK.x-CATWALK.w/2),sz(CATWALK.z-STAIR_REACH),CATWALK.w*3,STAIR_REACH*6);
+        ctx.fillStyle='#efb47c';ctx.fillRect(sx(CATWALK.x-CATWALK.w/2),sz(CATWALK.z-CATWALK.d/2),CATWALK.w*3,CATWALK.d*3);
+        ctx.strokeStyle='#f1d6a3';ctx.strokeRect(sx(CATWALK.x-CATWALK.w/2),sz(CATWALK.z-CATWALK.d/2),CATWALK.w*3,CATWALK.d*3);
         ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 12px sans-serif';
         for(const site of SITES){ctx.strokeStyle=site.id==='A'?'#b9f279':'#ff987a';ctx.lineWidth=1.7;ctx.beginPath();ctx.arc(sx(site.x),sz(site.z),7,0,Math.PI*2);ctx.stroke();ctx.fillStyle=ctx.strokeStyle;ctx.fillText(site.id,sx(site.x),sz(site.z));}
         ctx.fillStyle='#b7ccd2';ctx.font='10px sans-serif';ctx.fillText('N',102,10);ctx.strokeStyle='#75909b';ctx.strokeRect(.5,.5,203,299);
@@ -677,7 +680,7 @@ export class Game {
     }
     const m=this.tacticalMap;
     m.panel.hidden=!me.alive||s.phase==='finished'||s.phase==='roundEnd';
-    const label=interiorAt(me)?.name||sector?.name||'Maré Alta';
+    const label=walkSurface(me.x,me.z,me.y)>.18?CATWALK.name:interiorAt(me)?.name||sector?.name||'Maré Alta';
     if(m.heading.textContent!==label)m.heading.textContent=label;
     const now=performance.now();
     if(m.panel.hidden||!m.ctx||now-m.last<100)return;
@@ -688,7 +691,9 @@ export class Game {
     // No rival positions or hidden objective coordinates are drawn.
     for(const p of tacticalMapPlayers(s,me)){
       g.save();g.translate(x(p.x),z(p.z));g.rotate(-(p.self?this.yaw:p.yaw));
-      g.fillStyle=p.self?'#ffffff':'#b9f279';g.beginPath();g.moveTo(0,-6);g.lineTo(3.5,4);g.lineTo(0,2);g.lineTo(-3.5,4);g.closePath();g.fill();g.restore();
+      g.fillStyle=p.self?'#ffffff':'#b9f279';
+      if(p.y>.18){g.strokeStyle='#ffe2aa';g.lineWidth=1.4;g.strokeRect(-5.5,-6.5,11,13);}
+      g.beginPath();g.moveTo(0,-6);g.lineTo(3.5,4);g.lineTo(0,2);g.lineTo(-3.5,4);g.closePath();g.fill();g.restore();
     }
   }
 
@@ -793,17 +798,17 @@ export class Game {
         else interaction='Cápsula com os rivais · Intercepte a entrega';
         if (capsule.carrier && s.base) brief='Base aliada · '+bearing(me,s.base,this.yaw);
       } else {
-        const near=distance(me,capsule)<=2;
+        const near=itemDistance(me,capsule)<=2;
         interaction=near?use+' Recolher cápsula':'CÁPSULA LIVRE · '+bearing(me,capsule,this.yaw);
         if (capsule.status==='dropped') brief='Retorno ao terminal em '+Math.ceil(capsule.returnLeft)+' s';
       }
     } else if (s.interact?.id===me.id) {
       interaction=use+' '+(s.interact.kind==='plant'?'Instalando Núcleo':'Neutralizando Núcleo');
     } else if (phase==='armed') {
-      interaction=(!attack && distance(me,s.core)<=2)?'Segure '+use+' para neutralizar':'NÚCLEO ATIVO · REATOR '+escape(s.core.site);
+      interaction=(!attack && itemDistance(me,s.core)<=2)?'Segure '+use+' para neutralizar':'NÚCLEO ATIVO · REATOR '+escape(s.core.site);
     } else if (attack && s.core.carrier===me.id) {
       interaction=site?'Segure '+use+' para instalar no reator '+site.id:'<strong>NÚCLEO COM VOCÊ</strong> · Alcance A ou B';
-    } else if (attack && !s.core.carrier && distance(me,s.core)<=2) interaction=use+' Recolher Núcleo';
+    } else if (attack && !s.core.carrier && itemDistance(me,s.core)<=2) interaction=use+' Recolher Núcleo';
     if (rupture && !brief && phase==='live' && me.alive) {
       if (!attack) brief='Defenda os reatores A e B.';
       else if (s.core.carrier && s.core.carrier!==me.id) brief='Seu aliado leva o Núcleo. Acompanhe-o até A ou B.';
@@ -830,7 +835,7 @@ export class Game {
     this.write('brief',brief);
     if(progress!==null && interaction)interaction+='<div class="objective-meter" role="progressbar" aria-label="Progresso da interação" aria-valuenow="'+
       progress+'"><i style="--fill:'+progress+'%"></i><b>'+progress+'%</b></div>';
-    const dropped=me.alive&&['live','armed'].includes(phase)&&s.effects.find(e=>e.kind==='weapon-drop'&&distance(e,me)<=1.7);
+    const dropped=me.alive&&['live','armed'].includes(phase)&&s.effects.find(e=>e.kind==='weapon-drop'&&itemDistance(e,me)<=1.7);
     if(dropped&&WEAPONS[dropped.weaponId])interaction+=(interaction?'<br>':'')+'<kbd>'+key('pickup')+'</kbd> Recolher '+escape(WEAPONS[dropped.weaponId].name)+' · '+dropped.ammo+' munições';
     this.write('interaction',interaction);
     const stamina=Math.round(clamp(me.stamina??100,0,100)),motion=me.moveMode||'normal';

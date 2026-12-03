@@ -86,6 +86,8 @@ Duna, Risco e Íris formam o elenco do protótipo. A carga da ultimate aumenta c
 
 **Estação Maré Alta.** O cais leva ao reator A e oferece coberturas intercaladas. As turbinas levam ao reator B por combate próximo e acesso ao mezanino. O prédio de manutenção separa A e B. A rotação passa pelo corredor norte ou pela frente da manutenção, perto da passarela. O terminal continua na passarela. O mapa define áreas jogáveis, colisões, posições de nascimento por lado, A/B, três zonas de controle, ponto central da cápsula e duas áreas de entrega. Cada modo ativa os volumes que usa. O atalho da comporta fica fechado em Controle de Setor e Extração.
 
+**Verticalidade (V0.5 CP01).** A Passarela de Carga ocupa o eixo do pátio em (0, 24,8), com tabuleiro de 3,4 × 6,8 m a 2,64 m do solo. Duas escadas de 12 degraus ligam as extremidades ao piso da estação. O vão inferior permite passagem transversal. Colisões e raios consultam a mesma geometria do tabuleiro, dos degraus e dos corrimãos. Os bots ligam os pontos de navegação das escadas à malha do solo. Núcleo, cápsula e armas caídas usam a altura do piso de queda. O minimapa indica o desnível da estrutura e a altura dos aliados. A divisória de manutenção separa os reatores A e B.
+
 ### 5. Interface e acessibilidade
 
 | Situação | Informação e ação necessárias |

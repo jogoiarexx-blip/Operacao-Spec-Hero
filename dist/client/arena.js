@@ -1,11 +1,11 @@
-import { OperatorRetarget } from './operator-rig.js?v=move04';
-import { blastAge, blastFeedback, WebGLBlast, CanvasBlast, CORE_MODEL, CAPSULE_MODEL, objectiveVisual } from './rupture-fx.js?v=core02';
-import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf, stanceScale, eyeHeight, SECTOR_MARKS, INTERIORS, INTERIOR_OVERHEAD } from './world.js?v=map03';
+import { OperatorRetarget } from './operator-rig.js?v=cp01';
+import { blastAge, blastFeedback, WebGLBlast, CanvasBlast, CORE_MODEL, CAPSULE_MODEL, objectiveVisual } from './rupture-fx.js?v=cp01';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf, stanceScale, eyeHeight, SECTOR_MARKS, INTERIORS, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS } from './world.js?v=cp01';
 import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals } from './look.js?v=iris-apply01';
 
 import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=nexo01';
 import { WEAPON_ART } from './weapon-art.js?v=combat02';
-import { preloadIris, hasOperatorModel, attachOperatorModel, tickOperatorModel, releaseOperatorModel, OperatorViewMotion } from './iris-model.js?v=move04';
+import { preloadIris, hasOperatorModel, attachOperatorModel, tickOperatorModel, releaseOperatorModel, OperatorViewMotion } from './iris-model.js?v=cp01';
 
 const T = window.THREE;
 // Objective geometry and palettes are shared with the software renderer.
@@ -374,6 +374,55 @@ function interiorFittings(box){
    }
  }
 }
+const CATWALK_FACES = [-1,1].map(side=>({
+  x:CATWALK.x,y:CATWALK.y-.48,z:CATWALK.z+side*(CATWALK.d/2-1.35),w:2,h:.46,side,
+  title:'PASSARELA',sub:'PÁTIO DE CARGA / NÍVEL 02',color:PALETTE.orange
+}));
+function catwalkFittings(box) {
+  for(const b of CATWALK_SOLIDS){
+    box(b.kind==='rail'?'dark':b.kind==='step'?'steel':'trim',b.x,b.y+b.h/2,b.z,b.w,b.h,b.d);
+    if(b.kind==='rail'){
+      box('orange',b.x,b.y+b.h-.04,b.z,b.w+.018,.08,b.d);
+    }else if(b.kind==='step'){
+      const edge=b.z+Math.sign(b.z-CATWALK.z)*(b.d/2-.043);
+      box('trim',b.x,b.h-.017,edge,b.w-.19,.036,.072);
+    }
+  }
+  const {x,y,z,w,d}=CATWALK;
+  for(const side of [-1,1]){
+    box('blue',x+side*(w/2-.05),y-.29,z,.14,.25,d);
+    box('orange',x+side*(w/2-.20),y+.012,z,.11,.024,d);
+    box('trim',x+side*(w/2-.52),y-.32,z,.17,.17,d-.3);
+    box('white',x,y-.24,z+side*1.85,1.6,.075,.16);
+    box('aqua',x,y-.28,z+side*1.85,1.42,.016,.095);
+  }
+}
+function mountCatwalk(a) {
+  const pieces=[];
+  catwalkFittings((...part)=>pieces.push(part));
+  const grain=surface(64,64,(ctx,w,h)=>{
+    const random=rng(420);
+    ctx.fillStyle='#dedede';ctx.fillRect(0,0,w,h);
+    for(let i=0;i<300;i++){
+      const shade=146+Math.floor(random()*90);
+      ctx.fillStyle='rgb('+shade+','+shade+','+shade+')';
+      ctx.fillRect(random()*w,random()*h,1+random()*3,1);
+    }
+  });
+  const geometry=a.cube.clone();
+  geometry.boundingSphere=new T.Sphere(new T.Vector3(CATWALK.x,1.75,CATWALK.z),8.5);
+  const material=new T.MeshLambertMaterial({map:grain});
+  const mesh=new T.InstancedMesh(geometry,material,pieces.length);
+  const dummy=new T.Object3D(), color=new T.Color();
+  for(const [i,[ink,x,y,z,w,h,d]] of pieces.entries()){
+    dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.updateMatrix();
+    mesh.setMatrixAt(i,dummy.matrix);
+    mesh.setColorAt(i,color.set(PALETTE[ink]).convertSRGBToLinear());
+  }
+  mesh.frustumCulled=true;mesh.castShadow=true;mesh.receiveShadow=true;
+  a.scene.add(mesh);
+  for(const b of CATWALK_FACES)a.sign(b.x,b.y,b.z,b.w,b.h,b.side>0?0:Math.PI,b.title,b.sub,'orange','P7');
+}
 function environment(a) {
   const y=new Yard(a), bx=BOUNDS.x,bz=BOUNDS.z, r=rng(788);
   reactorLandmarks((shape,...args)=>y[shape](...args));
@@ -456,6 +505,7 @@ function environment(a) {
   }
   routeOverlay(a);
   interiorFittings((...args)=>y.box(...args));
+  mountCatwalk(a);
   for(const b of INTERIORS)for(const side of [-1,1])a.sign(b.x,3.8,b.z+side*(b.d/2+.02),3.2,.72,side>0?0:Math.PI,b.code,b.theme==='pump'?'BOMBAS / ENERGIA':b.theme==='warehouse'?'ARMAZÉM / CAIS':'GALPÃO / PASSAGEM',b.ink,b.code);
   harborFittings((...args)=>y.box(...args));
   // Service conduits and cable trays remain inside the existing roof footprints.
@@ -840,7 +890,7 @@ export class Arena {
         tag.scale.set(3,.75,1);tag.position.y=3.3;tag.renderOrder=3;sign.add(tag);
         this.scene.add(sign);this.objectiveSigns.set(key,sign);
       }
-      sign.visible=true;sign.position.set(marker.x,0,marker.z);
+      sign.visible=true;sign.position.set(marker.x,marker.y||0,marker.z);
       sign.children[0].scale.setScalar(marker.radius || 0);
     }
   }
@@ -906,7 +956,7 @@ export class Arena {
         this.scene.add(o);this.players.set(o,{pace:0});o.position.set(p.x,p.y||0,p.z);o.rotation.y=p.yaw||0;
       }
       o.scale.y=stanceScale(p);
-      const tilt=p.moveMode==='slide'?.16:p.moveMode==='vault'?-.09:p.moveMode==='sprint'?-.055:0;
+      const tilt=(p.stair||0)*.045+(p.moveMode==='slide'?.16:p.moveMode==='vault'?-.09:p.moveMode==='sprint'?-.055:0);
       o.rotation.x=reduced?0:tilt;
       const walk=this.players.get(o), prev=o.position.clone();
       const snap=prev.distanceToSquared(new T.Vector3(p.x,p.y||0,p.z))>13;
@@ -1093,7 +1143,16 @@ export class Arena {
     const fov=69-art.zoom*ads+(view.reduceMotion?0:5*(local.sprintBlend||0)*(1-ads));
     this.operatorView ||= new OperatorViewMotion();
     const operatorPose=this.operatorView?.update(local,state,dt,ads,!!view.reduceMotion);
-    if(this.software){this.software.render(state,local,yaw,pitch,this.clock,!!view.reduceMotion,ads,fov,this.qualityKey,operatorPose);return;}
+    const stepY=local.y||0, stepping=Math.abs(local.stair||0)>.08&&!view.reduceMotion;
+    if(stepping&&this.viewId===local.id&&this.round===state.round&&Math.abs((this.viewY??stepY)-stepY)<.45){
+      this.viewY+=(stepY-this.viewY)*(1-Math.exp(-dt*18));
+    }else this.viewY=stepY;
+    if(this.software){
+      this.viewId=local.id;this.round=state.round;
+      const cameraPlayer=this.viewY===stepY?local:{...local,y:this.viewY};
+      this.software.render(state,cameraPlayer,yaw,pitch,this.clock,!!view.reduceMotion,ads,fov,this.qualityKey,operatorPose);
+      return;
+    }
     this.resize();
     if(Math.abs(this.camera.fov-fov)>.001){this.camera.fov=fov;this.camera.updateProjectionMatrix();}
     this.gate.visible=!state.gate?.open;
@@ -1120,7 +1179,7 @@ export class Arena {
     this.camera.rotation.order='YXZ';
     this.camera.rotation.set(pitch+(Math.random()-.5)*jitter,yaw+(Math.random()-.5)*jitter,(Math.random()-.5)*jitter*.6-this.moveLean,'YXZ');
     const landDip=Math.max(0,1-(state.tick-(local.landTick??-1000))/12)*.045*motion;
-    this.camera.position.set(local.x,(local.y||0)+eyeHeight(local)+Math.cos((this.stride||0)*2)*.012*this.walk*motion-landDip,local.z);this.camera.updateMatrixWorld();this.sky.position.copy(this.camera.position);
+    this.camera.position.set(local.x,this.viewY+eyeHeight(local)+Math.cos((this.stride||0)*2)*.012*this.walk*motion-landDip,local.z);this.camera.updateMatrixWorld();this.sky.position.copy(this.camera.position);
     if(!this.gun||this.gunHero!==model){
       if(this.gun)this.weaponScene.remove(this.gun);
       if(!this.weapons.has(model))this.weapons.set(model,weapon(this,model));
@@ -1166,7 +1225,7 @@ export class Arena {
       const visual=objectiveVisual(state,!!view.reduceMotion);
       this.coreBody.visible=!visual.extraction;this.capsuleBody.visible=visual.extraction;
       const bob=visual.extraction&&!view.reduceMotion?.035*(1+Math.sin(this.clock*2.9)):0;
-      this.core.position.set(core.x,.015+bob,core.z);
+      this.core.position.set(core.x,(core.y||0)+.015+bob,core.z);
       this.core.rotation.set(0,visual.extraction&&!view.reduceMotion?this.clock*.65:0,0);
       this.core.scale.setScalar(visual.scale);
       this.objectiveEnergy.color.set(visual.ink).convertSRGBToLinear().multiplyScalar(visual.brightness);
@@ -1229,6 +1288,8 @@ class DeckView {
     const put=(x,y,z,w,h,d,col)=>this.fixed.push({x,y,z,w,h,d,col});
     harborFittings((color,x,y,z,w,h,d)=>put(x,y,z,w,h,d,PALETTE[color]));
     interiorFittings((color,x,y,z,w,h,d)=>put(x,y,z,w,h,d,PALETTE[color]));
+    this.catwalk=[];
+    catwalkFittings((ink,x,y,z,w,h,d)=>this.catwalk.push({x,y,z,w,h,d,col:PALETTE[ink]}));
     for(const b of INTERIORS)for(const side of [-1,1])this.faces.push({x:b.x,y:3.8,z:b.z+side*(b.d/2+.025),w:3.2,h:.72,side,title:b.code,sub:b.theme==='pump'?'BOMBAS / ENERGIA':b.theme==='warehouse'?'ARMAZÉM / CAIS':'GALPÃO / PASSAGEM',color:PALETTE[b.ink]});
     reactorLandmarks((shape,color,x,y,z,w,h,d)=>put(x,y,z,w,h,d,PALETTE[color]));
     for(const [bi,b] of BLOCKS.entries()){
@@ -1339,15 +1400,15 @@ class DeckView {
     if(this.height<bt)this.poly([[l,bt,bk],[l,bt,ft],[r,bt,ft],[r,bt,bk]],this.tint(col,.69));
   }
   floor(x,z,w,d,col){this.poly([[x-w/2,.009,z-d/2],[x+w/2,.009,z-d/2],[x+w/2,.009,z+d/2],[x-w/2,.009,z+d/2]],col,0);}
-  floorRing(x,z,radius,color) {
+  floorRing(x,z,radius,color,y=0) {
     for (let i=0;i<32;i++) {
       const a=i*TAU/32,b=(i+1)*TAU/32,inner=radius*.95;
-      this.poly([[x+Math.sin(a)*radius,.1,z+Math.cos(a)*radius],[x+Math.sin(b)*radius,.1,z+Math.cos(b)*radius],
-        [x+Math.sin(b)*inner,.1,z+Math.cos(b)*inner],[x+Math.sin(a)*inner,.1,z+Math.cos(a)*inner]],color);
+      this.poly([[x+Math.sin(a)*radius,y+.1,z+Math.cos(a)*radius],[x+Math.sin(b)*radius,y+.1,z+Math.cos(b)*radius],
+        [x+Math.sin(b)*inner,y+.1,z+Math.cos(b)*inner],[x+Math.sin(a)*inner,y+.1,z+Math.cos(a)*inner]],color);
     }
   }
   objectiveLabel(marker) {
-    const point=this.cameraPoint(marker.x,3.3,marker.z);
+    const point=this.cameraPoint(marker.x,(marker.y||0)+3.3,marker.z);
     if (point[2]<.25) return;
     const [x,y]=this.screen(point),g=this.ctx;
     if (x<0 || y<0 || x>this.w || y>this.h) return;
@@ -1441,6 +1502,10 @@ class DeckView {
     }
     if(!state.gate?.open)this.box({...GATE,y:GATE.h/2+(state.gate?.remaining?(1-state.gate.remaining/2)*GATE.h:0),col:'#eb9859'});
     for(const b of this.fixed)this.box(b);
+    if(Math.hypot(p.x-CATWALK.x,p.z-CATWALK.z)<48){
+      for(const b of this.catwalk)this.box(b);
+      for(const b of CATWALK_FACES)this.label(b);
+    }
     for(const b of this.faces)this.label(b);
     const aftermath=blastAge(state);
     for(const o of state.players){
@@ -1454,7 +1519,7 @@ class DeckView {
       const visual=objectiveVisual(state,reduced),scale=visual.scale;
       for(const part of (visual.extraction?CAPSULE_MODEL:CORE_MODEL)){
         const size=part.shape==='crystal'?1.6:1;
-        this.box({x:item.x+part.x*scale,y:.015+part.y*scale,z:item.z+part.z*scale,
+        this.box({x:item.x+part.x*scale,y:(item.y||0)+.015+part.y*scale,z:item.z+part.z*scale,
           w:part.w*scale*size,h:part.h*scale*size,d:part.d*scale*size,col:part.ink==='energy'?visual.ink:PALETTE[part.ink]});
       }
     }
@@ -1463,13 +1528,13 @@ class DeckView {
       this.blast.update(this,state,p,quality);
     } else if(this.blast) this.blast.pool.count=0;
     const markers=objectiveMarkers(state,p);
-    for(const m of markers)if(m.radius>0)this.floorRing(m.x,m.z,m.radius,PALETTE[m.color]);
+    for(const m of markers)if(m.radius>0)this.floorRing(m.x,m.z,m.radius,PALETTE[m.color],m.y||0);
     for(const e of state.effects||[]){
       const col=e.team===p.team?PALETTE.aqua:PALETTE.coral;
-      if(e.kind==='shield')this.box({...e,y:e.h/2,col});
-      else if(e.kind==='weapon-drop'){this.floorRing(e.x,e.z,.65,(WEAPON_ART[e.weaponId]||WEAPON_ART.service).accent);this.box({...e,y:.15,w:.85,h:.12,d:.22,col:'#8a9aa8'});}
+      if(e.kind==='shield')this.box({...e,y:(e.y||0)+e.h/2,col});
+      else if(e.kind==='weapon-drop'){this.floorRing(e.x,e.z,.65,(WEAPON_ART[e.weaponId]||WEAPON_ART.service).accent,e.y||0);this.box({...e,y:(e.y||0)+.15,w:.85,h:.12,d:.22,col:'#8a9aa8'});}
       else if(e.kind==='hologram')this.person(e,e.team===p.team,true);
-      else if(e.kind==='ring')this.floorRing(e.x,e.z,e.radius,col);
+      else if(e.kind==='ring')this.floorRing(e.x,e.z,e.radius,col,e.y||0);
       else if(e.kind==='dash'&&e.vector){
         const fade=vectorFade(e.vectorAge), tint=e.team===p.team?HERO.risco:PALETTE.coral;
         const ink=tint+Math.round(fade*255).toString(16).padStart(2,'0');
@@ -1489,7 +1554,7 @@ class DeckView {
           this.poly([[from.x,y-.028,from.z],[from.x,y+.028,from.z],[to.x,y+.028,to.z],[to.x,y-.028,to.z]],col);
         }
       }
-      else if(e.kind==='ping' && e.team===p.team)this.box({...e,y:.65,w:.17,h:.34,d:.17,col});
+      else if(e.kind==='ping' && e.team===p.team)this.box({...e,y:(e.y||0)+.65,w:.17,h:.34,d:.17,col});
       else if(e.kind==='shot'){
         if(e.surface&&e.surface!=='none'&&e.surface!=='operator')this.box({x:e.toX,y:e.toY,z:e.toZ,w:.07,h:.07,d:.07,col:e.surface==='metal'?'#ffc46a':e.surface==='crate'?'#b89362':e.surface==='shield'?'#73dbe9':'#c3c8c7'});
         const dx=-this.cy*.03,dz=this.sy*.03;

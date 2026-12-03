@@ -71,7 +71,8 @@ export function combatSpread(p){
   const c=combatOf(p);
   const motion=Math.max(0,Math.min(1,Number(p?.combatMove)||0));
   const recoil=Math.max(0,Math.min(c.cap,Number(p?.recoilPitch)||0));
-  return (motion*c.move+(p?.y>.05?c.air:0)+recoil*.28)*(p?.aim?c.ads:1)*(p?.crouchAmount>.9&&!(p.y>.05)?.8:1);
+  const airborne=p&&isAirborne(p);
+  return (motion*c.move+(airborne?c.air:0)+recoil*.28)*(p?.aim?c.ads:1)*(p?.crouchAmount>.9&&!airborne?.8:1);
 }
 export const weaponOf = p => Object.hasOwn(WEAPONS,p?.weaponId)?WEAPONS[p.weaponId]:WEAPONS.service;
 export const canBuy = (s,p) => !!(p?.connected && (s.phase==='prep' && p.alive ||
@@ -169,6 +170,46 @@ export const BLOCKS = [
   block('barreira-defesa-l', 'barrier', 7, -41, 3.5, 1.2, 1.3)
 ];
 
+// Pátio de Carga. The playable deck has clearance underneath and two stair flights.
+export const CATWALK = Object.freeze({ x:0, z:24.8, w:3.4, d:6.8, y:2.64, name:'Passarela de carga' });
+const TREADS = 12, RISE = CATWALK.y / TREADS, RUN = .32, DECK_THICKNESS = .22;
+const CATWALK_EDGE = CATWALK.d / 2;
+export const STAIR_REACH = CATWALK_EDGE + TREADS * RUN;
+export const STEP_HEIGHT = .23;
+const steel = (kind,x,y,z,w,h,d) => ({kind,x,y,z,w,h,d});
+const deck = steel('deck',0,CATWALK.y-DECK_THICKNESS,CATWALK.z,CATWALK.w,DECK_THICKNESS,CATWALK.d);
+const stairs = [-1,1].flatMap(end => Array.from({length:TREADS}, (_,n) => {
+  const y = CATWALK.y - n * RISE;
+  const z = CATWALK.z + end * (CATWALK_EDGE + (n+.5) * RUN);
+  return [
+    steel('step',0,0,z,CATWALK.w,y,RUN),
+    ...[-1,1].map(side=>steel('rail',side*CATWALK.w/2,y,z,.1,.86,RUN))
+  ];
+}).flat());
+export const CATWALK_SOLIDS = Object.freeze([
+  deck,
+  ...[-1,1].flatMap(side=>[
+    steel('rail',side*CATWALK.w/2,CATWALK.y,CATWALK.z,.1,.86,CATWALK.d),
+    ...[-1,1].map(end=>steel('support',side*1.53,0,CATWALK.z+end*2.55,.22,deck.y,.27))
+  ]),
+  ...stairs
+].map(Object.freeze));
+export function walkSurface(x,z,maxY=Infinity){
+  if(Math.abs(x)>CATWALK.w/2)return 0;
+  const offset=Math.abs(z-CATWALK.z);
+  if(offset>=STAIR_REACH)return 0;
+  const top=CATWALK.y-Math.max(0,Math.floor((offset-CATWALK_EDGE)/RUN))*RISE;
+  return top<=maxY+1e-7?top:0;
+}
+export const itemDistance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z,(a.y||0)-(b.y||0));
+export const isAirborne = (p, tolerance=.05) => p.y>tolerance&&p.y-walkSurface(p.x,p.z,p.y)>tolerance;
+export const CATWALK_NAV = Object.freeze([
+  -STAIR_REACH-.56,-6.1,-5,-4,-2,0,2,4,5,6.1,STAIR_REACH+.56
+].map(offset=>{
+  const z=CATWALK.z+offset;
+  return Object.freeze({x:0,y:walkSurface(0,z),z});
+}));
+
 
 // Named regions are shared by HUD, both renderers and the tactical overview.
 // Rectangles partition the playable deck; they do not change collision geometry.
@@ -190,7 +231,7 @@ export function mapSector(p){
 export function tacticalMapPlayers(state,viewer){
  if(!viewer)return [];
  return state.players.filter(p=>p.team===viewer.team&&p.alive&&p.connected!==false&&Number.isFinite(p.x)&&Number.isFinite(p.z))
- .map(p=>({id:p.id,x:p.x,z:p.z,yaw:Number.isFinite(p.yaw)?p.yaw:0,self:p.id===viewer.id}));
+ .map(p=>({id:p.id,x:p.x,z:p.z,...(p.y>.18&&{y:p.y}),yaw:Number.isFinite(p.yaw)?p.yaw:0,self:p.id===viewer.id}));
 }
 // Flat deck markings and landmark stripes use existing material batches.
 // Coordinates deliberately leave spawn centres and objective circles untouched.

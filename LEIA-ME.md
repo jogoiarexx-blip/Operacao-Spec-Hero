@@ -20,6 +20,8 @@ Em Ruptura, segure E por dois segundos no terminal da passarela. O alarme anunci
 
 A Estação Maré Alta ocupa 68 × 100 m. O ataque nasce no pátio de embarque, ao sul. Dois galpões criam um gargalo central com becos nos flancos. As rotas laterais passam pelo cais oeste e pela casa de bombas a leste. Os reatores A e B ficam no setor norte, perto da base da defesa e da torre de controle. O prédio de manutenção bloqueia a travessia e os tiros diretos entre A e B. Para rotacionar, contorne pelo corredor norte, atrás do prédio, ou pela frente, junto à passarela.
 
+A passarela de carga fica no corredor central do Pátio de Carga, entre a Doca 07 e a passagem central. As duas escadas levam ao nível de 2,64 m. Também é possível cruzar por baixo, de leste a oeste. O minimapa desenha as escadas e o tabuleiro em laranja e destaca os aliados em altura.
+
 ### Ultimates
 
 Todos os operadores começam com 40% de carga. A carga sobe com dano efetivo em rivais e, para a Íris, também com cura. Com 100%, X ativa a ultimate. Em Ruptura, cada ultimate pode ser usada uma vez por rodada.
@@ -58,6 +60,12 @@ O Treino Versus é online: GitHub Pages e o HTML offline não oferecem o serviç
 A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmissão, configure no servidor `TURN_URLS` (URLs separadas por vírgula) e `TURN_SECRET` compatível com credenciais temporárias do serviço TURN. As salas da versão Node usam SQLite e expiram após duas horas de inatividade. Use `LIMIAR_DB` para escolher o arquivo da base e `PUBLIC_ORIGIN` para indicar a origem externa ao usar proxy HTTPS.
 
 ## Changelog
+
+### V0.5 CP01 — Verticalidade na Estação Maré Alta
+
+- Passarela industrial com duas escadas, corrimãos sólidos, piso de aço com desgaste, sinalização e luminárias. A altura participa das colisões, dos disparos e da coleta de itens.
+- Bots usam os degraus para alcançar objetivos no piso elevado. As animações de locomoção ajustam a postura nas escadas. A câmera acompanha o desnível.
+- Corrigida a inclusão do módulo de código curto no empacotamento do treino offline.
 
 ### Tactical Menu Update
 

@@ -1,4 +1,4 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD } from './world.js?v=map03';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CATWALK_NAV, STAIR_REACH, STEP_HEIGHT, walkSurface, isAirborne, itemDistance } from './world.js?v=cp01';
 
 // Difficulty applies symmetrically to both teams in solo training.
 // Versus stays on normal so the host cannot select a unilateral advantage.
@@ -47,15 +47,16 @@ function switchSlot(p,slot){
 }
 function dropWeapon(s,p){
   const id=primaryId(p);
-  if(s.mode!=='ruptura'||!Object.hasOwn(WEAPONS,id)||id==='service'||!open(p.x,p.z,obstacles(s),.1))return;
+  const y=walkSurface(p.x,p.z,p.y);
+  if(s.mode!=='ruptura'||!Object.hasOwn(WEAPONS,id)||id==='service'||!volumeOpen(p.x,y,p.z,obstacles(s),.1,.2))return;
   const drops=s.effects.filter(e=>e.kind==='weapon-drop');
   if(drops.length>=12)s.effects=s.effects.filter(e=>e.id!==drops[0].id);
-  effect(s,'weapon-drop',p,35,{weaponId:id,ammo:primaryAmmo(p),y:0});
+  effect(s,'weapon-drop',p,35,{weaponId:id,ammo:primaryAmmo(p),y});
 }
 function pickupWeapon(s,p){
-  if(s.mode!=='ruptura'||!active(s)||!p.alive||!p.connected||p.y>.5)return false;
+  if(s.mode!=='ruptura'||!active(s)||!p.alive||!p.connected||isAirborne(p,.5))return false;
   const solids=obstacles(s);
-  const item=s.effects.filter(e=>e.kind==='weapon-drop'&&e.ttl>0&&Object.hasOwn(WEAPONS,e.weaponId)&&distance(p,e)<=1.7&&clearWalk(p,e,solids))
+  const item=s.effects.filter(e=>e.kind==='weapon-drop'&&e.ttl>0&&Object.hasOwn(WEAPONS,e.weaponId)&&itemDistance(p,e)<=1.7&&clearWalk(p,e,solids))
     .sort((a,b)=>distance(p,a)-distance(p,b)||a.id-b.id)[0];
   if(!item)return false;
   s.effects=s.effects.filter(e=>e.id!==item.id);
@@ -91,7 +92,7 @@ function livingHero(s, p, hero) {
   botMemory.delete(p);
   if(p.slot===2)equipPrimary(p,p.holsteredWeapon,p.holsteredAmmo);
   Object.assign(p, { hero, hp: HEROES[hero].hp, ammo: weaponOf(p).ammo, cd1: 0, cd2: 0,
-    slot:1,sidearmAmmo:WEAPONS.service.ammo,holsteredWeapon:null,holsteredAmmo:0,aim: false, recoilPitch:0, combatMove:0, crouchAmount:0, sprintBlend:0, stamina:100, sprintLock:false, moveMode:'normal', slideLeft:0, slideCooldown:0, slideX:0, slideZ:0, landingLeft:0, landTick:-1000, footTick:-1000, footDistance:0, footKind:'walk', vault:null, vaultLeft:0, reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
+    slot:1,sidearmAmmo:WEAPONS.service.ammo,holsteredWeapon:null,holsteredAmmo:0,aim: false, recoilPitch:0, combatMove:0, crouchAmount:0, sprintBlend:0, stamina:100, stair:0, sprintLock:false, moveMode:'normal', slideLeft:0, slideCooldown:0, slideX:0, slideZ:0, landingLeft:0, landTick:-1000, footTick:-1000, footDistance:0, footKind:'walk', vault:null, vaultLeft:0, reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
     yaw: p.team === s.attackTeam ? 0 : Math.PI, pressed: {}, pingLeft: 0,
     contributors: {}, shotTick: -1000, hitTick: -1000, critTick: -1000, damageTick: -1000, route: null, respawnLeft: 0 });
 }
@@ -219,12 +220,75 @@ function open(x, z, solids, r = RADIUS) {
   return Math.abs(x) <= BOUNDS.x - r && Math.abs(z) <= BOUNDS.z - r &&
     !solids.some(b => inside(x, z, b, r));
 }
+function nearCatwalk(x,z,r=0) {
+  return Math.abs(x-CATWALK.x)<=CATWALK.w/2+r && Math.abs(z-CATWALK.z)<=STAIR_REACH+r;
+}
+function overlapsHeight(y,h,b) {
+  const bottom=b.y||0;
+  return y<bottom+b.h-EPS&&y+h>bottom+EPS;
+}
+function volumeOpen(x,y,z,solids,r,height) {
+  if(Math.abs(x)>BOUNDS.x-r||Math.abs(z)>BOUNDS.z-r)return false;
+  if(solids.some(b=>inside(x,z,b,r)&&overlapsHeight(y,height,b)))return false;
+  if(y+height>3.15&&INTERIOR_OVERHEAD.some(b=>inside(x,z,b,r)&&overlapsHeight(y,height,b)))return false;
+  return !nearCatwalk(x,z,r+.1)||!CATWALK_SOLIDS.some(b=>{
+    // Use the operator centre along the run so each riser can be climbed independently.
+    const along=b.kind==='deck'||b.kind==='step'||(b.kind==='rail'&&b.d<1)?0:r;
+    return Math.abs(x-b.x)<b.w/2+r&&Math.abs(z-b.z)<b.d/2+along-EPS&&overlapsHeight(y,height,b);
+  });
+}
+function walkHeight(x,z,y,solids,r,height,stepUp) {
+  const surface=walkSurface(x,z,y+(stepUp?STEP_HEIGHT:0));
+  const next=surface>y||stepUp&&y-surface<=STEP_HEIGHT+EPS?surface:y;
+  return volumeOpen(x,next,z,solids,r,height)?next:null;
+}
 function slide(p, dx, dz, solids) {
-  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / .25));
-  for (let i = 0; i < steps; i++) {
-    if (open(p.x + dx / steps, p.z, solids)) p.x += dx / steps;
-    if (open(p.x, p.z + dz / steps, solids)) p.z += dz / steps;
+  if(!dx&&!dz)return;
+  const reach=Math.max(Math.abs(dx),Math.abs(dz));
+  if(!p.y&&!nearCatwalk(p.x,p.z,RADIUS+.1+reach)){
+    const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.25));
+    for(let i=0;i<steps;i++){
+      if(dx&&open(p.x+dx/steps,p.z,solids))p.x+=dx/steps;
+      if(dz&&open(p.x,p.z+dz/steps,solids))p.z+=dz/steps;
+    }
+    return;
   }
+  const steps = Math.max(1, Math.ceil(Math.hypot(dx, dz) / .16));
+  const height=bodyHeight(p);
+  for (let i = 0; i < steps; i++) {
+    const grounded=!isAirborne(p,EPS)&&p.vy<=EPS;
+    const x=p.x+dx/steps,z=p.z+dz/steps;
+    if(dx){
+      const y=walkHeight(x,p.z,p.y,solids,RADIUS,height,grounded);
+      if(y!==null){p.x=x;p.y=y;}
+    }
+    if(dz){
+      const y=walkHeight(p.x,z,p.y,solids,RADIUS,height,grounded);
+      if(y!==null){p.z=z;p.y=y;}
+    }
+  }
+}
+function fall(s,p,dt) {
+  if(p.y===0&&p.vy<=0){p.vy=0;return;}
+  const ground=walkSurface(p.x,p.z,p.y);
+  if(p.y<=ground+EPS&&p.vy<=0){p.y=ground;p.vy=0;return;}
+  p.vy-=dt*17;
+  const next=p.y+p.vy*dt;
+  if(next<=ground){
+    p.y=ground;p.vy=0;
+    p.landingLeft=.18;p.landTick=s.tick;p.footTick=s.tick;p.footKind='land';p.footDistance=0;
+  }else if(p.vy>0){
+    const height=bodyHeight(p),head=p.y+height;
+    let ceiling=Infinity;
+    for(const b of INTERIOR_OVERHEAD){
+      if(b.y>=head-EPS&&b.y<ceiling&&inside(p.x,p.z,b,RADIUS))ceiling=b.y;
+    }
+    if(nearCatwalk(p.x,p.z,RADIUS))for(const b of CATWALK_SOLIDS){
+      if(b.y>=head-EPS&&b.y<ceiling&&inside(p.x,p.z,b,b.kind==='deck'?RADIUS:0))ceiling=b.y;
+    }
+    p.y=Math.min(next,ceiling-height);
+    if(next>p.y)p.vy=0;
+  }else p.y=next;
 }
 function drop(s, p) {
   const item = s.mode === 'extracao' ? s.capsule : s.core;
@@ -232,19 +296,23 @@ function drop(s, p) {
   const home = s.mode === 'extracao' ? CAPSULE_SPAWN : CORE_SPAWN;
   let { x, z } = p;
   let atHome = !finite(x) || !finite(z) || Math.abs(x) > BOUNDS.x || Math.abs(z) > BOUNDS.z;
-  if (!atHome && !open(x, z, obstacles(s), .1)) {
+  const solids=obstacles(s);
+  let y=walkSurface(x,z,p.y);
+  if (!atHome && !volumeOpen(x,y,z,solids,.1,.2)) {
     let found = false;
     for (let r = .25; r <= 30 && !found; r += .25) {
       for (let i = 0; i < 32; i++) {
         const tx = p.x + r * Math.cos(i * Math.PI / 16);
         const tz = p.z + r * Math.sin(i * Math.PI / 16);
-        if (open(tx, tz, obstacles(s), .1)) { x = tx; z = tz; found = true; break; }
+        const top=walkSurface(tx,tz,p.y);
+        if (volumeOpen(tx,top,tz,solids,.1,.2)) { x=tx; z=tz; y=top; found=true; break; }
       }
     }
     atHome = !found;
   }
-  if (atHome) ({ x, z } = home);
-  Object.assign(item, { x, z, carrier: null });
+  if (atHome) { ({ x, z } = home); y=0; }
+  Object.assign(item, { x, z, carrier:null });
+  if(y)item.y=y;else delete item.y;
   if (s.capsule) Object.assign(item, { status: atHome ? 'free' : 'dropped', returnLeft: atHome ? 0 : 12, changedTick: s.tick });
 }
 export function disconnect(s, id) {
@@ -293,6 +361,16 @@ function coverRay(a, d, limit, solids) {
     const t=rayBox(a,d,b.x,b.z,b.w,b.d,b.y,b.y+b.h);
     if(t<range){range=t;target=b;}
   }
+  const endZ=a.z+d.z*range;
+  if(Math.min(a.z,endZ)<=CATWALK.z+STAIR_REACH&&Math.max(a.z,endZ)>=CATWALK.z-STAIR_REACH){
+    const endX=a.x+d.x*range;
+    if(Math.min(a.x,endX)<=CATWALK.w/2+.05&&Math.max(a.x,endX)>=-CATWALK.w/2-.05){
+      for(const b of CATWALK_SOLIDS){
+        const t=rayBox(a,d,b.x,b.z,b.w,b.d,b.y,b.y+b.h);
+        if(t<range){range=t;target=b;}
+      }
+    }
+  }
   return { target, range };
 }
 function visible(a, b, solids) {
@@ -302,6 +380,15 @@ function visible(a, b, solids) {
   const dir = { x: (b.x - a.x) / len, y: (destY - eyeY) / len, z: (b.z - a.z) / len };
   return !coverRay({ ...a, y: eyeY }, dir, len, solids).target;
 }
+function shieldFits(s,b,solids) {
+  if(Math.abs(b.x)+b.w/2>=BOUNDS.x||Math.abs(b.z)+b.d/2>=BOUNDS.z)return false;
+  for(const dx of [-b.w/2,b.w/2])for(const dz of [-b.d/2,b.d/2]){
+    if(walkSurface(b.x+dx,b.z+dz,b.y+STEP_HEIGHT)!==b.y)return false;
+  }
+  const touches=o=>Math.abs(o.x-b.x)<(o.w+b.w)/2&&Math.abs(o.z-b.z)<(o.d+b.d)/2&&overlapsHeight(b.y,b.h,o);
+  return !solids.some(touches)&&!INTERIOR_OVERHEAD.some(touches)&&!CATWALK_SOLIDS.some(touches)&&
+    !s.players.some(a=>a.alive&&inside(a.x,a.z,b)&&overlapsHeight(a.y,bodyHeight(a),b));
+}
 function coverCorridor(s,p) {
   if(p.hero!=='duna' || p.charge<100 || p.ultimateUsed)return;
   const dir=direction(p.yaw);
@@ -309,12 +396,10 @@ function coverCorridor(s,p) {
   const plates=[-1,1].map(side=>({
     x:p.x+(alongZ?side*1.55:Math.sign(dir.x)*1.8),
     z:p.z+(alongZ?Math.sign(dir.z)*1.8:side*1.55),
-    w:alongZ?.42:4, d:alongZ?4:.42, h:2, y:0, hp:200
+    w:alongZ?.42:4, d:alongZ?4:.42, h:2, y:walkSurface(p.x,p.z,p.y), hp:200
   }));
   const solids=obstacles(s);
-  if(plates.some(b=>Math.abs(b.x)+b.w/2>=BOUNDS.x || Math.abs(b.z)+b.d/2>=BOUNDS.z ||
-    solids.some(o=>Math.abs(o.x-b.x)<(o.w+b.w)/2 && Math.abs(o.z-b.z)<(o.d+b.d)/2) ||
-    s.players.some(a=>a.alive && inside(a.x,a.z,b))))return;
+  if(plates.some(b=>!shieldFits(s,b,solids)))return;
   for(const plate of plates)effect(s,'shield',p,6,plate);
   spend(s,p);
 }
@@ -355,10 +440,8 @@ function ability(s, p, which, input) {
   } else if (p.hero === 'duna' && which === 1) {
     const x = p.x + dir.x * 1.6, z = p.z + dir.z * 1.6;
     const horizontal = Math.abs(dir.z) >= Math.abs(dir.x);
-    const b = { x, z, w: horizontal ? 2.7 : .42, d: horizontal ? .42 : 2.7, h: 2.0, y: 0, hp: 165 };
-    if (Math.abs(x) + b.w / 2 >= BOUNDS.x || Math.abs(z) + b.d / 2 >= BOUNDS.z ||
-        solids.some(o => Math.abs(o.x - x) < (o.w + b.w) / 2 && Math.abs(o.z - z) < (o.d + b.d) / 2) ||
-        s.players.some(a => a.alive && inside(a.x, a.z, b))) return;
+    const b = { x, z, w: horizontal ? 2.7 : .42, d: horizontal ? .42 : 2.7, h: 2.0, y: walkSurface(p.x,p.z,p.y), hp: 165 };
+    if(!shieldFits(s,b,solids))return;
     effect(s, 'shield', p, 4, b);
   } else if ((['duna','nexo'].includes(p.hero) && which === 2) || (p.hero === 'risco' && which === 1)) {
     let dx = dir.x, dz = dir.z;
@@ -372,8 +455,10 @@ function ability(s, p, which, input) {
     effect(s, 'dash', p, .32, { fromX: startX, fromZ: startZ });
   } else if (p.hero === 'risco') {
     const x = p.x + dir.x * 1.2, z = p.z + dir.z * 1.2;
-    effect(s, 'hologram', p, 3, { x: open(x, z, solids) ? x : p.x,
-      z: open(x, z, solids) ? z : p.z, hp: 55, yaw: p.yaw });
+    const y=walkSurface(x,z,p.y+STEP_HEIGHT), sameFloor=Math.abs(y-(p.y||0))<=STEP_HEIGHT+EPS;
+    const valid=sameFloor&&volumeOpen(x,y,z,solids,RADIUS,bodyHeight(p));
+    effect(s,'hologram',p,3,{x:valid?x:p.x,y:valid?y:walkSurface(p.x,p.z,p.y),
+      z:valid?z:p.z,hp:55,yaw:p.yaw});
   } else if (which === 1) {
     const ally = s.players.filter(a => a !== p && a.alive && a.team === p.team && distance(p, a) <= 13 &&
       visible(p, a, solids)).sort((a,b) => a.hp / HEROES[a.hero].hp - b.hp / HEROES[b.hero].hp)[0];
@@ -428,12 +513,12 @@ function move(s, p, i, dt) {
   const mz = finite(i.moveZ) ? clamp(i.moveZ, -1, 1) : 0;
   const scale = Math.max(1, Math.hypot(mx, mz));
   const fast = s.effects.some(e => e.kind === 'ring' && e.team === p.team && distance(e, p) < e.radius);
-  const profile=combatOf(p), grounded=p.y<=EPS;
+  const profile=combatOf(p), grounded=!isAirborne(p,EPS)&&p.vy<=0;
   p.slideCooldown=down(p.slideCooldown,dt);
   p.landingLeft=down(p.landingLeft,dt);
   const solids=obstacles(s);
   if(p.vault){advanceVault(p,solids,dt,s);return;}
-  if(!p.bot&&i.jump===true&&!p.pressed.jump&&grounded&&!p.slideLeft&&!i.crouch&&!i.interact&&!i.fire&&!i.aim&&!p.reloadLeft&&!p.burst&&startVault(p,solids,mx,mz)){advanceVault(p,solids,dt,s);return;}
+  if(!p.bot&&i.jump===true&&!p.pressed.jump&&grounded&&p.y<=EPS&&!p.slideLeft&&!i.crouch&&!i.interact&&!i.fire&&!i.aim&&!p.reloadLeft&&!p.burst&&startVault(p,solids,mx,mz)){advanceVault(p,solids,dt,s);return;}
   if(i.crouch===true&&!p.pressed.crouch&&grounded&&p.sprintBlend>.7&&mz>.15&&p.stamina>=22&&!p.slideCooldown&&!p.slideLeft&&!i.fire&&!i.aim&&!i.interact&&!i.reload&&!p.reloadLeft&&!p.burst){
     const length=Math.hypot(mx,mz);
     p.slideX=(Math.cos(p.yaw)*mx-Math.sin(p.yaw)*mz)/length;
@@ -450,7 +535,8 @@ function move(s, p, i, dt) {
       slide(p,p.slideX*speed*duration,p.slideZ*speed*duration,solids);
       p.slideLeft=down(p.slideLeft,dt);
       if(Math.hypot(p.x-x,p.z-z)<speed*duration*.25)p.slideLeft=0;
-      p.crouchAmount=clamp(p.crouchAmount+dt*10,0,1);p.moveMode='slide';p.vy=0;p.y=0;
+      p.crouchAmount=clamp(p.crouchAmount+dt*10,0,1);p.moveMode='slide';
+      fall(s,p,dt);
       return;
     }
   }
@@ -470,13 +556,8 @@ function move(s, p, i, dt) {
   const speed = base * (fast ? 1.35 : 1) * (profile.mobility??1) * (i.aim===true&&!p.reloadLeft?(profile.aimSpeed??1):1) * (p.landingLeft>0?.8:1) * dt / scale;
   slide(p, (Math.cos(p.yaw) * mx - Math.sin(p.yaw) * mz) * speed,
     (-Math.sin(p.yaw) * mx - Math.cos(p.yaw) * mz) * speed, solids);
-  if (i.jump && !p.pressed.jump && p.y <= EPS && !crouch && p.crouchAmount<.1) p.vy = 5.6;
-  p.vy -= dt * 17;
-  p.y = Math.max(0, p.y + p.vy * dt);
-  if (p.y === 0){
-    if(!grounded){p.landingLeft=.18;p.landTick=s.tick;p.footTick=s.tick;p.footKind='land';p.footDistance=0;}
-    p.vy=0;
-  }
+  if (i.jump && !p.pressed.jump && grounded && !crouch && p.crouchAmount<.1) p.vy=5.6;
+  fall(s,p,dt);
 }
 
 // Traces one trigger pull from any origin. Operators take critical damage above HEAD_HEIGHT.
@@ -485,7 +566,7 @@ function shotImpact(target,x,y,z){
   if(!target)return {surface:'none'};
   if(target.alive||target.kind==='hologram')return {surface:'operator'};
   if(target.kind==='shield')return {surface:'shield'};
-  const surface=target===GATE||['tank','machine','interior-roof'].includes(target.kind)?'metal':target.kind==='crate'?'crate':'concrete';
+  const surface=target===GATE||['tank','machine','interior-roof','deck','rail','step'].includes(target.kind)?'metal':target.kind==='crate'?'crate':'concrete';
   const faces=[
     [Math.abs(x-(target.x-target.w/2)),-1,0,0],[Math.abs(x-(target.x+target.w/2)),1,0,0],
     [Math.abs(y-(target.y||0)),0,-1,0],[Math.abs(y-((target.y||0)+target.h)),0,1,0],
@@ -632,12 +713,13 @@ function resolveExtraction(s, order, commands, dt) {
   const item = s.capsule;
   if (item.returnLeft > 0 && item.changedTick !== s.tick) {
     item.returnLeft = down(item.returnLeft, dt);
-    if (item.returnLeft === 0) Object.assign(item, newCapsule());
+    if (item.returnLeft === 0) { delete item.y; Object.assign(item, newCapsule()); }
   }
   if (item.status === 'waiting') return;
   if (!item.carrier) {
-    const picker = order.find(p => p.alive && commands.get(p)?.interact && distance(p, item) <= 2 + EPS);
+    const picker = order.find(p => p.alive && commands.get(p)?.interact && itemDistance(p, item) <= 2 + EPS);
     if (!picker) return;
+    delete item.y;
     Object.assign(item, { carrier: picker.id, status: 'carried', returnLeft: 0 });
   }
   const p = s.players.find(p => p.id === item.carrier);
@@ -715,15 +797,15 @@ function resolveObjective(s, order, commands, dt) {
     return p.alive && i?.interact && !i.fire && !i.skill1 && !i.skill2 && p.shotTick !== s.tick;
   }
   if (s.phase === 'live' && !s.core.carrier) {
-    const picker = order.find(p => p.team === s.attackTeam && eligible(p) && distance(p, s.core) <= 2 + EPS);
-    if (picker) s.core.carrier = picker.id;
+    const picker = order.find(p => p.team === s.attackTeam && eligible(p) && itemDistance(p, s.core) <= 2 + EPS);
+    if (picker) { s.core.carrier = picker.id; delete s.core.y; }
   }
   const carrier = s.players.find(p => p.id === s.core.carrier);
   if (carrier) { s.core.x = carrier.x; s.core.z = carrier.z; }
   const location = carrier && siteOf(carrier);
   const kind = s.phase === 'armed' ? 'defuse' : 'plant';
   const candidates = order.filter(p => eligible(p) && (kind === 'plant' ? p === carrier && location :
-    p.team !== s.attackTeam && distance(p, s.core) <= 2 + EPS));
+    p.team !== s.attackTeam && itemDistance(p, s.core) <= 2 + EPS));
   let who = candidates.find(p => s.interact?.id === p.id);
   if (!who) who = candidates[0];
   if (!who) s.interact = null;
@@ -752,7 +834,7 @@ function grid() {
   if (!nav.size) {
     const mx = Math.floor((BOUNDS.x - 1) / 2) * 2, mz = Math.floor((BOUNDS.z - 1) / 2) * 2;
     for (let x = -mx; x <= mx; x += 2) for (let z = -mz; z <= mz; z += 2) {
-      if (open(x, z, CLOSED_MAP, .5)) nav.set(x + ',' + z, { x, z, adj: [] });
+      if (volumeOpen(x,0,z,CLOSED_MAP,.5,1.8)) nav.set(x+','+z,{x,y:0,z,adj:[]});
     }
     for (const node of nav.values()) {
       for (const [dx,dz] of [[2,0],[-2,0],[0,2],[0,-2]]) {
@@ -760,22 +842,45 @@ function grid() {
         if (n && clearWalk(node, n, CLOSED_MAP)) node.adj.push(n);
       }
     }
+    const elevated=CATWALK_NAV.map(pos=>({...pos,adj:[]}));
+    for(const entrance of [elevated[0],elevated.at(-1)]){
+      for(const ground of nav.values())if(distance(ground,entrance)<3.1&&clearWalk(entrance,ground,CLOSED_MAP)){
+        entrance.adj.push(ground);ground.adj.push(entrance);
+      }
+    }
+    for(const [index,node] of elevated.entries()){
+      const next=elevated[index+1];
+      if(next&&clearWalk(node,next,CLOSED_MAP)&&clearWalk(next,node,CLOSED_MAP)){
+        node.adj.push(next);next.adj.push(node);
+      }
+      nav.set('catwalk-'+index,node);
+    }
   }
   return nav;
 }
-function clearWalk(a, b, solids) {
-  const n = Math.max(1, Math.ceil(distance(a,b) / .4));
-  for (let i = 1; i <= n; i++) {
-    if (!open(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n, solids, .4)) return false;
+function clearWalk(a,b,solids) {
+  const alongDeck=Math.min(a.z,b.z)<=CATWALK.z+STAIR_REACH+.5&&Math.max(a.z,b.z)>=CATWALK.z-STAIR_REACH-.5&&
+    Math.min(a.x,b.x)<=CATWALK.w/2+.5&&Math.max(a.x,b.x)>=-CATWALK.w/2-.5;
+  const n=Math.max(1,Math.ceil(distance(a,b)/(alongDeck?.16:.4)));
+  const start=a.y?walkSurface(a.x,a.z,a.y):0, end=b.y?walkSurface(b.x,b.z,b.y):0;
+  const canStep=!!(start||end)&&!isAirborne(a);
+  let y=start;
+  for(let i=1;i<=n;i++){
+    const x=a.x+(b.x-a.x)*i/n,z=a.z+(b.z-a.z)*i/n;
+    if(!alongDeck){if(!open(x,z,solids,.4))return false;continue;}
+    const next=walkHeight(x,z,y,solids,.4,1.8,canStep);
+    if(next===null||Math.abs(next-walkSurface(x,z,next))>EPS)return false;
+    y=next;
   }
-  return true;
+  return Math.abs(y-end)<=EPS;
 }
+const navDistance=(a,b)=>a.y||b.y?Math.hypot(a.x-b.x,a.z-b.z,2*((a.y||0)-(b.y||0))):distance(a,b);
 function nearestNav(pos) {
   const near = [];
-  for (const n of grid().values()) { const d = distance(pos,n); if (d < 9) near.push([d,n]); }
+  for (const n of grid().values()) { const d = navDistance(pos,n); if (d < 9) near.push([d,n]); }
   near.sort((a,b) => a[0]-b[0]);
   for (const [,n] of near) if (clearWalk(pos,n,CLOSED_MAP)) return n;
-  return near[0]?.[1];
+  return near.find(([,n])=>Math.abs((pos.y||0)-n.y)<.5)?.[1];
 }
 export function routeTo(a,b) {
   const start = nearestNav(a), end = nearestNav(b);
@@ -788,15 +893,15 @@ export function routeTo(a,b) {
   }
   if (!prev.has(end)) return [];
   const path = [];
-  for (let n = end; n; n = prev.get(n)) path.push({ x:n.x, z:n.z });
+  for (let n = end; n; n = prev.get(n)) path.push({x:n.x,z:n.z,...(n.y&&{y:n.y})});
   return path.reverse();
 }
-function waypoint(s, p, dest) {
-  if (clearWalk(p, dest, s.gate.open ? BLOCKS : CLOSED_MAP)) return dest;
-  if (!p.route || distance(p.route.dest, dest) > 2 || !p.route.path.length || s.tick >= p.route.until) {
-    p.route = { dest: { x:dest.x, z:dest.z }, until: s.tick + 180, path: routeTo(p,dest) };
+function waypoint(s, p, dest, solids) {
+  if (clearWalk(p, dest, solids)) return dest;
+  if (!p.route || navDistance(p.route.dest, dest) > 2 || !p.route.path.length || s.tick >= p.route.until) {
+    p.route = { dest, until: s.tick + 180, path: routeTo(p,dest) };
   }
-  while (p.route.path.length && distance(p, p.route.path[0]) < .45) p.route.path.shift();
+  while (p.route.path.length && navDistance(p, p.route.path[0]) < .45) p.route.path.shift();
   return p.route.path[0] || dest;
 }
 // Host-only tactical memory; no network payload or external AI.
@@ -813,14 +918,14 @@ function squadPlan(s){
 function recordFootstep(s,p,oldX,oldZ){
   const travel=Math.hypot(p.x-oldX,p.z-oldZ);
   const quiet=p.moveMode==='quiet'||p.moveMode==='crouch';
-  if(quiet||p.y>.05||p.moveMode==='slide')p.footDistance=0;
+  if(quiet||isAirborne(p)||p.moveMode==='slide')p.footDistance=0;
   else if(travel>.001&&p.footTick!==s.tick){
     p.footDistance+=travel;
     if(p.footDistance>=(p.moveMode==='sprint'?2.1:1.65)){
       p.footDistance=0;p.footTick=s.tick;p.footKind=p.moveMode==='sprint'?'run':'walk';
     }
   }
-  if(!s.training||quiet||p.y>.05||travel<.025&&p.landTick!==s.tick)return;
+  if(!s.training||quiet||isAirborne(p)||travel<.025&&p.landTick!==s.tick)return;
   const steps=squadPlan(s).steps;
   const last=steps.get(p.id);
   if(!last||s.tick-last.tick>=24)steps.set(p.id,{team:p.team,x:p.x,z:p.z,tick:s.tick});
@@ -851,7 +956,7 @@ function supportPosition(origin,slot,solids,heading=0,reach=2.8){
 }
 function recoverBot(s,p,m,dest,solids){
   if(s.tick<(m.progressAt||0))return;
-  const stuck=m.progress&&distance(p,m.progress)<.45&&distance(p,dest)>1.5;
+  const stuck=m.progress&&distance(p,m.progress)<.45&&navDistance(p,dest)>1.5;
   m.progress={x:p.x,z:p.z};m.progressAt=s.tick+45;
   if(!stuck)return;
   p.route=null;m.way=null;m.navAt=0;
@@ -921,21 +1026,21 @@ function botInput(s, p) {
     else if (carrier?.team === p.team) dest = supportPosition(carrier,slot,solids,toward(carrier,DELIVERY_BASES[p.team]));
     else if (!carrier && s.capsule.status !== 'waiting') {
       dest = s.capsule;
-      i.interact = distance(p, dest) <= 1.85;
+      i.interact = itemDistance(p, dest) <= 1.85;
     } else dest = CAPSULE_SPAWN;
   } else if (s.phase === 'armed') {
     if (!attacking) {
       const defuser=s.players.find(a=>a.id===s.interact?.id&&a.alive&&a.connected&&a.team===p.team)
         ||s.players.filter(a=>a.bot&&a.alive&&a.connected&&a.team===p.team)
           .sort((a,b)=>distance(a,s.core)-distance(b,s.core)||String(a.id).localeCompare(String(b.id)))[0];
-      if(defuser===p||s.timeLeft<9){dest=s.core;i.interact=distance(p,dest)<=1.85;}
+      if(defuser===p||s.timeLeft<9){dest=s.core;i.interact=itemDistance(p,dest)<=1.85;}
       else dest=supportPosition(s.core,slot,solids,0,3.4);
     } else dest=supportPosition(s.core,slot,solids,Math.PI,3.5);
   } else if (attacking && !carrier) {
     dest = s.core;
     const human = s.players.find(a => !a.bot && a.team === p.team && a.alive);
     const waitForHuman = human && s.timeLeft > 99 && distance(human, s.core) < 4;
-    i.interact = !waitForHuman && distance(p,dest) <= 1.85;
+    i.interact = !waitForHuman && itemDistance(p,dest) <= 1.85;
   } else if (carrier === p) {
     dest = site; i.interact = distance(p,site) <= 1.85;
   } else if (attacking) {
@@ -958,21 +1063,31 @@ function botInput(s, p) {
   if(!critical&&!i.interact&&!foe){
     const mark=s.effects.filter(e=>e.kind==='ping'&&e.team===p.team&&s.players.some(a=>a.id===e.owner&&!a.bot&&a.connected&&a.alive))
       .sort((a,b)=>b.id-a.id)[0];
-    if(mark&&distance(mark,dest)<12&&open(mark.x,mark.z,solids,.5))dest={x:mark.x,z:mark.z};
+    if(mark&&distance(mark,dest)<12){
+      const y=walkSurface(mark.x,mark.z,mark.y+.08);
+      if(volumeOpen(mark.x,y,mark.z,solids,.5,1.8))dest={x:mark.x,y,z:mark.z};
+    }
   }
   if(!critical&&!i.interact&&foe&&low){
     if(s.tick>=(m.coverAt||0)){m.cover=botCover(p,foe,solids);m.coverAt=s.tick+40;}
     if(m.cover)dest=m.cover;
   }else m.cover=null;
+  // The attacking flanker can use the high crossing when the objective is ahead.
+  if(!critical&&!i.interact&&!foe&&s.phase==='live'&&s.mode==='ruptura'&&attacking&&style==='flanker'){
+    if(p.y>2.5&&p.z<CATWALK.z+.65)m.crossed=true;
+    if(!m.crossed&&p.z>=CATWALK.z-.5&&Math.abs(p.x)<7&&dest.z<CATWALK.z-STAIR_REACH){
+      dest=CATWALK;
+    }
+  }
   let heading = p.yaw;
-  if(!i.interact&&distance(p,dest)>1.5){
+  if(!i.interact&&navDistance(p,dest)>1.5){
     recoverBot(s,p,m,dest,solids);
     if(m.escape&&s.tick<m.escapeUntil&&distance(p,m.escape)>.55)dest=m.escape;
   }else{m.progress=null;m.escape=null;}
   if (!i.interact && distance(p,dest) > .55) {
-    if(!m.way||s.tick>=m.navAt||distance(m.dest,dest)>1.5||m.gate!==s.gate.open||distance(p,m.way)<.5){
+    if(!m.way||s.tick>=m.navAt||navDistance(m.dest,dest)>1.5||m.gate!==s.gate.open||navDistance(p,m.way)<.5){
       if(m.gate!==s.gate.open)p.route=null;
-      m.way=waypoint(s,p,dest);m.dest={x:dest.x,z:dest.z};m.navAt=s.tick+10;m.gate=s.gate.open;
+      m.way=waypoint(s,p,dest,solids);m.dest={x:dest.x,y:dest.y,z:dest.z};m.navAt=s.tick+10;m.gate=s.gate.open;
     }
     heading=toward(p,m.way);i.yaw=heading;i.moveZ=1;
   }
@@ -1071,8 +1186,11 @@ export function step(s, inputs = {}, dt = 1 / 60) {
       p.reloadLeft = down(p.reloadLeft,dt);
       if (!p.reloadLeft) p.ammo = weaponOf(p).ammo;
     }
-    const oldX=p.x,oldZ=p.z;
+    const oldX=p.x,oldZ=p.z,oldY=p.y;
     move(s,p,i,dt);
+    const stair=(!isAirborne(p)&&p.moveMode!=='vault'&&p.landTick!==s.tick&&Math.abs(p.y-oldY)>.10)
+      ?Math.sign(p.y-oldY):0;
+    p.stair=stair||p.stair*Math.max(0,1-dt*8);
     if(p.moveMode==='vault'){i={...i,fire:false,aim:false,interact:false,skill1:false,skill2:false,ultimate:false,reload:false,ping:false};commands.set(p,i);}
     recordFootstep(s,p,oldX,oldZ);
     p.combatMove=clamp(Math.hypot(p.x-oldX,p.z-oldZ)/Math.max(.001,5.5*dt),0,1);

@@ -1,4 +1,4 @@
-import { weaponOf } from './world.js?v=combat02';
+import { weaponOf, isAirborne } from './world.js?v=cp01';
 
 // Iris: original Meshy GLB, loaded once. Visual-only animation; simulation stays authoritative.
 const LOOPS = new Set(['idle','walk','run','backpedal','left','right','aim','showcase']);
@@ -32,20 +32,22 @@ export const chooseIrisAction=chooseOperatorAction;
 
 // Visual-only skeletal pose layer in character axes. Applied after the base clip,
 // restored before the next mixer step so offsets cannot accumulate.
-export function locomotionPose({dead=false,moveMode='normal',crouchAmount=0,sprintBlend=0,vaultLeft=0,side=0,speed=0,aim=false,airborne=false}={}){
+export function locomotionPose({dead=false,moveMode='normal',crouchAmount=0,sprintBlend=0,vaultLeft=0,side=0,speed=0,aim=false,airborne=false,stair=0}={}){
   const crouch=dead?0:clamp(crouchAmount);
   const slide=dead?0:moveMode==='slide'?1:0;
   const vault=dead?0:moveMode==='vault'?Math.sin(Math.PI*clamp(vaultLeft/.68)):0;
   const run=dead||airborne?0:clamp(sprintBlend)*(1-crouch);
   const lean=dead||airborne?0:clamp(side/5.5,-1,1)*.075*(aim?.35:1);
+  stair=dead||airborne?0:clamp(stair,-1,1)*clamp(speed/2);
+  const lift=Math.max(0,stair), descent=Math.max(0,-stair);
   return {
     hips:[-.065*crouch+.05*run,0,lean*.35],
-    spine:[.16*crouch+.11*run-.12*slide+.15*vault,0,lean*.65],
+    spine:[.16*crouch+.11*run-.12*slide+.15*vault+.11*lift-.07*descent,0,lean*.65],
     chest:[-.075*crouch+.045*run+.13*vault,0,lean*.4],
-    thighL:[.22*crouch+.25*slide+.30*vault,0,0],
-    thighR:[.22*crouch+.43*slide+.20*vault,0,0],
-    shinL:[-.32*crouch-.16*slide-.30*vault,0,0],
-    shinR:[-.32*crouch-.30*slide-.24*vault,0,0],
+    thighL:[.22*crouch+.25*slide+.30*vault+.13*lift+.06*descent,0,0],
+    thighR:[.22*crouch+.43*slide+.20*vault+.13*lift+.06*descent,0,0],
+    shinL:[-.32*crouch-.16*slide-.30*vault-.18*lift-.11*descent,0,0],
+    shinR:[-.32*crouch-.30*slide-.24*vault-.18*lift-.11*descent,0,0],
     footL:[.10*crouch+.08*slide,0,0],
     footR:[.10*crouch+.08*slide,0,0],
     upperArmL:[-.11*run-.14*slide+.22*vault,0,0],
@@ -471,7 +473,7 @@ export function tickOperatorModel(actor,p,state,dt,motion={},reduced=false,dead=
 }
 function advanceIris(v,p,state,dt,motion,reduced,dead){
   const old=v.last, sameRound=old?.round===state.round, same=sameRound&&old.alive===p.alive;
-  const airborne=(p.y||0)>.06;
+  const airborne=isAirborne(p,.06)&&Math.abs(p.stair||0)<.1;
   if(!same){
     clearLocomotion(v);
     v.castLeft=0;v.cast='';v.landLeft=0;
@@ -497,7 +499,7 @@ function advanceIris(v,p,state,dt,motion,reduced,dead){
   v.landLeft=Math.max(0,(v.landLeft||0)-dt);
   const interaction=state.interact?.id===p.id?state.interact:null;
   const interact=interaction?.kind || (state.gate?.operator===p.id?'interact':'');
-  animate(v,{...motion,dead,retrigger,airborne,moveMode:p.moveMode,crouchAmount:p.crouchAmount||0,sprintBlend:p.sprintBlend||0,vaultLeft:p.vaultLeft||0,land:v.landLeft>0,cast:v.castLeft>0?v.cast:'',
+  animate(v,{...motion,dead,retrigger,airborne,stair:reduced?0:p.stair,moveMode:p.moveMode,crouchAmount:p.crouchAmount||0,sprintBlend:p.sprintBlend||0,vaultLeft:p.vaultLeft||0,land:v.landLeft>0,cast:v.castLeft>0?v.cast:'',
     reload:p.reloadLeft>0,reloadLeft:p.reloadLeft,reloadDuration:weaponOf(p).reload,aim:motion.aim??!!p.aim,longGun:['carbine','fragment','smg','assault','marksman','heavy'].includes(p.weaponId),
     fire:state.tick-(p.shotTick??-1000)<12,hit:state.tick-(p.damageTick??-1000)<13,
     interact,progress:interaction?.progress,pitch:p.pitch||0},dt,reduced);
