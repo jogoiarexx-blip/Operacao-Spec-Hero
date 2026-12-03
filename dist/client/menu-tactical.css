@@ -1,0 +1,71 @@
+/* Operação Spec Hero — tactical command menu.
+   Scoped to launcher/header; does not alter the combat HUD, dialogs or simulation. */
+.command-lobby{--menu-orange:#ff7a31;--menu-hot:#ffad67;--menu-edge:#3e5968;--menu-navy:#081722;background:#07121c}
+.command-lobby #top{background:linear-gradient(105deg,#101c26,#08141c 74%);border-bottom:1px solid #43505a}
+.command-lobby .topbar{width:min(97%,1800px);height:clamp(62px,8vh,86px);gap:clamp(14px,3vw,58px)}
+.command-lobby .brand{gap:12px;padding-right:clamp(12px,2.5vw,42px);border-right:1px solid #43505a}
+.command-lobby .brand small{color:var(--menu-orange);font-size:10px;letter-spacing:.24em}
+.command-lobby .brand b{font-size:clamp(22px,2.3vw,36px);letter-spacing:-.04em}
+.command-lobby .emblem{background:var(--menu-orange);width:clamp(38px,3.4vw,55px);height:clamp(38px,3.4vw,55px)}
+.command-lobby .topbar nav{gap:4px;min-width:0}
+.command-lobby .topbar nav button{position:relative;isolation:isolate;justify-content:center;padding:0 clamp(12px,1.6vw,28px);font-size:clamp(13px,1.12vw,18px);letter-spacing:.05em;border:0;white-space:nowrap}
+.command-lobby .topbar nav button.active::before{content:"";position:absolute;inset:0;z-index:-1;clip-path:polygon(13% 0,100% 0,87% 100%,0 100%);background:linear-gradient(150deg,#9a431e70,#301f25 80%);border-bottom:3px solid var(--menu-orange);box-shadow:inset 0 -7px 15px -9px #ff9d52}
+.command-lobby .topbar nav button.active::after{content:"";position:absolute;bottom:0;left:17%;right:17%;height:2px;background:#ffb57d;box-shadow:0 0 12px #ff8a30}
+.command-lobby .headright{position:relative;gap:14px}
+.command-lobby .avatar{background:#172733;border-color:#708796}
+.command-lobby #launcher{width:min(98%,1800px);padding-block:clamp(12px,2.4vh,30px)}
+.command-lobby .home-grid{grid-template-columns:minmax(0,2.04fr) minmax(300px,1fr);gap:clamp(10px,1vw,18px);border:0;background:none;min-height:max(540px,calc(100dvh - clamp(62px,8vh,86px) - 2 * clamp(12px,2.4vh,30px)))}
+.command-lobby .home-grid .feature,.command-lobby .home-grid .mission-panel{position:relative;border:1px solid var(--menu-edge);background-color:#0c202c;clip-path:polygon(0 0,100% 0,100% calc(100% - 17px),calc(100% - 17px) 100%,0 100%)}
+.command-lobby .home-grid .feature::before,.command-lobby .home-grid .mission-panel::before{content:"";position:absolute;top:0;left:0;width:38px;height:36px;background:linear-gradient(135deg,var(--menu-orange) 0 13%,transparent 13% 30%,var(--menu-orange) 30% 44%,transparent 44%);z-index:2;pointer-events:none}
+.command-lobby .home-grid .feature::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(#6ab6d00b 1px,transparent 1px),linear-gradient(90deg,#6ab6d00b 1px,transparent 1px);background-size:46px 46px;mask-image:linear-gradient(90deg,#000,transparent 65%)}
+.command-lobby .home-grid .feature-art{background-position:center center;filter:saturate(1.13) contrast(1.06)}
+.command-lobby .home-grid .feature-shade{background:linear-gradient(0deg,#05121afc 0%,#081621e5 13%,#081621a3 29%,transparent 68%),linear-gradient(90deg,#06233340,transparent 65%)}
+.command-lobby .home-grid .maptag{top:clamp(26px,5%,52px);left:clamp(26px,5%,65px);right:auto;bottom:auto;max-width:88%;padding:10px 16px;gap:12px;background:linear-gradient(90deg,#061923ee,#153443b0);border:1px solid #7896a5;clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px);letter-spacing:0}
+.command-lobby .home-grid .maptag i svg{width:30px;height:30px}
+.command-lobby .home-grid .maptag span{display:flex;flex-direction:column;gap:3px;min-width:0}
+.command-lobby .home-grid .maptag b{font:clamp(17px,1.7vw,29px)/1.1 var(--display);letter-spacing:.025em}
+.command-lobby .home-grid .maptag small{font:clamp(7px,.7vw,11px) var(--mono);letter-spacing:.05em;color:#b0d1df;border-top:1px solid #6b98a34d;padding-top:4px}
+.command-lobby .home-grid .feature-inner{padding:clamp(24px,3.4vw,66px);padding-bottom:clamp(78px,12vh,145px)}
+.command-lobby .home-grid .mode-meta{border:1px solid var(--menu-orange);background:#101e28e8;color:var(--menu-orange);padding:7px 17px;clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);letter-spacing:.12em;font-size:clamp(10px,1vw,15px)}
+.command-lobby .home-grid .mode-meta svg{width:19px;height:19px}
+.command-lobby .home-grid .feature h1{font-size:clamp(42px,6.8vw,116px);line-height:.98;letter-spacing:-.045em;margin:12px 0 0;text-shadow:0 3px 18px #061018b0}
+.command-lobby .home-grid .feature h1.long-title{font-size:clamp(32px,4.6vw,77px);line-height:1.05;max-width:95%}
+.command-lobby .home-grid .feature h1 span{color:var(--menu-orange)}
+.command-lobby .home-grid .feature h1::after{content:"";display:block;height:3px;margin:16px 0 0;width:min(100%,560px);background:linear-gradient(90deg,var(--menu-orange) 0 15%,#607985 15% 85%,transparent)}
+.command-lobby .home-grid .feature p{position:relative;padding-left:23px;max-width:540px;margin:16px 0 0;color:#edf4f8;font-size:clamp(13px,1.15vw,18px);line-height:1.5}
+.command-lobby .home-grid .feature p::before{content:"///";position:absolute;left:0;top:0;color:var(--menu-orange);font:bold italic 17px var(--mono);letter-spacing:-4px}
+.port-schematic{position:absolute;bottom:clamp(14px,2.6vh,28px);left:5%;right:4%;display:flex;align-items:flex-end;gap:14px;color:#7eafc3;pointer-events:none;border-bottom:1px solid #62899e66;padding-bottom:5px}
+.port-schematic svg{display:block;flex:1;min-width:0;max-width:72%;height:clamp(30px,7.3vh,76px)}
+.port-schematic span{font:clamp(7px,.65vw,10px) var(--mono);white-space:nowrap;margin-left:auto;letter-spacing:.04em}
+.command-lobby .home-grid .mission-panel{display:flex;gap:clamp(10px,1.6vh,18px);padding:clamp(16px,1.65vw,29px);background:linear-gradient(135deg,#142633,#081720 68%);box-shadow:inset 0 0 50px #04101870}
+.command-lobby .mission-panel header{align-items:center;border-bottom:1px solid #395260;padding:3px 0 14px}
+.command-lobby .mission-panel header h2{font-size:clamp(21px,2.05vw,34px);line-height:1.1;letter-spacing:-.025em;margin:0}
+.command-lobby .mission-panel header b{color:var(--menu-hot);font-size:clamp(9px,.75vw,12px)}
+.command-lobby .launcher-setup .match-settings{display:flex;flex-direction:column;align-items:stretch;gap:clamp(10px,1.6vh,18px)}
+.command-lobby .launcher-setup .match-group{width:100%;padding:0 0 clamp(9px,1.4vh,15px);border-bottom:1px solid #324956}
+.command-lobby .launcher-setup legend{display:flex;align-items:center;gap:9px;font:700 clamp(11px,.85vw,14px) var(--head);letter-spacing:.10em;color:#c9dce5;margin-bottom:9px}
+.command-lobby .launcher-setup legend svg{width:19px;height:19px;color:#9fb8c8}
+.command-lobby .launcher-setup .match-options{grid-template-columns:1fr;gap:7px}
+.command-lobby .launcher-setup [data-group="teamSize"] .match-options,.command-lobby .launcher-setup [data-group="botDifficulty"] .match-options{grid-template-columns:repeat(2,minmax(0,1fr))}
+.command-lobby .launcher-setup label.match-choice{border:0;background:none;min-width:0}
+.command-lobby .launcher-setup .match-choice span{position:relative;display:flex;align-items:center;gap:clamp(7px,1vw,15px);min-height:clamp(36px,4.8vh,52px);padding:8px clamp(9px,1.1vw,18px);border:1px solid #4e6877;background:#071720e8;clip-path:polygon(7px 0,100% 0,100% calc(100% - 7px),calc(100% - 7px) 100%,0 100%,0 7px);color:#c8d6df;font:700 clamp(14px,1.15vw,19px)/1.1 var(--head);transition:background .15s,border-color .15s}
+.command-lobby .launcher-setup .match-choice span svg{flex-shrink:0;width:clamp(17px,1.5vw,25px);height:clamp(17px,1.5vw,25px);color:#b4c4d0}
+.command-lobby .launcher-setup .match-choice input:checked+span{background:linear-gradient(100deg,#8a421e9c,#342720 75%);border-color:#ff994d;box-shadow:inset 0 0 0 1px #ff7b30,inset 0 0 14px #e85c2945;color:#fff}
+.command-lobby .launcher-setup .match-choice input:checked+span svg{color:var(--menu-orange)}
+.command-lobby .launcher-setup .match-choice input:checked+span::after{content:"";position:absolute;right:2px;bottom:2px;width:25%;height:65%;background:repeating-linear-gradient(135deg,transparent 0 5px,#ff8c3120 5px 9px);pointer-events:none}
+.command-lobby .launcher-setup .match-choice:hover span{border-color:var(--menu-hot);color:#fff}
+.command-lobby .launcher-setup .match-choice input:focus-visible+span{outline:none;box-shadow:inset 0 0 0 2px #fff}
+.command-lobby .launcher-setup .rule-link{display:flex;align-items:center;gap:8px;padding:10px 0 0;color:#c3d1da;font-size:14px}
+.command-lobby .launcher-setup .rule-link svg{width:19px;height:19px}
+.command-lobby .launcher-setup .rule-link span{color:var(--menu-orange)}
+.command-lobby .mission-panel .hero-actions{display:grid;grid-template-columns:1fr;gap:9px;margin-top:auto}
+.command-lobby .mission-panel .hero-actions button{position:relative;isolation:isolate;justify-content:flex-start;min-height:clamp(44px,5.8vh,62px);padding:10px 19px;gap:14px;letter-spacing:.025em;font:700 clamp(16px,1.35vw,23px) var(--head);clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+.command-lobby .mission-panel .hero-actions .cta{background:linear-gradient(110deg,#ffab58,#ff762c 43%,#df591e);color:#101820;border:1px solid #ffc48e;box-shadow:inset 0 0 0 1px #ffae68,inset 0 -3px 0 #9d361b;font-size:clamp(19px,1.7vw,29px);min-height:clamp(51px,7vh,75px);font-style:italic}
+.command-lobby .mission-panel .hero-actions .cta::after{content:"";position:absolute;right:4px;bottom:4px;width:18%;height:45%;background:repeating-linear-gradient(135deg,transparent 0 5px,#80330e65 5px 10px);pointer-events:none}
+.command-lobby .mission-panel .hero-actions .cta:hover{background:linear-gradient(110deg,#ffc17e,#ff883d 60%,#ff7130)}
+.command-lobby .mission-panel .hero-actions .secondary{border:1px solid #607b8a;background:#0a1922;color:#e9f2f9}
+.command-lobby .mission-panel .hero-actions .secondary:hover{border-color:var(--menu-hot);color:var(--menu-hot)}
+.command-lobby .mission-panel .hero-actions button:focus-visible{outline:none;box-shadow:inset 0 0 0 2px #fff}
+@media(max-width:900px){.command-lobby .home-grid{grid-template-columns:minmax(0,1.45fr) minmax(270px,1fr)}.command-lobby .topbar{gap:12px}.command-lobby .brand{padding-right:10px}.command-lobby .topbar nav button{padding-inline:10px}.port-schematic span{display:none}.port-schematic svg{max-width:100%}}
+@media(max-width:680px){.command-lobby #launcher{width:96%;padding-block:12px}.command-lobby .topbar{height:auto;min-height:62px;flex-wrap:wrap;padding-top:8px;gap:6px}.command-lobby .brand{border:0}.command-lobby .topbar nav{order:3;width:100%;height:43px;justify-content:space-around}.command-lobby .topbar nav button{padding:0 10px;font-size:12px;flex:1}.command-lobby .home-grid{grid-template-columns:1fr;min-height:0;gap:10px}.command-lobby .home-grid .feature{min-height:clamp(320px,76vw,450px)}.command-lobby .home-grid .feature-inner{padding:18px 20px 55px}.command-lobby .home-grid .feature h1{font-size:clamp(42px,10vw,70px)}.command-lobby .home-grid .feature h1.long-title{font-size:clamp(32px,7.2vw,49px)}.command-lobby .home-grid .feature h1::after{margin-top:10px}.command-lobby .home-grid .feature p{font-size:13px;margin-top:9px}.command-lobby .home-grid .maptag{top:18px;left:20px;padding:7px 9px;gap:7px}.command-lobby .home-grid .maptag i svg{width:21px;height:21px}.command-lobby .home-grid .maptag b{font-size:17px}.command-lobby .home-grid .maptag small{font-size:7px;white-space:normal}.port-schematic{bottom:10px}.port-schematic svg{height:33px}.command-lobby .home-grid .mission-panel{padding:17px;gap:12px}.command-lobby .mission-panel .hero-actions{grid-template-columns:1fr}.command-lobby .launcher-setup .match-choice span{min-height:43px;font-size:15px}.command-lobby .mission-panel .hero-actions button{font-size:17px;min-height:46px}.command-lobby .mission-panel .hero-actions .cta{font-size:21px;min-height:54px}}
+@media(prefers-reduced-motion:reduce){.command-lobby .launcher-setup .match-choice span{transition:none}}

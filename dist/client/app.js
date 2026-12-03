@@ -16,6 +16,7 @@ const paths = {
   keys:'M2 6h20v13H2z M6 10h1m3 0h1m3 0h1m3 0h1M7 15h10',layers:'M12 3l9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5',
   network:'M9 3h6v5H9z M2 16h6v5H2z M16 16h6v5h-6z M12 8v4M5 16v-4h14v4',pin:'M12 21s7-7 7-12a7 7 0 1 0-14 0c0 5 7 12 7 12z M14 9a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   volume:'M3 10h4l5-5v14l-5-5H3z M16 9c2 2 2 4 0 6m3-9c4 3 4 9 0 12',mute:'M3 10h4l5-5v14l-5-5H3z M16 9l6 6m0-6-6 6',
+  rupture:'M12 2l3 5-3 5-3-5z M3 14l5-1 3 5-3 4-5-1z M16 13l5 1v7l-5 1-3-4z',flag:'M5 22V3m0 1c5-4 9 4 14 0v11c-5 4-9-4-14 0',extract:'M12 15V3m-5 5 5-5 5 5M4 13v7h16v-7',rank1:'M4 8l8 5 8-5M4 13l8 5 8-5',rank2:'M4 12l8-5 8 5M4 17l8-5 8 5',rank3:'M4 8l8-5 8 5M4 13l8-5 8 5M4 18l8-5 8 5',star:'M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z',bars:'M4 21v-5h3v5z M10 21V10h3v11z M16 21V4h3v17z',book:'M12 5v16M12 5C8 2 4 3 2 4v15c4-1 7-1 10 2 3-3 6-3 10-2V4c-2-1-6-2-10 1z',lock:'M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3 M12 14v3',sliders:'M3 5h18M3 12h18M3 19h18M8 2v6M16 9v6M7 16v6',target:'M12 2v4m0 12v4M2 12h4m12 0h4M19 12a7 7 0 1 1-14 0 7 7 0 0 1 14 0z M14 12a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
   shield:'M12 2l8 4v6c0 5-5 8-8 10-3-2-8-5-8-10V6z M12 6v11',bolt:'M13 2L5 14h6l-1 8 10-13h-7z',heal:'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z'
 };
 function icon(name){return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="'+(name==='playfill'?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="'+(paths[name]||paths.play)+'"/></svg>';}
@@ -113,11 +114,13 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&currentDialog){e.pr
 function btn(id,text,primary=false){return '<button class="'+(primary?'cta':'secondary')+'" id="'+id+'">'+text+'</button>';}
 function setupControls(prefix,versus=false) {
   function group(field, legend, choices) {
+    const symbols={mode:{ruptura:'rupture',controle:'flag',extracao:'extract'},teamSize:{'3':'ops','2':'ops'},botDifficulty:{easy:'rank1',normal:'rank2',hard:'rank3',expert:'star'}};
+    const titleSymbol={mode:'layers',teamSize:'ops',botDifficulty:'bars'}[field];
     const choicesHTML = choices.map(([value, label]) =>
       '<label class="match-choice"><input type="radio" data-match-field="'+field+'" name="'+prefix+'-'+field+'" value="'+value+'"'+
-      (String(setup[field]) === value ? ' checked' : '')+'><span>'+label+'</span></label>'
+      (String(setup[field]) === value ? ' checked' : '')+'><span>'+(prefix==='launcher'?icon(symbols[field][value]):'')+label+'</span></label>'
     ).join('');
-    return '<fieldset class="match-group"><legend>'+legend+'</legend><div class="match-options">'+choicesHTML+'</div></fieldset>';
+    return '<fieldset class="match-group" data-group="'+field+'"><legend>'+(prefix==='launcher'?icon(titleSymbol):'')+legend+'</legend><div class="match-options">'+choicesHTML+'</div></fieldset>';
   }
   return '<div class="match-settings">'+group('mode','Modo',Object.entries(modes).map(([id,m])=>[id,m.name]))+
     (versus?'<p class="smallnote">3v3 · 1 jogador + 2 bots em cada equipe · IA Normal.</p>':group('teamSize','Equipes',[['3','3v3'],['2','2v2']]))+(prefix==='launcher'?group('botDifficulty','Dificuldade do treino',[['easy','Fácil'],['normal','Normal'],['hard','Difícil'],['expert','Especialista']]):'')+'</div>';
@@ -130,6 +133,8 @@ function paintSetup() {
   $('modeName').textContent = mode.name.toLocaleUpperCase('pt-BR');
   $('modeTitle').classList.toggle('long-title', setup.mode === 'controle');
   $('modeMeta').textContent = mode.type;
+  $('homeScreen').dataset.mode=setup.mode;
+  $('modeSymbol').innerHTML=icon({ruptura:'target',controle:'flag',extracao:'extract'}[setup.mode]);
   $('teamMeta').textContent = setup.teamSize+' contra '+setup.teamSize;
   $('modeDescription').textContent = mode.description;
   document.querySelectorAll('[data-match-field]').forEach(input=>{
@@ -148,7 +153,7 @@ document.addEventListener('change', e=>{
   save(field,setup[field]);
   paintSetup();
 });
-$('launcherSetup').innerHTML = setupControls('launcher')+'<button type="button" class="rule-link" id="modeRules">Regras do modo <span aria-hidden="true">↗</span></button>';
+$('launcherSetup').innerHTML = setupControls('launcher')+'<button type="button" class="rule-link" id="modeRules">'+icon('book')+' Regras do modo <span aria-hidden="true">↗</span></button>';
 $('modeRules').onclick = ()=>{
   const mode = modes[setup.mode];
   dialog('rules',mode.name.toLocaleUpperCase('pt-BR'),rulesHTML(setup.mode)+'<div class="btnrow">'+btn('backToPlay','Voltar',true)+'</div>');

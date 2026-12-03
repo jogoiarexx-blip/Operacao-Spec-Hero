@@ -59,6 +59,10 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### Tactical Menu Update
+
+- Menu principal funcional redesenhado conforme o conceito aprovado: navegação angular, painéis azul-marinho, seleção laranja, ícones por modo/dificuldade, identificação da Estação Maré Alta, detalhe esquemático portuário e ações de partida. Reaproveita a arte e fontes existentes; layout responsivo e foco de teclado. Nenhuma alteração de regras, HUD de combate ou P2P.
+
 ### Core Visual Update 2
 
 - Núcleo de Ruptura com carcaça industrial, cristal energético protegido, faixas de identificação e luzes verdes, alaranjadas ou vermelhas conforme o estado da partida. Modelo permanece apoiado no piso. Extração recebe silhueta própria de cápsula energética.

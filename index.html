@@ -1,25 +1,26 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><base href="./dist/client/"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0c1019"><title>Operação Spec Hero</title><meta name="description" content="Escolha seu operador e dispute Ruptura, Controle de Setor ou Extração em equipes de dois ou três na Estação Maré Alta."><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=map01"></head>
+<html lang="pt-BR"><head><meta charset="utf-8"><base href="./dist/client/"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0c1019"><title>Operação Spec Hero</title><meta name="description" content="Escolha seu operador e dispute Ruptura, Controle de Setor ou Extração em equipes de dois ou três na Estação Maré Alta."><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=map01"><link rel="stylesheet" href="menu-tactical.css?v=1"></head>
 <body class="command-lobby">
-<header id="top"><div class="wrap topbar"><button class="brand" id="brand" aria-label="Operação Spec Hero, início"><i class="emblem"></i><span><small>OPERAÇÃO</small><b>SPEC HERO</b></span></button><nav aria-label="Menu principal"><button data-nav="play" class="active"><i data-i="play"></i>JOGAR</button><button data-nav="operators"><i data-i="ops"></i>AGENTES</button><button data-nav="arsenal"><i data-i="layers"></i>ARSENAL</button><button data-nav="controls"><i data-i="keys"></i>OPÇÕES</button></nav><div class="headright"><button id="sound" class="iconbtn" aria-label="Ativar ou desativar áudio"></button><span class="split"></span><button id="profile" class="avatar" aria-label="Alterar indicativo do jogador">S</button></div></div></header>
+<header id="top"><div class="wrap topbar"><button class="brand" id="brand" aria-label="Operação Spec Hero, início"><i class="emblem"></i><span><small>OPERAÇÃO</small><b>SPEC HERO</b></span></button><nav aria-label="Menu principal"><button data-nav="play" class="active"><i data-i="play"></i>JOGAR</button><button data-nav="operators"><i data-i="ops"></i>AGENTES</button><button data-nav="arsenal"><i data-i="layers"></i>ARSENAL</button><button data-nav="controls"><i data-i="sliders"></i>OPÇÕES</button></nav><div class="headright"><button id="sound" class="iconbtn" aria-label="Ativar ou desativar áudio"></button><span class="split"></span><button id="profile" class="avatar" aria-label="Alterar indicativo do jogador">S</button></div></div></header>
 <main class="wrap" id="launcher">
 <section id="homeScreen" aria-label="Menu principal">
 <div class="home-grid">
 <section class="feature" aria-labelledby="modeTitle">
   <div class="feature-art"></div><div class="feature-shade"></div>
-  <div class="maptag"><i data-i="pin"></i> ESTAÇÃO MARÉ ALTA</div>
-  <div class="feature-inner"><div class="mode-meta"><span><i data-i="layers"></i><b id="modeMeta">ATAQUE E DEFESA</b></span></div>
+  <div class="maptag"><i data-i="pin"></i><span><b>ESTAÇÃO MARÉ ALTA</b><small>COMPLEXO PORTUÁRIO // REATOR // OPERAÇÕES TÁTICAS</small></span></div>
+  <div class="feature-inner"><div class="mode-meta"><span><i id="modeSymbol" data-i="target"></i><b id="modeMeta">ATAQUE E DEFESA</b></span></div>
     <h1 id="modeTitle"><b id="modeName">RUPTURA</b><span>.</span></h1>
     <p id="modeDescription">Instale o Núcleo ou defenda os reatores em um confronto tático na Estação Maré Alta.</p>
   </div>
+  <div class="port-schematic" aria-hidden="true"><svg viewBox="0 0 640 86" preserveAspectRatio="xMidYMax meet"><g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"><path d="M4 76H636 M18 72V80 M70 72V80 M122 72V80 M174 72V80 M226 72V80 M278 72V80 M330 72V80 M382 72V80 M434 72V80 M486 72V80 M538 72V80 M590 72V80 M37 72V62H106V72 M115 72V53H151V72 M151 53H180V72 M190 72V62H231V72 M246 72V46H321V72 M326 72V54H351V72 M374 72V48H415V72 M418 72V39H460V72 M466 72V58H516V72 M525 72V61H593V72"/><path d="M74 62V22H81V62 M57 22H128L115 13L81 22 M79 22L115 13 M109 20V44 M107 44H111V49H107Z M161 53V16H167V53 M145 16H212L197 6L166 16 M194 15V34 M192 34H196V39H192Z M278 46V23Q283 13 305 13T332 23V46 M278 24H332 M277 34H333 M305 13V6 M347 54V31H355V54 M438 39V23H442V39 M431 23H451 M533 61V41H540V61"/></g></svg><span>MA–07 &nbsp; // &nbsp; COMPLEXO PORTUÁRIO</span></div>
 </section>
 <section class="mission-panel" aria-labelledby="missionHeading">
   <header><h2 id="missionHeading">Configurar partida</h2><b id="teamMeta">3 CONTRA 3</b></header>
   <div id="launcherSetup" class="launcher-setup"></div>
   <div class="hero-actions">
     <button id="train" class="cta"><i data-i="playfill"></i> Treino com bots</button>
-    <button id="online" class="secondary"><i data-i="network"></i> Sala privada</button>
-    <button id="versus" class="secondary" title="1 jogador e 2 bots em cada equipe"><i data-i="ops"></i> Central P2P 3v3</button>
+    <button id="online" class="secondary"><i data-i="lock"></i> Sala privada</button>
+    <button id="versus" class="secondary" title="1 jogador e 2 bots em cada equipe"><i data-i="network"></i> Central P2P 3v3</button>
   </div>
 </section>
 </div>
@@ -50,4 +51,4 @@
   </div>
   <button id="pauseBtn" class="game-pause" aria-label="Menu de partida">☰</button>
 </div>
-<div id="toast" role="status"></div><script src="vendor/three.min.js"></script><script src="vendor/GLTFLoader.js"></script><script src="vendor/SkeletonUtils.js"></script><script type="module" src="app.js?v=core02"></script></body></html>
+<div id="toast" role="status"></div><script src="vendor/three.min.js"></script><script src="vendor/GLTFLoader.js"></script><script src="vendor/SkeletonUtils.js"></script><script type="module" src="app.js?v=menu02"></script></body></html>
