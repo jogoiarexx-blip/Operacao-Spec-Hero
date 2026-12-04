@@ -1,12 +1,12 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CATWALK_NAV, STAIR_REACH, STEP_HEIGHT, walkSurface, isAirborne, itemDistance } from './world.js?v=cp04';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CATWALK_NAV, STAIR_REACH, STEP_HEIGHT, walkSurface, isAirborne, itemDistance, mapSector } from './world.js?v=cp05';
 
 // Difficulty applies symmetrically to both teams in solo training.
 // Versus stays on normal so the host cannot select a unilateral advantage.
 export const BOT_DIFFICULTIES=Object.freeze({
-  easy:Object.freeze({reaction:26,jitter:15,scan:14,burst:18,window:220,humanWindow:35,error:.045,retreat:.5}),
-  normal:Object.freeze({reaction:12,jitter:9,scan:8,burst:27,window:180,humanWindow:60,error:.018,retreat:.35}),
-  hard:Object.freeze({reaction:8,jitter:7,scan:7,burst:43,window:150,humanWindow:105,error:.013,retreat:.30}),
-  expert:Object.freeze({reaction:5,jitter:5,scan:6,burst:62,window:130,humanWindow:175,error:.009,retreat:.25})
+  easy:Object.freeze({reaction:26,jitter:15,scan:14,burst:18,window:220,humanWindow:35,error:.045,retreat:.5,memory:.24,assist:.38,reload:.23,reserve:0,ultimateGap:85}),
+  normal:Object.freeze({reaction:12,jitter:9,scan:8,burst:27,window:180,humanWindow:60,error:.018,retreat:.35,memory:.55,assist:.46,reload:.32,reserve:250,ultimateGap:115}),
+  hard:Object.freeze({reaction:8,jitter:7,scan:7,burst:43,window:150,humanWindow:105,error:.013,retreat:.30,memory:.8,assist:.52,reload:.38,reserve:350,ultimateGap:135}),
+  expert:Object.freeze({reaction:5,jitter:5,scan:6,burst:62,window:130,humanWindow:175,error:.009,retreat:.25,memory:1,assist:.58,reload:.43,reserve:450,ultimateGap:150})
 });
 export const botDifficultyOf=value=>Object.hasOwn(BOT_DIFFICULTIES,value)?value:'normal';
 const RADIUS = .36;
@@ -79,13 +79,23 @@ export function buyWeapon(s,id,weaponId,request=0){
   p.recoilPitch=0;p.combatMove=0;
   p.buyResult='Adquirida: '+w.name;return true;
 }
+const BOT_PRIMARY={duna:'fragment',risco:'carbine',iris:'arc',nexo:'arc'};
+const BOT_UPGRADE={
+  ruptura:{duna:'heavy',risco:'assault',iris:'smg',nexo:'marksman'},
+  controle:{duna:'heavy',risco:'assault',iris:'smg',nexo:'carbine'},
+  extracao:{duna:'smg',risco:'assault',iris:'smg',nexo:'carbine'}
+};
 function botPurchase(s,p){
-  const baseline={duna:'fragment',risco:'carbine',iris:'arc',nexo:'arc'}[p.hero];
-  const advanced={duna:'heavy',risco:'assault',iris:'smg',nexo:'marksman'}[p.hero];
-  if(primaryId(p)===advanced)return;
-  const preferred=['hard','expert'].includes(s.botDifficulty)&&p.credits>=WEAPONS[advanced].price?advanced:baseline;
-  if(primaryId(p)===preferred)return;
-  const id=p.credits>=WEAPONS[preferred].price?preferred:primaryId(p)==='service'&&p.credits>=WEAPONS.arc.price?'arc':null;
+  const current=primaryId(p), baseline=BOT_PRIMARY[p.hero], upgrade=BOT_UPGRADE[s.mode][p.hero];
+  if(current===upgrade)return;
+  const cfg=BOT_DIFFICULTIES[s.botDifficulty];
+  const deciding=s.mode==='ruptura'&&(s.round>=6||Math.max(...s.score)>=3);
+  const reserve=s.mode==='ruptura'&&!deciding?cfg.reserve:0;
+  const buyUpgrade=cfg.memory>=.8&&p.credits>=WEAPONS[upgrade].price+reserve;
+  if(buyUpgrade){buyWeapon(s,p.id,upgrade);return;}
+  if(current!=='service'&&WEAPONS[current].price>=WEAPONS[baseline].price)return;
+  const id=p.credits>=WEAPONS[baseline].price?baseline:
+    current==='service'&&p.credits>=WEAPONS.arc.price+reserve?'arc':null;
   if(id)buyWeapon(s,p.id,id);
 }
 function livingHero(s, p, hero) {
@@ -670,6 +680,11 @@ function applyDamage(s, damages) {
 }
 
 function endRound(s, team, reason) {
+  if(s.training){
+    const attack=squadPlan(s).teams[s.attackTeam];
+    const site=s.core?.site||attack.committed?.id;
+    if(site)attack.history.results[site]=clamp(attack.history.results[site]*.6+(team===s.attackTeam?-2:5),-4,9);
+  }
   s.score[team]++;
   for(const p of s.players)award(p,p.team===team?ECONOMY.win:ECONOMY.loss);
   s.lastWinner = team;
@@ -959,12 +974,38 @@ const squadMemory = new WeakMap();
 const alive = p=>p.alive&&p.connected;
 const leadership = {duna:0,nexo:1,iris:2,risco:3};
 const CONTACT_TICKS = 240;
+const personalities={
+  duna:{retreat:-.05,spacing:2.8,cover:1.4,aid:5},
+  risco:{retreat:-.08,spacing:5.5,cover:.5,aid:0},
+  iris:{retreat:.08,spacing:3.5,cover:1.1,aid:10},
+  nexo:{retreat:0,spacing:4.4,cover:.9,aid:3}
+};
+function makeHistory(){
+  return {routes:[new Map(),new Map()],results:{A:0,B:0}};
+}
+function traffic(history,phase,site,tick){
+  const keys=site.id==='A'?['quay','reactor-a']:['energy','reactor-b'];
+  return keys.reduce((n,key)=>{
+    const entry=history.routes[phase].get(key);
+    return n+(entry?entry.value*2**(-(tick-entry.tick)/5400):0);
+  },0);
+}
+function siteRisk(history,site,tick){
+  return history.results[site.id]+Math.min(7,traffic(history,0,site,tick)*1.25);
+}
 function squadPlan(s){
   let plan=squadMemory.get(s);
   if(!plan||plan.round!==s.round){
-    plan={round:s.round,steps:new Map(),teams:[0,1].map(()=>({
-      site:SITES[(s.round-1)%2],nextSite:0,refresh:0,tasks:new Map(),contacts:new Map()
-    }))};
+    const previous=plan;
+    const cfg=BOT_DIFFICULTIES[s.botDifficulty];
+    plan={round:s.round,steps:new Map(),teams:[0,1].map(index=>{
+      const history=previous?.teams[index].history||makeHistory();
+      const standard=SITES[(s.round-1)%2], alternate=SITES[1-(s.round-1)%2];
+      const site=(siteRisk(history,standard,s.tick)-siteRisk(history,alternate,s.tick))*cfg.memory>1.8
+        ?alternate:standard;
+      return {site,history,observations:new Map(),nextSite:0,refresh:0,tasks:new Map(),contacts:new Map(),
+        lastUltimate:-Infinity};
+    })};
     squadMemory.set(s,plan);
   }
   return plan;
@@ -985,13 +1026,21 @@ function recordFootstep(s,p,oldX,oldZ){
 }
 function reportContact(s,p,target){
   if(target.kind==='hologram')return;
-  const contacts=squadPlan(s).teams[p.team].contacts;
-  contacts.set(target.id,{x:target.x,y:target.y,z:target.z,tick:s.tick});
+  const team=squadPlan(s).teams[p.team], sector=mapSector(target)?.id;
+  team.contacts.set(target.id,{x:target.x,y:target.y,z:target.z,tick:s.tick});
+  const previous=team.observations.get(target.id);
+  if(!sector||previous?.sector===sector||s.tick-(previous?.tick??-Infinity)<30)return;
+  team.observations.set(target.id,{sector,tick:s.tick});
+  // Keep observations of attackers and defenders separate across the side swap.
+  const route=team.history.routes[p.team===s.attackTeam?0:1], entry=route.get(sector);
+  const retained=entry?entry.value*2**(-(s.tick-entry.tick)/5400):0;
+  route.set(sector,{value:Math.min(10,retained+1),tick:s.tick});
 }
 function chooseSquadSite(s,carrier,team,contacts){
   if(s.tick<team.nextSite||s.interact?.kind==='plant'||s.timeLeft<15)return;
   team.nextSite=s.tick+150;
-  const cost=site=>distance(carrier,site)+distance(team.leader,site)*.15+
+  const cfg=BOT_DIFFICULTIES[s.botDifficulty];
+  const cost=site=>distance(carrier,site)+distance(team.leader,site)*.15+cfg.memory*siteRisk(team.history,site,s.tick)+
     contacts.reduce((n,c)=>n+Math.max(0,18-distance(c,site))*1.3,0);
   const alt=SITES.find(site=>site!==team.site);
   if(distance(carrier,team.site)>5&&cost(alt)+9<cost(team.site))team.site=alt;
@@ -1005,6 +1054,7 @@ function coordinateSquad(s,p,plan,carrier){
   team.bots=bots;
   team.leader=bots.reduce((best,a)=>!best||leadership[a.hero]<leadership[best.hero]?a:best,null);
   const tasks=team.tasks, previousDefuser=team.defuser;
+  const cfg=BOT_DIFFICULTIES[s.botDifficulty];
   tasks.clear();team.defuser=null;
   for(const [id,c] of team.contacts)if(s.tick-c.tick>=CONTACT_TICKS)team.contacts.delete(id);
   const contacts=[...team.contacts.values()];
@@ -1040,14 +1090,21 @@ function coordinateSquad(s,p,plan,carrier){
       tasks.set(previousDefuser.id,{role:'defuser',target:s.core});
     }else team.defuser=choose('defuser',s.core);
   }else if(s.phase==='live'&&attacking){
-    if(carrier?.bot)chooseSquadSite(s,carrier,team,contacts);
+    if(carrier?.bot){
+      chooseSquadSite(s,carrier,team,contacts);
+      if(distance(carrier,team.site)<12)team.committed=team.site;
+    }
     if(!carrier)choose('collector',s.core);
     else choose('escort',carrier,a=>a.hero==='duna'?7:a.hero==='iris'?4:0);
     choose('flank',team.site,a=>a.hero==='risco'?7:a.hero==='nexo'?3:0);
   }else if(s.phase==='live'){
     const numbers=SITES.map(site=>contacts.filter(c=>distance(c,site)<10).length);
-    const response=numbers[0]>numbers[1]?0:1;
-    if(numbers[response]>=2&&bots.length>=2){
+    const liveResponse=numbers[0]>numbers[1]?0:1;
+    const weights=SITES.map(site=>traffic(team.history,1,site,s.tick));
+    const learned=weights[0]>weights[1]?0:1;
+    const remembered=numbers[liveResponse]<2&&bots.length>=3&&Math.abs(weights[0]-weights[1])*cfg.memory>2.4;
+    const response=remembered?learned:liveResponse;
+    if((numbers[response]>=2||remembered)&&bots.length>=2){
       choose('guard',SITES[1-response],a=>a.hero==='duna'?3:0);
       if(bots.length>=3)choose('guard',SITES[response]);
       choose('rotate',SITES[response],a=>a.hero==='risco'||a.hero==='nexo'?4:0);
@@ -1055,6 +1112,27 @@ function coordinateSquad(s,p,plan,carrier){
     for(const site of SITES)if(![...tasks.values()].some(task=>task.target===site)){
       choose('guard',site,a=>a.hero==='duna'?3:0);
     }
+  }
+  // Keep the operator assigned to the objective. A free bot can answer a
+  // teammate's ping or get between a known threat and a wounded ally.
+  const free=a=>[undefined,'flank','screen','intercept'].includes(tasks.get(a.id)?.role);
+  const mark=s.effects.findLast(e=>e.kind==='ping'&&e.team===p.team&&
+    s.players.some(a=>a.id===e.owner&&!a.bot&&alive(a)));
+  if(mark){
+    const responder=bots.filter(a=>{
+      if(distance(a,mark)>=15)return false;
+      const task=tasks.get(a.id);
+      return free(a)||(['guard','holder'].includes(task?.role)&&distance(task.target,mark)<6);
+    })
+      .sort((a,b)=>distance(a,mark)-distance(b,mark))[0];
+    if(responder)tasks.set(responder.id,{role:'ping',target:mark,normal:tasks.get(responder.id)});
+  }
+  const injured=s.players.filter(a=>a.team===p.team&&alive(a)&&a.hp/HEROES[a.hero].hp<cfg.assist)
+    .sort((a,b)=>a.hp/HEROES[a.hero].hp-b.hp/HEROES[b.hero].hp)[0];
+  if(injured&&contacts.some(c=>distance(c,injured)<14)){
+    const helper=bots.filter(a=>a!==injured&&free(a)&&distance(a,injured)<12)
+      .sort((a,b)=>(distance(a,injured)-personalities[a.hero].aid)-(distance(b,injured)-personalities[b.hero].aid))[0];
+    if(helper)tasks.set(helper.id,{role:'aid',target:injured,normal:tasks.get(helper.id)});
   }
   return team;
 }
@@ -1099,7 +1177,7 @@ function botCover(p,foe,solids){
   for(const angle of [0,.7,-.7,1.4,-1.4]){
     const d=direction(yaw+angle),c={x:p.x+d.x*3,z:p.z+d.z*3,y:p.y};
     if(!open(c.x,c.z,solids,.5)||!clearWalk(p,c,solids))continue;
-    const score=(!visible(c,foe,solids)?10:0)+distance(c,foe)*.1-Math.abs(angle);
+    const score=(!visible(c,foe,solids)?10*personalities[p.hero].cover:0)+distance(c,foe)*.1-Math.abs(angle);
     if(score>bestScore){best=c;bestScore=score;}
   }
   return best;
@@ -1112,7 +1190,7 @@ function botInput(s, p) {
   if(!m){m={seed:botSeed(p.id),scan:0,foe:null,react:0,navAt:0};botMemory.set(p,m);}
   const plan=squadPlan(s);
   const cfg=BOT_DIFFICULTIES[botDifficultyOf(s.botDifficulty)];
-  const style=p.hero==='iris'?'support':p.hero==='duna'?'guardian':p.hero==='risco'?'flanker':'scout';
+  const personality=personalities[p.hero];
   const solids=obstacles(s);
   if(s.tick>=m.scan){
     const old=m.foe;
@@ -1139,7 +1217,9 @@ function botInput(s, p) {
   }
   const foe=m.foe;
   const carrier=s.players.find(a=>a.id===(s.core||s.capsule)?.carrier);
-  const team=coordinateSquad(s,p,plan,carrier), task=team.tasks.get(p.id);
+  const team=coordinateSquad(s,p,plan,carrier), assignment=team.tasks.get(p.id);
+  const supportOrder=assignment?.role==='ping'||assignment?.role==='aid';
+  const task=supportOrder?assignment.normal:assignment;
   const role=task?.role, site=team.site;
   const i={yaw:p.yaw,pitch:0,moveX:0,moveZ:0};
   let dest;
@@ -1178,23 +1258,22 @@ function botInput(s, p) {
       dest=m.heard;
   }
   const critical=carrier===p||role==='collector'||role==='defuser';
-  const low=p.hp<HEROES[p.hero].hp*clamp(cfg.retreat+(style==='support'?.08:style==='guardian'?-.05:0),.15,.65);
-  // Human pings are team orders within the current objective area, not global overrides.
-  // Preserve the carrier, plant/defuse interactions, and extraction deliveries.
-  if(!critical&&!i.interact&&!foe){
-    const mark=s.effects.filter(e=>e.kind==='ping'&&e.team===p.team&&s.players.some(a=>a.id===e.owner&&!a.bot&&a.connected&&a.alive))
-      .sort((a,b)=>b.id-a.id)[0];
-    if(mark&&distance(mark,dest)<12){
-      const y=walkSurface(mark.x,mark.z,mark.y+.08);
-      if(volumeOpen(mark.x,y,mark.z,solids,.5,1.8))dest={x:mark.x,y,z:mark.z};
-    }
+  const low=p.hp<HEROES[p.hero].hp*clamp(cfg.retreat+personality.retreat,.15,.65);
+  if(assignment?.role==='ping'&&!critical&&!i.interact&&!foe){
+    const mark=assignment.target,y=walkSurface(mark.x,mark.z,mark.y+.08);
+    if(volumeOpen(mark.x,y,mark.z,solids,.5,1.8))dest={x:mark.x,y,z:mark.z};
+  }else if(assignment?.role==='aid'&&alive(assignment.target)&&!i.interact){
+    const ally=assignment.target, known=[...team.contacts.values()].find(c=>distance(c,ally)<14);
+    const heading=known?toward(ally,known):p.yaw;
+    dest=supportPosition(ally,slot,solids,p.hero==='iris'?heading+Math.PI:heading,personality.spacing);
   }
-  if(!i.interact&&(!critical||role==='carrier')&&foe&&low){
+  const empty=!p.ammo&&(p.weaponId==='service'||p.slot===2||!p.sidearmAmmo);
+  if(!i.interact&&(!critical||role==='carrier')&&foe&&(low||empty)){
     if(s.tick>=(m.coverAt||0)){m.cover=botCover(p,foe,solids);m.coverAt=s.tick+40;}
     if(m.cover)dest=m.cover;
   }else m.cover=null;
   // The attacking flanker can use the high crossing when the objective is ahead.
-  if(role==='flank'&&!i.interact&&!foe&&s.phase==='live'&&s.mode==='ruptura'){
+  if(!supportOrder&&role==='flank'&&!i.interact&&!foe&&s.phase==='live'&&s.mode==='ruptura'){
     if(p.y>2.5&&p.z<CATWALK.z+.65)m.crossed=true;
     if(!m.crossed&&p.z>=CATWALK.z-.5&&Math.abs(p.x)<7)dest=CATWALK;
     else if(!m.flanked&&s.timeLeft>28&&p.z>6&&carrier?.team===p.team&&distance(carrier,site)>17){
@@ -1235,7 +1314,9 @@ function botInput(s, p) {
     i.yaw=toward(p,m.heard);
     if(i.moveZ){i.moveZ=Math.cos(heading-i.yaw);i.moveX=-Math.sin(heading-i.yaw);}
   }
-  i.reload=!i.interact&&(!p.ammo||(!foe&&p.ammo<=Math.floor(weapon.ammo*.35)));
+  const heardThreat=m.heard&&s.tick-m.heard.tick<68&&distance(p,m.heard)<12;
+  i.reload=!i.interact&&(!p.ammo||(!foe&&!heardThreat&&p.ammo<=Math.floor(weapon.ammo*cfg.reload)));
+  if(i.reload)i.fire=i.aim=false;
   // Higher-difficulty bots use the existing movement rules, never special speed.
   if(['hard','expert'].includes(s.botDifficulty)&&!i.interact){
     i.sprint=!foe&&!i.reload&&i.moveZ>.7&&distance(p,dest)>9&&p.stamina>35;
@@ -1249,15 +1330,18 @@ function botInput(s, p) {
     if(i.slot){i.fire=false;i.reload=false;i.aim=false;}
   }
   if(!i.interact){
+    let emergency=false;
     const allies=s.players.filter(a=>a.alive&&a.connected&&a.team===p.team);
     const injured=allies.some(a=>a!==p&&a.hp<HEROES[a.hero].hp*.78&&distance(p,a)<=13&&visible(p,a,solids));
     const closeAlly=allies.some(a=>a!==p&&distance(p,a)<7);
     if(p.hero==='iris'){
       i.skill1=injured&&!p.cd1;
       i.skill2=!!foe&&closeAlly&&!p.cd2&&low;
-      i.ultimate=p.charge>=100&&allies.some(a=>distance(a,p)<6&&a.hp<HEROES[a.hero].hp*.55);
+      const nearHurt=allies.filter(a=>distance(a,p)<6&&a.hp<HEROES[a.hero].hp*.55);
+      emergency=nearHurt.length>=2||nearHurt.some(a=>a.hp<HEROES[a.hero].hp*.26);
+      i.ultimate=p.charge>=100&&nearHurt.length>0;
     }else if(p.hero==='duna'){
-      const protect=role==='escort'||s.phase==='armed'&&!attacking&&role!=='defuser';
+      const protect=role==='escort'||assignment?.role==='aid'||s.phase==='armed'&&!attacking&&role!=='defuser';
       i.skill1=!!foe&&distance(p,foe)<14&&(low||protect)&&!p.cd1&&!critical;
       if(i.skill1){i.yaw=toward(p,foe);i.moveX=i.moveZ=0;}
       i.ultimate=!i.skill1&&p.charge>=100&&!!i.fire&&!critical;
@@ -1268,6 +1352,7 @@ function botInput(s, p) {
       i.skill1=!!foe&&distance(p,foe)<=14&&!p.cd1;
       i.ultimate=p.charge>=100&&closeAlly&&!!foe;
     }
+    if(!emergency&&s.tick-team.lastUltimate<cfg.ultimateGap)i.ultimate=false;
   }
   return i;
 }
@@ -1330,7 +1415,11 @@ export function step(s, inputs = {}, dt = 1 / 60) {
     p.recoilPitch=Math.max(0,(p.recoilPitch||0)-combatOf(p).settle*dt);
     if (i.skill1 && !p.pressed.skill1) ability(s,p,1,i);
     if (i.skill2 && !p.pressed.skill2) ability(s,p,2,i);
-    if(i.ultimate && !p.pressed.ultimate)ultimate(s,p);
+    if(i.ultimate&&!p.pressed.ultimate){
+      const charge=p.charge;
+      ultimate(s,p);
+      if(s.training&&p.charge<charge)squadPlan(s).teams[p.team].lastUltimate=s.tick;
+    }
     if (i.reload && !p.slideLeft && !p.reloadLeft && !p.burst && p.ammo < weaponOf(p).ammo)
       p.reloadLeft = weaponOf(p).reload;
     p.aim=!p.reloadLeft && !p.slideLeft && p.sprintBlend<=.25 && i.aim===true;

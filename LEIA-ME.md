@@ -61,6 +61,10 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### V0.5 CP05 — Bots V5
+
+- Os bots adaptam os objetivos com base nas rotas observadas e nos desfechos das rodadas. Atendem marcações locais, apoiam feridos e alternam recargas e ultimates conforme a situação. A compra considera o modo, o agente e a reserva de créditos. [Relatório do CP05](docs/CP05_Bots.md).
+
 ### V0.5 CP04 — Bots V4
 
 - Os bots dividem escolta, flanco, defesa, rotação e desarme conforme a situação. A equipe compartilha a última posição observada dos rivais, e os disparos exigem linha de visão.

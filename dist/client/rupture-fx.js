@@ -1,4 +1,4 @@
-import { CORE_BLAST } from './world.js?v=cp04';
+import { CORE_BLAST } from './world.js?v=cp05';
 
 export const BLAST_BUDGET = Object.freeze({ baixo: 20, medio: 45, alto: 78, ultra: 112 });
 const MAX = BLAST_BUDGET.ultra;

@@ -1,14 +1,14 @@
-import { Game } from './game.js?v=cp04';
-import { botDifficultyOf } from './sim.js?v=cp04';
-import { IRIS_MOTIONS, hasOperatorModel, mountOperatorPreview } from './iris-model.js?v=cp04';
+import { Game } from './game.js?v=cp05';
+import { botDifficultyOf } from './sim.js?v=cp05';
+import { IRIS_MOTIONS, hasOperatorModel, mountOperatorPreview } from './iris-model.js?v=cp05';
 let closeOperatorPreview=null;
 import { weaponArt } from './weapon-art.js?v=combat02';
 import { RoomNet } from './net.js?v=versus01';
 import { DirectVersus } from './direct-versus.js?v=3';
 import { ShortVersus, normalizeCode } from './short-versus.js?v=1';
 import { readSocial,saveSocial,rememberOpponent,inviteLink,unpackInvite,roomLabel } from './p2p-social.js?v=1';
-import { HEROES, WEAPONS, combatOf } from './world.js?v=cp04';
-import { QUALITY, qualityOf } from './look.js?v=cp04';
+import { HEROES, WEAPONS, combatOf } from './world.js?v=cp05';
+import { QUALITY, qualityOf } from './look.js?v=cp05';
 
 const $ = id => document.getElementById(id);
 const paths = {

@@ -160,3 +160,136 @@ test('o reconhecimento de Nexo só marca rivais observados e compartilha o sinal
   assert.equal(publicState(front,0).effects.some(e=>e.kind==='ping'),false);
   assert.equal(back.effects.some(e=>e.kind==='ping'),false);
 });
+
+function finishDefense(state,site){
+  const guard=state.players.find(p=>p.id==='guard');
+  put(guard,site==='A'?-15:15,-22);
+  state.phase='armed';state.timeLeft=35;
+  state.core={x:guard.x,z:guard.z,site,carrier:null};
+  for(let j=0;j<302&&state.phase==='armed';j++)step(state,{guard:{interact:true}});
+  assert.equal(state.reason,'Núcleo neutralizado');
+  step(state,{},state.timeLeft);
+  assert.equal(state.phase,'prep');
+}
+
+test('o ataque aprende com desarmes de rodadas anteriores e troca o reator escolhido',()=>{
+  const pick=failed=>{
+    const state=practice([
+      {id:'attack',team:0,hero:'risco',bot:true},{id:'guard',team:1,hero:'iris'}
+    ],{teamSize:2,botDifficulty:'expert'});
+    const attacker=state.players.find(p=>p.id==='attack');
+    for(const p of state.players)if(p.id!=='guard'&&p!==attacker)p.connected=false;
+    finishDefense(state,failed);
+    step(state,{},state.timeLeft);
+    finishDefense(state,failed);
+    step(state,{},state.timeLeft);
+    state.players.find(p=>p.id==='guard').connected=false;
+    put(attacker,0,11);
+    state.core.carrier=attacker.id;
+    for(let j=0;j<1400&&state.phase==='live';j++)step(state);
+    assert.equal(state.phase,'armed');
+    return state.core.site;
+  };
+  assert.equal(pick('A'),'B');
+  assert.equal(pick('B'),'A');
+});
+
+test('em Ruptura a equipe preserva reserva quando a melhoria cabe apenas no limite',()=>{
+  const state=practice([
+    {id:'duna',team:0,hero:'duna',bot:true},{id:'guard',team:1,hero:'iris'}
+  ],{teamSize:2,botDifficulty:'expert'});
+  const duna=state.players.find(p=>p.id==='duna');
+  for(const p of state.players)if(p.id!=='guard'&&p!==duna)p.connected=false;
+  duna.credits=2150;
+  finishDefense(state,'A');
+  assert.equal(duna.weaponId,'fragment');
+  assert.equal(duna.credits,3150);
+  step(state,{},state.timeLeft);
+  finishDefense(state,'A');
+  assert.equal(duna.weaponId,'heavy');
+  assert.equal(duna.credits,1050);
+});
+
+test('ultimates de aliados são escalonadas e a cura urgente pode furar a espera',()=>{
+  const encounter=(hp)=>{
+    const state=practice([
+      {id:'nexo',team:0,hero:'nexo'},
+      {id:'iris',team:0,hero:'iris',bot:true}
+    ],{teamSize:2});
+    for(const p of state.players)if(p.team===1)p.connected=false;
+    const [nexo,iris]=state.players;
+    put(nexo,-12,29);put(iris,-11,30);
+    Object.assign(nexo,{charge:100,hp});
+    Object.assign(iris,{charge:100,cd1:12});
+    state.core.carrier=nexo.id;
+    step(state,{nexo:{ultimate:true}});
+    return {state,iris};
+  };
+  const standard=encounter(100);
+  assert.equal(standard.iris.ultimateUsed,false);
+  run(standard.state,BOT_DIFFICULTIES.normal.ultimateGap+8);
+  assert.equal(standard.iris.ultimateUsed,true);
+  const urgent=encounter(35);
+  assert.equal(urgent.iris.ultimateUsed,true);
+});
+
+test('a marcação de um humano desloca o flanqueador e preserva a escolta',()=>{
+  const scenario=ping=>{
+    const state=practice([
+      {id:'lead',team:0,hero:'iris'},
+      {id:'flank',team:0,hero:'risco',bot:true},
+      {id:'escort',team:0,hero:'duna',bot:true}
+    ]);
+    for(const p of state.players)if(p.team===1)p.connected=false;
+    const [lead,flank,escort]=state.players;
+    put(lead,-10,24);put(flank,-9,24);put(escort,-10,26);
+    state.core.carrier=lead.id;
+    const mark={id:77,kind:'ping',team:0,owner:lead.id,x:-16,y:.1,z:25,ttl:4};
+    if(ping)state.effects.push(mark);
+    run(state,100);
+    return {flank:Math.hypot(flank.x-mark.x,flank.z-mark.z),escort:Math.hypot(escort.x-lead.x,escort.z-lead.z)};
+  };
+  const ordered=scenario(true), defaultPath=scenario(false);
+  assert.ok(ordered.flank<defaultPath.flank-2);
+  assert.ok(ordered.escort<4);
+});
+
+test('dificuldade muda preparo de munição, ajuda e peso da memória',()=>{
+  const levels=Object.values(BOT_DIFFICULTIES);
+  for(const key of ['memory','assist','reload','ultimateGap']){
+    assert.ok(levels.every((cfg,i)=>i===0||cfg[key]>levels[i-1][key]));
+  }
+});
+
+test('Especialista prepara o carregador mais cedo quando a rota está tranquila',()=>{
+  const reload=botDifficulty=>{
+    const state=practice([{id:'operator',team:0,hero:'iris',bot:true}],{teamSize:2,botDifficulty});
+    const bot=state.players.find(p=>p.id==='operator');
+    for(const p of state.players)if(p!==bot)p.connected=false;
+    put(bot,-11,23);
+    Object.assign(bot,{weaponId:'service',ammo:4,reloadLeft:0});
+    step(state);
+    return bot.reloadLeft;
+  };
+  assert.equal(reload('easy'),0);
+  assert.ok(reload('expert')>0);
+});
+
+test('Íris recua para trás de um portador ferido quando a equipe conhece a ameaça',()=>{
+  function position(hp){
+    const state=practice([
+      {id:'lead',team:0,hero:'risco'},
+      {id:'iris',team:0,hero:'iris',bot:true},
+      {id:'duna',team:0,hero:'duna',bot:true},
+      {id:'rival',team:1,hero:'nexo'}
+    ]);
+    const [lead,iris,duna,rival]=state.players;
+    for(const p of state.players.slice(4))p.connected=false;
+    put(lead,-1,40);put(iris,-3,46);put(duna,1,44);put(rival,0,34);
+    lead.hp=hp;iris.cd1=12;state.core.carrier=lead.id;
+    run(state,80);
+    return iris.z-lead.z;
+  }
+  assert.ok(position(65)>1);
+  assert.ok(position(210)<0);
+});

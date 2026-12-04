@@ -120,6 +120,8 @@ A abordagem segue o GDD. Hospedar a simulação no navegador de um jogador reduz
 
 **Bots V4 (CP04).** O anfitrião elege um líder por equipe e distribui as funções por modo, com escolha de escolta, reforço e neutralização. Os contatos são registros temporários de posição, obtidos por visão ou som. Uma nova consulta de visibilidade antecede o disparo. A navegação evita escudos ativos, e o plano de esquadrão fica no anfitrião. [Validação da coordenação](CP04_Bots.md).
 
+**Bots V5 (CP05).** A memória tática guarda observações de setores e resultados de tentativas em A e B durante a partida, com distinção entre os lados. Diferenças de personalidade, economia, intervalo de ultimates e resposta de apoio mudam as decisões do anfitrião. [Resultados e cenários de validação](CP05_Bots.md).
+
 ### 7. Estado e protocolo propostos
 
 **Identidade.** A sala contém ID, host, modo, tamanho das equipes, vagas e prontidão. A partida contém ID, revisão das regras, tick do host, fase, prazo, times, jogadores, estado do objetivo e placar. Ruptura inclui número e lado da rodada. Cada jogador tem ID estável no retorno, time, herói, posição, vida, munição, recargas e estado de presença. O host deriva o emissor pelo vínculo autenticado da sessão. Reconectar exige uma credencial individual temporária distinta do convite.
