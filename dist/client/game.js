@@ -782,7 +782,7 @@ export class Game {
     else if (phase==='prep') {
       const mission=mode==='controle'?'Ocupe a zona ativa':mode==='extracao'?'Traga a cápsula à sua base':attack?'Instale o Núcleo em A ou B':'Defenda os reatores A e B';
       interaction='<strong>PREPARAÇÃO</strong> · '+mission;
-      const available=HERO_KEYS.map((hero,i)=>s.players.some(a=>a.id!==me.id && a.team===me.team && a.hero===hero && !(s.format==='versus'&&a.bot))?null:(i+1)+' '+HEROES[hero].name).filter(Boolean);
+      const available=HERO_KEYS.map((hero,i)=>hero===me.hero||s.players.some(a=>a.id!==me.id && a.team===me.team && a.hero===hero && !(s.format==='versus'&&a.bot))?null:(i+1)+' '+HEROES[hero].name).filter(Boolean);
       if(available.length>1)brief='Trocar operador · '+available.join(' · ');
     } else if (mode==='controle') {
       const zone=s.control;

@@ -9,10 +9,11 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent / "dist/client/assets"
 TEXTURES = {
-    "normal": ("normal.webp", {"lossless": True}),
-    "texture_0": ("basecolor.webp", {"quality": 94}),
-    "texture_0_metallic_roughness": ("metallic_roughness.webp", {"lossless": True}),
+    "normal": ("normal.webp", {"quality": 92}),
+    "texture_0": ("basecolor.webp", {"quality": 90}),
+    "texture_0_metallic_roughness": ("metallic_roughness.webp", {"quality": 92}),
 }
+MAX_TEXTURE_SIZE = 1024
 
 
 def main():
@@ -44,6 +45,8 @@ def main():
         view = views[image.pop("bufferView")]
         offset = start + view.get("byteOffset", 0)
         pixels = Image.open(BytesIO(source[offset:offset + view["byteLength"]]))
+        if max(pixels.size) > MAX_TEXTURE_SIZE:
+            pixels.thumbnail((MAX_TEXTURE_SIZE, MAX_TEXTURE_SIZE), Image.Resampling.LANCZOS)
         filename, settings = TEXTURES[image["name"]]
         pixels.save(out / filename, format="WEBP", method=5, **settings)
         image.update(uri=filename, mimeType="image/webp")

@@ -781,7 +781,7 @@ function paintPlate(plate,p,ally,max){
 export class Arena {
   constructor(canvas,{quality='alto'}={}) {
     this.qualityKey=qualityOf(quality);this.canvas=canvas;this.clock=0;this.defaults=new Map();this.gears=new Map();this.notices=new Map();this.players=new Map();this.fx=new Map();this.weapons=new Map();this.actorCache=new Map();
-    this.siteSigns=[];this.objectiveSigns=new Map();this.dynamic=1;this.frames=[];this.lastAdjust=0;this.seen=new Map();
+    this.siteSigns=[];this.objectiveSigns=new Map();this.dynamic=1;this.frames=[];this.lastAdjust=0;this.seen=new Map();this.drawSize=new T.Vector2();
     const antialias=QUALITY[this.qualityKey].msaa>0;
     let context;
     try { context=T && (canvas.getContext('webgl2',{antialias,alpha:false,powerPreference:'high-performance'}) || canvas.getContext('webgl',{antialias,alpha:false})); } catch {}
@@ -1283,7 +1283,7 @@ export class Arena {
     this.sparks.update(dt);
     this.water.material.uniforms.time.value=this.clock;
     const gl=this.renderer,post=QUALITY[this.qualityKey].bloom&&this.post;
-    if(post){const size=gl.getDrawingBufferSize(new T.Vector2());post.setSize(size.x,size.y);}
+    if(post){const size=gl.getDrawingBufferSize(this.drawSize);post.setSize(size.x,size.y);}
     gl.setRenderTarget(post?post.scene:null);
     gl.clear();gl.render(this.scene,this.camera);gl.clearDepth();if(model!=='marksman'||ads<.85)gl.render(this.weaponScene,this.weaponCamera);
     if(post){

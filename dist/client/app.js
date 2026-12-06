@@ -22,9 +22,15 @@ const paths = {
 function icon(name){return '<svg viewBox="0 0 24 24" aria-hidden="true" fill="'+(name==='playfill'?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="'+(paths[name]||paths.play)+'"/></svg>';}
 document.querySelectorAll('[data-i]').forEach(el=>el.innerHTML=icon(el.dataset.i));
 const roles = {
-  duna:{role:'Vanguarda',icon:'shield',tint:'#30251f',accent:'#ffc382',skills:['Cria uma placa de cobertura por 4 segundos.','Avança rapidamente na direção da mira.']},
-  risco:{role:'Ofensiva',icon:'bolt',tint:'#172b2a',accent:'#bcff76',skills:['Impulso lateral para sair da linha de tiro.','Projeta um holograma que desaparece após 3 segundos.']},
-  iris:{role:'Suporte',icon:'heal',tint:'#292439',accent:'#d1acfd',skills:['Cura um aliado em linha de visão.','Cria uma área que acelera os aliados.']},
+  duna:{role:'Vanguarda',icon:'shield',tint:'#30251f',accent:'#ffc382',
+    skills:['Cria uma placa de cobertura por 4 segundos.','Avança rapidamente na direção da mira.'],
+    ultimate:'Levanta duas placas de cobertura destrutíveis por 6 s.'},
+  risco:{role:'Ofensiva',icon:'bolt',tint:'#172b2a',accent:'#bcff76',
+    skills:['Impulso lateral para sair da linha de tiro.','Projeta um holograma que desaparece após 3 segundos.'],
+    ultimate:'Com um Prisma ativo, dispara uma rajada de 3 tiros no rival visível mais próximo.'},
+  iris:{role:'Suporte',icon:'heal',tint:'#292439',accent:'#d1acfd',
+    skills:['Cura um aliado em linha de visão.','Cria uma área que acelera os aliados.'],
+    ultimate:'Emite três pulsos em 4 s que curam 70 PV dos aliados a até 7 m.'},
   nexo:{role:'Reconhecimento',icon:'pin',tint:'#182d3a',accent:'#76daff',
     skills:['Marca por 3 s a posição dos rivais visíveis em até 14 m.','Avança 2,8 m na direção da mira, respeitando a cobertura.'],
     ultimate:'Acelera aliados em até 7,5 m por 7 s.'}
@@ -193,7 +199,7 @@ function openDeployment(){
  hide();
  if(!deployment)deployment={mode:setup.mode,teamSize:setup.teamSize,botDifficulty:setup.botDifficulty,previousHero:hero};
  $('homeScreen').hidden=true;$('deploymentScreen').hidden=false;
- $('deploymentMeta').textContent=modes[deployment.mode].name.toUpperCase()+' · '+deployment.teamSize+'v'+deployment.teamSize+' · ESTAÇÃO MARÉ ALTA';
+ $('deploymentMeta').textContent=modes[deployment.mode].name.toUpperCase()+' · '+deployment.teamSize+'v'+deployment.teamSize+' · ESTAÇÃO MARÉ ALTA';
  paintCards();paintSelected();window.scrollTo({top:0,behavior:'auto'});
  $('deploymentTitle').focus({preventScroll:true});
 }
