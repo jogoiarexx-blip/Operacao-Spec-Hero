@@ -39,27 +39,29 @@ export const HEROES = {
 };
 
 
-export const ECONOMY = Object.freeze({start:1200,cap:9000,kill:300,win:1400,loss:1000,objective:300});
+export const ECONOMY = Object.freeze({start:1200,cap:9000,kill:300,win:1400,loss:1000,lossStep:200,lossCap:600,objective:300});
 export const WEAPONS = Object.freeze({
   service: Object.freeze({name:'Pistola de serviço',price:0,category:'Pistola',model:'iris',ammo:12,damage:24,cadence:.35,reload:1.35,crit:1.6,range:45,pellets:1,burst:1}),
-  arc: Object.freeze({name:'Pistola de arco',price:500,category:'Pistola',model:'iris',ammo:16,damage:41,cadence:.23,reload:1.4,crit:1.75,range:65,pellets:1,burst:1}),
-  fragment: Object.freeze({name:'Conversor de fragmentos',price:900,category:'Escopeta',model:'duna',ammo:12,damage:18,cadence:.39,reload:1.65,crit:1.5,range:16,pellets:5,burst:1}),
-  carbine: Object.freeze({name:'Carabina de rajadas',price:1600,category:'Carabina',model:'risco',ammo:27,damage:30,cadence:.34,reload:1.55,crit:1.75,range:65,pellets:1,burst:3}),
-  smg:Object.freeze({"name":"Pulso V9","price":1100,"category":"Submetralhadora","model":"risco","ammo":32,"damage":22,"cadence":0.105,"reload":1.45,"crit":1.5,"range":32,"pellets":1,"burst":1}),
-  assault:Object.freeze({"name":"Sentinela AR","price":2300,"category":"Rifle automático","model":"risco","ammo":30,"damage":34,"cadence":0.16,"reload":1.85,"crit":1.65,"range":65,"pellets":1,"burst":1}),
-  marksman:Object.freeze({"name":"Horizonte","price":2900,"category":"Rifle de precisão","model":"risco","ammo":5,"damage":110,"cadence":1.1,"reload":2.35,"crit":2,"range":100,"pellets":1,"burst":1}),
-  heavy:Object.freeze({"name":"Titã","price":3100,"category":"Metralhadora pesada","model":"duna","ammo":64,"damage":26,"cadence":0.125,"reload":3.1,"crit":1.45,"range":55,"pellets":1,"burst":1})
+  arc: Object.freeze({name:'Pistola de arco',price:650,category:'Pistola',model:'iris',ammo:16,damage:38,cadence:.23,reload:1.4,crit:1.75,range:65,pellets:1,burst:1}),
+  fragment: Object.freeze({name:'Conversor de fragmentos',price:950,category:'Escopeta',model:'duna',ammo:12,damage:19,cadence:.39,reload:1.65,crit:1.5,range:16,pellets:5,burst:1}),
+  carbine: Object.freeze({name:'Carabina de rajadas',price:1500,category:'Carabina',model:'risco',ammo:27,damage:30,cadence:.34,reload:1.55,crit:1.75,range:65,pellets:1,burst:3}),
+  smg:Object.freeze({"name":"Pulso V9","price":1150,"category":"Submetralhadora","model":"risco","ammo":32,"damage":21,"cadence":0.105,"reload":1.45,"crit":1.5,"range":32,"pellets":1,"burst":1}),
+  assault:Object.freeze({"name":"Sentinela AR","price":2200,"category":"Rifle automático","model":"risco","ammo":30,"damage":33,"cadence":0.16,"reload":1.85,"crit":1.65,"range":65,"pellets":1,"burst":1}),
+  marksman:Object.freeze({"name":"Horizonte","price":3000,"category":"Rifle de precisão","model":"risco","ammo":5,"damage":110,"cadence":1.1,"reload":2.35,"crit":2,"range":100,"pellets":1,"burst":1}),
+  heavy:Object.freeze({"name":"Titã","price":2850,"category":"Metralhadora pesada","model":"duna","ammo":64,"damage":25,"cadence":0.125,"reload":3.1,"crit":1.45,"range":55,"pellets":1,"burst":1})
 });
 // Fictional gameplay tuning, in radians. The first settled stationary shot retains its accuracy.
+export const RANGE_TARGET_BODY=Object.freeze({y:1.12,w:.77,h:.85,d:.77});
+export const RANGE_TARGET_HEAD=Object.freeze({y:1.64,w:.44,h:.32,d:.77});
 export const COMBAT_PROFILES=Object.freeze({
   service:Object.freeze({move:.018,air:.042,recoil:.013,settle:.10,cap:.045,ads:.58,label:'Precisão equilibrada',sound:'service'}),
   arc:Object.freeze({move:.014,air:.034,recoil:.010,settle:.12,cap:.040,ads:.50,label:'Recuo leve',sound:'arc'}),
   fragment:Object.freeze({move:.026,air:.055,recoil:.024,settle:.13,cap:.075,ads:.72,label:'Impacto alto · curta distância',sound:'fragment'}),
-  carbine:Object.freeze({move:.025,air:.060,recoil:.012,settle:.085,cap:.065,ads:.46,label:'Rajadas · melhor com mira',sound:'carbine'}),
+  carbine:Object.freeze({move:.025,air:.060,recoil:.012,settle:.085,cap:.065,ads:.46,cover:3.25,label:'Rajadas · melhor com mira',sound:'carbine'}),
   smg:Object.freeze({"move":0.018,"air":0.052,"recoil":0.012,"settle":0.07,"cap":0.072,"ads":0.68,"mobility":1.06,"aimSpeed":0.84,"label":"Ágil · curto alcance","sound":"smg"}),
-  assault:Object.freeze({"move":0.027,"air":0.064,"recoil":0.017,"settle":0.09,"cap":0.085,"ads":0.47,"mobility":0.94,"aimSpeed":0.7,"label":"Automático · versátil","sound":"assault"}),
-  marksman:Object.freeze({"move":0.075,"air":0.12,"recoil":0.055,"settle":0.15,"cap":0.095,"ads":0.26,"mobility":0.88,"aimSpeed":0.53,"label":"Mira ampliada · tiro lento","sound":"marksman"}),
-  heavy:Object.freeze({"move":0.045,"air":0.085,"recoil":0.02,"settle":0.1,"cap":0.12,"ads":0.57,"mobility":0.77,"aimSpeed":0.58,"label":"Munição alta · mobilidade baixa","sound":"heavy"})
+  assault:Object.freeze({"move":0.027,"air":0.064,"recoil":0.017,"settle":0.09,"cap":0.085,"ads":0.47,"cover":3.4,"mobility":0.94,"aimSpeed":0.7,"label":"Automático · versátil","sound":"assault"}),
+  marksman:Object.freeze({"move":0.075,"air":0.12,"recoil":0.055,"settle":0.15,"cap":0.095,"ads":0.26,"cover":4.2,"mobility":0.88,"aimSpeed":0.53,"label":"Mira ampliada · tiro lento","sound":"marksman"}),
+  heavy:Object.freeze({"move":0.045,"air":0.085,"recoil":0.02,"settle":0.1,"cap":0.12,"ads":0.57,"cover":3.6,"mobility":0.77,"aimSpeed":0.58,"label":"Munição alta · mobilidade baixa","sound":"heavy"})
 });
 export const combatOf=p=>Object.hasOwn(COMBAT_PROFILES,p?.weaponId)?COMBAT_PROFILES[p.weaponId]:COMBAT_PROFILES.service;
 // Locomotion is host-authoritative, including the same stance dimensions used by the renderer.
@@ -75,12 +77,13 @@ export function combatSpread(p){
   return (motion*c.move+(airborne?c.air:0)+recoil*.28)*(p?.aim?c.ads:1)*(p?.crouchAmount>.9&&!airborne?.8:1);
 }
 export const weaponOf = p => Object.hasOwn(WEAPONS,p?.weaponId)?WEAPONS[p.weaponId]:WEAPONS.service;
-export const canBuy = (s,p) => !!(p?.connected && (s.phase==='prep' && p.alive ||
+export const canBuy = (s,p) => !!(p?.connected && ((s.phase==='prep'||s.range) && p.alive ||
   s.mode!=='ruptura' && s.phase==='live' && !p.alive && p.respawnLeft>0));
 
 const palette = { building: '#536d76', tank: '#54848a', crate: '#a17850', barrier: '#819398' };
 function block(id, kind, x, z, w, d, h, label) {
-  return { id, kind, x, z, w, d, h, color: palette[kind], ...(label && { label }) };
+  return { id, kind, x, z, w, d, h, color: palette[kind], ...(label && { label }),
+    ...(kind==='crate' && id!=='terminal' && { permeable:true }) };
 }
 // Both retake routes go around this sealed maintenance building.
 export const REACTOR_DIVIDER = block('manutencao-reatores', 'building', 0, -26.6, 10.2, 20, 6.2,

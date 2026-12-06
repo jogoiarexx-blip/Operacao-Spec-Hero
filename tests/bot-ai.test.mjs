@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BOT_DIFFICULTIES, botDifficultyOf, createMatch, disconnect, step, publicState } from '../dist/client/sim.js';
 
+import { ECONOMY, WEAPONS } from '../dist/client/world.js';
+
 const roster=[{id:'local',team:0,hero:'iris'}];
 test('dificuldades válidas, padrão e proteção do Versus',()=>{
   for(const level of Object.keys(BOT_DIFFICULTIES)){
@@ -207,7 +209,7 @@ test('em Ruptura a equipe preserva reserva quando a melhoria cabe apenas no limi
   step(state,{},state.timeLeft);
   finishDefense(state,'A');
   assert.equal(duna.weaponId,'heavy');
-  assert.equal(duna.credits,1050);
+  assert.equal(duna.credits,3150+ECONOMY.loss+ECONOMY.lossStep-WEAPONS.heavy.price);
 });
 
 test('ultimates de aliados são escalonadas e a cura urgente pode furar a espera',()=>{

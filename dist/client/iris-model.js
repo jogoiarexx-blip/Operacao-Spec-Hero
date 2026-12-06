@@ -1,4 +1,4 @@
-import { weaponOf, isAirborne } from './world.js?v=cp05';
+import { weaponOf, isAirborne } from './world.js?v=cp06';
 
 // Iris: original Meshy GLB, loaded once. Visual-only animation; simulation stays authoritative.
 const LOOPS = new Set(['idle','walk','run','backpedal','left','right','aim','showcase']);

@@ -1,11 +1,11 @@
-import { OperatorRetarget } from './operator-rig.js?v=cp05';
-import { blastAge, blastFeedback, WebGLBlast, CanvasBlast, CORE_MODEL, CAPSULE_MODEL, objectiveVisual } from './rupture-fx.js?v=cp05';
-import { BLOCKS, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf, stanceScale, eyeHeight, SECTOR_MARKS, INTERIORS, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CONTROL_TOWER } from './world.js?v=cp05';
-import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals, detailTexture } from './look.js?v=cp05';
+import { OperatorRetarget } from './operator-rig.js?v=cp06';
+import { blastAge, blastFeedback, WebGLBlast, CanvasBlast, CORE_MODEL, CAPSULE_MODEL, objectiveVisual } from './rupture-fx.js?v=cp06';
+import { BLOCKS, RANGE_TARGET_BODY, RANGE_TARGET_HEAD, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf, stanceScale, eyeHeight, SECTOR_MARKS, INTERIORS, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CONTROL_TOWER } from './world.js?v=cp06';
+import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals, detailTexture } from './look.js?v=cp06';
 
 import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=nexo01';
-import { WEAPON_ART } from './weapon-art.js?v=combat02';
-import { hasOperatorModel, attachOperatorModel, tickOperatorModel, releaseOperatorModel, OperatorViewMotion } from './iris-model.js?v=cp05';
+import { WEAPON_ART, WEAPON_MOTION, weaponPose } from './weapon-art.js?v=cp06';
+import { hasOperatorModel, attachOperatorModel, tickOperatorModel, releaseOperatorModel, OperatorViewMotion } from './iris-model.js?v=cp06';
 
 const T = window.THREE;
 // Objective geometry and palettes are shared with the software renderer.
@@ -25,7 +25,16 @@ const HERO = { risco: '#8af7cf', duna: '#f1a465', iris: '#c5a7f6' };
 const TAU = Math.PI * 2;
 const eye = 1.55;
 const placedCore = core => !!core && !core.carrier && Number.isFinite(core.x) && Number.isFinite(core.z);
+const RANGE_TARGET_PARTS=[
+  {y:.18,w:.65,h:.32,d:.36,ink:'steel'},
+  {y:.54,w:.15,h:.65,d:.29,ink:'dark'},
+  {...RANGE_TARGET_BODY,ink:'steel'},
+  {...RANGE_TARGET_HEAD,ink:'steel'},
+  {y:1.14,w:.22,h:.28,d:.79,ink:'aqua'},
+  {y:1.64,w:.18,h:.12,d:.79,ink:'aqua'}
+];
 function objectiveMarkers(state, viewer) {
+  if(state.range)return [];
   if(state.mode==='ruptura' && !state.gate?.open)return [{...TERMINAL,label:'TERMINAL',color:'aqua',radius:1.85}];
   if (state.mode === 'controle') {
     if (!state.objective) return [];
@@ -258,7 +267,7 @@ function buildBlock(a,yard,b,idx) {
         box('steel',s*(aw-.09),h/2,p*(ad-.07),.16,h,.16);
         box('side',s*(aw-.18),h-.17,p*ad,.28,.17,.07);
       }
-      a.sign(x,h*.59,z+s*(ad+.045),w*.63,h*.37,s>0?0:Math.PI,central?'T•07':'MA / 05',central?'TERMINAL':'CARGA  /  CAIS',central?'lime':'pale',central?'07':'L5');
+      a.sign(x,h*.59,z+s*(ad+.045),w*.63,h*.37,s>0?0:Math.PI,central?'T•07':'MA / 05',central?'TERMINAL':'CARGA  /  LEVE',central?'lime':'pale',central?'07':'L5');
     }
     for(const y of [.10,h-.10])box('steel',0,y,0,w+.13,.18,d+.13);
   }else if(kind==='tank'){
@@ -605,7 +614,8 @@ function gunProfile(points,width,material,bevel=.017) {
 // Each weapon uses an independent silhouette, volumes and finish. Only the hands and basic geometry are shared.
 function weapon(a,id) {
   const root=new T.Group(), art=WEAPON_ART[id]||WEAPON_ART.service;
-  const accent=art.accent, pistol=id==='service'||id==='arc';
+  const accent=art.accent, profile=WEAPON_MOTION[id], pistol=id==='service'||id==='arc';
+  const magazine=new T.Group(),bolt=new T.Group();root.add(magazine,bolt);
   const all=art.parts.flatMap(part=>part[1]);
   const min=Math.min(...all.map(p=>p[0])),max=Math.max(...all.map(p=>p[0]));
   const origin=pistol?96:94, unit=art.length/(max-min);
@@ -628,7 +638,7 @@ function weapon(a,id) {
     const width=widths[id]?.[i]||.12;
     const emissive=color===accent||['#72dcea','#8dfff1','#b9f279','#ffd08c'].includes(color);
     const mesh=gunProfile(pts.map(([x,y])=>[forward(x),up(y)]),width,emissive?a.gear(color):metal(color),.006);
-    root.add(mesh);
+    (i===profile.mag?magazine:i===profile.bolt?bolt:root).add(mesh);
   });
   // Fine surface details make the service pistol, energy pistol, heavy converter and carbine readable at a glance.
   const detail=(color,x,y,w,h,depth)=>{for(const side of [-1,1])box(color,side*depth,up(y),-forward(x),.008,h,w);};
@@ -652,6 +662,18 @@ function weapon(a,id) {
   box('steel',0,sight-.048,-rear,.125,.021,.04);
   const tip=forward(max-10);
   box(accent,0,sight-.009,-tip,.019,.025,.028);
+  if(profile.optic==='Reflexo'||profile.optic==='Holográfica'){
+    const holo=profile.optic==='Holográfica',base=forward(pistol?100:128),width=holo?.15:.12;
+    for(const side of [-1,1])box('dark',side*width/2,sight,-base,.016,.085,.05);
+    if(holo)box('dark',0,sight+.045,-base,width,.014,.05);
+    box(accent,0,sight-.006,-base,.011,.011,.008);
+  }
+  if(profile.optic==='Luneta'){
+    const tube=new T.Mesh(new T.CylinderGeometry(.062,.052,.27,10,1,true),metal('#303b4c'));
+    tube.rotation.x=Math.PI/2;
+    tube.position.set(0,sight+.012,-forward(115));
+    root.add(tube);
+  }
   box('black',.02,-.12,.035,.15,.20,.19,-.25,0,-.10);
   box('deep',.07,-.31,.22,.18,.22,.43,-.30,0,-.12);
   if(!pistol){
@@ -661,9 +683,9 @@ function weapon(a,id) {
     box('black',-.04,-.15,.10,.13,.16,.20,-.15,0,.20);
     box('deep',-.09,-.31,.25,.15,.21,.36,-.35,0,.18);
   }
-  const flash=new T.Mesh(new T.OctahedronGeometry(1,0),new T.MeshBasicMaterial({color:new T.Color(id==='arc'?'#a8faff':'#ffe49c').multiplyScalar(2.6),toneMapped:false}));
+  const flash=new T.Mesh(new T.OctahedronGeometry(1,0),new T.MeshBasicMaterial({color:new T.Color(art.accent).multiplyScalar(2.6),toneMapped:false}));
   flash.position.set(0,up(id==='service'?45:52),-forward(max)-.045);flash.scale.set(.086,.068,.19);flash.visible=false;root.add(flash);
-  root.userData.flash=flash;root.userData.sight=sight;return root;
+  Object.assign(root.userData,{flash,magazine,bolt});return root;
 }
 // Every operator owns its materials so that a hit flash or a hologram fade never leaks onto others.
 function avatar(a,hero,ally,holo=false) {
@@ -1072,7 +1094,7 @@ export class Arena {
       const wave=add(this.ring,this.tracer(PALETTE.lime),1,1,1,0,.12);wave.rotation.x=-Math.PI/2;
       add(this.cylinder,this.tracer(PALETTE.lime),.9,2.4,.9,0,1.2).material.opacity=.22;
     }else if(kind==='shot'){
-      const color=e.echo?PALETTE.aqua:ally?PALETTE.lime:PALETTE.coral;
+      const color=e.echo?PALETTE.aqua:ally?(WEAPON_ART[e.weaponId]||WEAPON_ART.service).accent:PALETTE.coral;
       add(this.cylinder,this.tracer(color),.024,1,.024);
       add(this.dot,this.tracer('#ffffff'),.06,.06,.06);
     }else if(kind==='ring'){
@@ -1117,6 +1139,10 @@ export class Arena {
           const own=e.owner===local.id;
           const rich=['alto','ultra'].includes(this.qualityKey),scale=reduced?.4:rich?1:.5;
           const palette={operator:own?'#fff4d6':ally?PALETTE.lime:PALETTE.coral,metal:'#ffc46a',crate:'#b89362',concrete:'#c3c8c7',shield:'#73dbe9'};
+          if(e.entry&&!reduced&&Math.hypot(e.entry.toX-local.x,e.entry.toZ-local.z)<60){
+            this.sparks.burst(e.entry.toX,e.entry.toY,e.entry.toZ,palette.crate,rich?7:3,2.4);
+            this.impactMark(e.entry,state.round);
+          }
           if(e.surface&&e.surface!=='none'&&Math.hypot(e.toX-local.x,e.toZ-local.z)<60){
             this.sparks.burst(e.toX,e.toY,e.toZ,palette[e.surface]||'#ffd9a0',Math.max(1,Math.round((e.surface==='metal'?12:e.surface==='operator'?9:6)*scale)),e.surface==='metal'?4.2:2.4);
             if(!reduced)this.impactMark(e,state.round);
@@ -1170,6 +1196,27 @@ export class Arena {
       for(const m of o.userData.mats||[])m.dispose();
     }
   }
+  updateRangeTargets(range,tick){
+    if(!range)return;
+    if(!this.rangeTargets){
+      this.rangeTargets=range.targets.map(()=>{
+        const group=new T.Group();
+        for(const part of RANGE_TARGET_PARTS){
+          const mesh=new T.Mesh(this.cube,this.gear(part.ink));
+          mesh.position.y=part.y;
+          mesh.scale.set(part.w,part.h,part.d);
+          group.add(mesh);
+        }
+        this.scene.add(group);
+        return group;
+      });
+    }
+    range.targets.forEach((target,i)=>{
+      const model=this.rangeTargets[i],ink=tick-target.hitTick<10?'lime':'aqua';
+      model.position.set(target.x,target.y,target.z);
+      for(const mesh of model.children.slice(-2))mesh.material=this.gear(ink);
+    });
+  }
   render(state,localId,view={},dt=1/60) {
     if(!state?.players?.length)return;
     const own=state.players.find(p=>p.id===localId)||state.players[0];
@@ -1192,6 +1239,7 @@ export class Arena {
     const fov=69-art.zoom*ads+(view.reduceMotion?0:5*(local.sprintBlend||0)*(1-ads));
     this.operatorView ||= new OperatorViewMotion();
     const operatorPose=this.operatorView?.update(local,state,dt,ads,!!view.reduceMotion);
+    const pose=weaponPose(model,local,state.tick,equipped.reload,local===own?view.inspection:0,!!view.reduceMotion);
     const stepY=local.y||0, stepping=Math.abs(local.stair||0)>.08&&!view.reduceMotion;
     if(stepping&&this.viewId===local.id&&this.round===state.round&&Math.abs((this.viewY??stepY)-stepY)<.45){
       this.viewY+=(stepY-this.viewY)*(1-Math.exp(-dt*18));
@@ -1199,7 +1247,7 @@ export class Arena {
     if(this.software){
       this.viewId=local.id;this.round=state.round;
       const cameraPlayer=this.viewY===stepY?local:{...local,y:this.viewY};
-      this.software.render(state,cameraPlayer,yaw,pitch,this.clock,!!view.reduceMotion,ads,fov,this.qualityKey,operatorPose);
+      this.software.render(state,cameraPlayer,yaw,pitch,this.clock,!!view.reduceMotion,ads,fov,this.qualityKey,operatorPose,pose);
       return;
     }
     this.resize();
@@ -1238,12 +1286,11 @@ export class Arena {
     this.kick=Math.max(0,(this.kick||0)-dt*7.2);
     if(local.shotTick!==this.lastShot&&local.shotTick>=0){this.kick=Math.min(1.5,.65+combatOf(local).recoil*25);this.recoil=0;}
     this.lastShot=local.shotTick;
-    const reload=!operatorPose&&local.reloadLeft>0?Math.min(1,Math.sin(Math.min(1,local.reloadLeft/equipped.reload)*Math.PI)*1.9):0;
     const hip=1-ads;
     this.gun.position.set((.315*hip+Math.sin(this.stride)*.012*this.walk*motion-this.sway*.6*hip)*Math.min(1,this.camera.aspect/1.25),
-      -.245*hip-art.sight*ads+(Math.cos(this.stride*2)*.007*this.walk+.003*Math.sin(this.clock*1.6)-reload*.13)*motion,
+      -.245*hip-art.sight*ads+(Math.cos(this.stride*2)*.007*this.walk+.003*Math.sin(this.clock*1.6))*motion,
       -.54-.10*ads+this.kick*.067*motion);
-    this.gun.rotation.set(.018*hip+(this.kick*.073-reload*.34)*motion,.14*hip+reload*.24*motion+this.sway*hip,-.055*hip+reload*.42*motion+this.sway*1.4*hip);
+    this.gun.rotation.set(.018*hip+this.kick*.073*motion,.14*hip+this.sway*hip,-.055*hip+this.sway*1.4*hip);
     if(operatorPose){
       this.gun.position.x+=operatorPose.x;
       this.gun.position.y+=operatorPose.y;
@@ -1261,12 +1308,25 @@ export class Arena {
     this.gun.position.x-=this.moveLean*.32;this.gun.rotation.z+=this.moveLean*1.4;
     const vaultPose=local.moveMode==='vault'?Math.sin(Math.PI*clamp((local.vaultLeft||0)/.68,0,1)):0;
     this.gun.position.y-=.3*vaultPose*motion;this.gun.rotation.x-=.35*vaultPose*motion;
+    this.gun.position.x-=pose.inspect*.18;
+    this.gun.position.y+=pose.inspect*.10-pose.drop;
+    this.gun.rotation.x-=pose.drop*.9;
+    this.gun.rotation.y+=pose.inspect*.79;
+    this.gun.rotation.z+=pose.roll+pose.inspect*.68;
     this.gun.visible=!!local.alive;
-    const flash=this.gun.userData.flash;flash.visible=this.kick>.55;
-    if(flash.visible){flash.rotation.z=Math.random()*Math.PI;flash.scale.set(.07+Math.random()*.05,.06+Math.random()*.04,.16+Math.random()*.1);}
+    const {flash,magazine,bolt}=this.gun.userData;
+    magazine.position.y=-pose.magazine;
+    bolt.position.z=pose.bolt;
+    flash.visible=pose.flash;
+    if(flash.visible){
+      const scale=WEAPON_MOTION[model].flash;
+      flash.rotation.z=view.reduceMotion?0:state.tick*.7;
+      flash.scale.set(.09*scale,.075*scale,.20*scale);
+    }
     this.gun.updateMatrixWorld(true);this.weaponCamera.updateMatrixWorld();
     this.updatePlayers(state,local,dt,!!view.reduceMotion);this.updateEffects(state,local,!!view.reduceMotion);
     this.updateObjectives(state,local);
+    this.updateRangeTargets(state.range,state.tick);
     updateWorldFX(this,state,own,dt,!!view.reduceMotion);
     const core=state.mode==='extracao' ? state.capsule : state.mode==='controle' ? null : state.core;
     this.core.visible=placedCore(core) && !state.detonation;
@@ -1364,7 +1424,7 @@ class DeckView {
         put(x,h+.2,z,1.5,.4,2.3,PALETTE.trim);
       }else if(b.kind==='crate'){
         put(x,h-.12,z,w+.1,.19,d+.1,PALETTE.steel);
-        for(const s of [-1,1])this.faces.push({x,y:h*.59,z:z+s*(d/2+.08),w:w*.63,h:h*.39,side:s,title:b.id==='terminal'?'T•07':'MA / 05',sub:b.id==='terminal'?'TERMINAL':'CARGA / CAIS',color:PALETTE.aqua});
+        for(const s of [-1,1])this.faces.push({x,y:h*.59,z:z+s*(d/2+.08),w:w*.63,h:h*.39,side:s,title:b.id==='terminal'?'T•07':'MA / 05',sub:b.id==='terminal'?'TERMINAL':'CARGA / LEVE',color:PALETTE.aqua});
         for(const s of [-1,1])for(let n=-w/2+.18;n<w/2;n+=.53)put(x+n,h/2,z+s*d/2,.085,h*.84,.08,PALETTE.deep);
       }else if(b.kind==='tank'){
         put(x,h*.87,z,w*.92,h*.26,d*.92,PALETTE.trim);
@@ -1486,25 +1546,25 @@ class DeckView {
     if(p.hero==='risco')b(0,1.2,.2,.29,.12,.19,team);
     b(.18,1.07,-.18,.12,.13,.48,PALETTE.dark);
   }
-  gun(p,state,time,reduced,ads=0,operatorPose){
+  gun(p,reduced,ads,operatorPose,pose){
     const g=this.ctx,scale=this.h/720,art=WEAPON_ART[p.weaponId]||WEAPON_ART.service;
-    const shot=state.tick-p.shotTick<6,reload=operatorPose?0:clamp(p.reloadLeft||0,0,1);
+    const profile=WEAPON_MOTION[p.weaponId]||WEAPON_MOTION.service;
     const motion=reduced?0:1;
     g.save();g.translate(this.w*.5,this.h*.5);g.scale(scale,scale);
-    g.translate(215*(1-ads),108*(1-ads)+48*reload*motion+(shot?6:0)*motion+65*(p.sprintBlend||0)*motion*(1-ads));
+    g.translate(215*(1-ads)-54*pose.inspect,108*(1-ads)+pose.drop*360-pose.inspect*38+(pose.flash?6:0)*motion+65*(p.sprintBlend||0)*motion*(1-ads));
     if(operatorPose)g.translate(operatorPose.x*420,-operatorPose.y*420);
-    g.rotate(.36*(1-ads)+reload*.12*motion-(operatorPose?.rz||0)+(p.moveMode==='slide'?.16*motion:0)+(p.moveMode==='vault'?.22*motion:0));
+    g.rotate(.36*(1-ads)+pose.roll*.65+pose.inspect*.56-(operatorPose?.rz||0)+(p.moveMode==='slide'?.16*motion:0)+(p.moveMode==='vault'?.22*motion:0));
     const draw=(color,pts)=>{g.fillStyle=color;g.strokeStyle='#13212c';g.lineWidth=1.3;g.beginPath();pts.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();g.stroke();};
     // Stylized perspective projection of the same profiles used by the 3D model.
     const origin=art.length<.8?96:94;
     const k=art.length<.8?1.35:1.7;
     draw('#253d50',[[25,95],[78,81],[137,226],[83,280],[30,214]]);
     draw('#101e2b',[[4,52],[49,52],[72,97],[31,115],[-5,83]]);
-    for(const [c,pts] of art.parts)draw(c,pts.map(([x,y])=>[(origin-x)*k,(y-22)*k]));
-    if(shot){const x=(origin-Math.max(...art.parts.flatMap(p=>p[1].map(q=>q[0]))))*k;draw('#ffe49c',[[x,30],[x-28,18],[x-18,38],[x-38,50],[x,46]]);}
+    art.parts.forEach(([color,pts],i)=>draw(color,pts.map(([x,y])=>[(origin-x)*k+(i===profile.bolt?pose.bolt*235:0),(y-22)*k+(i===profile.mag?pose.magazine*245:0)])));
+    if(pose.flash){const x=(origin-Math.max(...art.parts.flatMap(p=>p[1].map(q=>q[0]))))*k;draw(art.accent,[[x,30],[x-28,18],[x-18,38],[x-38,50],[x,46]]);}
     g.restore();
   }
-  render(state,p,yaw,pitch,time,reduced,ads=0,fov=69,quality='alto',operatorPose){
+  render(state,p,yaw,pitch,time,reduced,ads=0,fov=69,quality='alto',operatorPose,pose){
     const g=this.ctx;if(!g)return;
     const w=this.canvas.clientWidth||window.innerWidth,h=this.canvas.clientHeight||window.innerHeight;
     if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}
@@ -1558,6 +1618,10 @@ class DeckView {
       for(const b of CATWALK_FACES)this.label(b);
     }
     for(const b of this.faces)this.label(b);
+    for(const target of state.range?.targets||[]){
+      for(const part of RANGE_TARGET_PARTS)this.box({x:target.x,z:target.z,...part,
+        col:PALETTE[part.ink==='aqua'&&state.tick-target.hitTick<10?'lime':part.ink]});
+    }
     const aftermath=blastAge(state);
     for(const o of state.players){
       if(o.id===p.id || !o.connected)continue;
@@ -1608,8 +1672,9 @@ class DeckView {
       else if(e.kind==='ping' && e.team===p.team)this.box({...e,y:(e.y||0)+.65,w:.17,h:.34,d:.17,col});
       else if(e.kind==='shot'){
         if(e.surface&&e.surface!=='none'&&e.surface!=='operator')this.box({x:e.toX,y:e.toY,z:e.toZ,w:.07,h:.07,d:.07,col:e.surface==='metal'?'#ffc46a':e.surface==='crate'?'#b89362':e.surface==='shield'?'#73dbe9':'#c3c8c7'});
+        if(e.entry)this.box({x:e.entry.toX,y:e.entry.toY,z:e.entry.toZ,w:.09,h:.09,d:.09,col:'#b89362'});
         const dx=-this.cy*.03,dz=this.sy*.03;
-        this.poly([[e.x+dx,e.y-.18,e.z+dz],[e.x-dx,e.y-.18,e.z-dz],[e.toX-dx,e.toY,e.toZ-dz],[e.toX+dx,e.toY,e.toZ+dz]],col);
+        this.poly([[e.x+dx,e.y-.18,e.z+dz],[e.x-dx,e.y-.18,e.z-dz],[e.toX-dx,e.toY,e.toZ-dz],[e.toX+dx,e.toY,e.toZ+dz]],(WEAPON_ART[e.weaponId]||WEAPON_ART.service).accent);
       }
     }
     this.polys.sort((a,b)=>a.stage-b.stage||(a.stage?b.z-a.z:0));
@@ -1619,7 +1684,7 @@ class DeckView {
       g.fillStyle=a.col;g.beginPath();a.flat.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fill();
     }
     for(const marker of markers)this.objectiveLabel(marker);
-    if(p.alive&&(p.weaponId!=='marksman'||ads<.85))this.gun(p,state,time,reduced,ads,operatorPose);
+    if(p.alive&&(p.weaponId!=='marksman'||ads<.85))this.gun(p,reduced,ads,operatorPose,pose);
   }
   dispose(){this.fixed.length=0;this.inks.clear();this.blast=null;this.polys=[];this.overlay?.remove();}
 }

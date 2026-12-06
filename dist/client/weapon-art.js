@@ -47,3 +47,35 @@ export function weaponArt(id){
  const polys=a.parts.map(([color,points])=>'<polygon fill="'+color+'" stroke="#0d1822" stroke-width="1.4" stroke-linejoin="round" points="'+points.map(p=>p.join(',')).join(' ')+'"/>').join('');
  return '<svg class="weapon-art" viewBox="0 0 290 122" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><path d="M12 115H278" stroke="#586779" stroke-dasharray="3 6" opacity=".5"/>'+polys+'</svg>';
 }
+
+// Profile indices identify the moving pieces in each silhouette.
+export const WEAPON_MOTION = Object.freeze({
+ service:{mag:3,bolt:1,optic:'Ferro',out:.21,in:.69,drop:.20,roll:.69,draw:.24,stroke:.075,flash:.65},
+ arc:{mag:4,bolt:2,optic:'Reflexo',out:.17,in:.62,drop:.16,roll:-.64,draw:.25,stroke:.035,flash:.88},
+ fragment:{mag:6,bolt:2,optic:'Ferro',out:.29,in:.77,drop:.15,roll:.48,draw:.32,stroke:.15,flash:1.4},
+ carbine:{mag:7,bolt:8,optic:'Reflexo',out:.20,in:.68,drop:.24,roll:.40,draw:.28,stroke:.042,flash:.9},
+ smg:{mag:5,bolt:6,optic:'Reflexo',out:.12,in:.60,drop:.24,roll:-.38,draw:.23,stroke:.053,flash:.67},
+ assault:{mag:6,bolt:7,optic:'Holográfica',out:.24,in:.74,drop:.28,roll:.52,draw:.30,stroke:.060,flash:1},
+ marksman:{mag:5,bolt:1,optic:'Luneta',out:.32,in:.70,drop:.19,roll:.32,draw:.35,stroke:.13,flash:1.18},
+ heavy:{mag:5,bolt:6,optic:'Holográfica',out:.28,in:.82,drop:.32,roll:-.28,draw:.35,stroke:.085,flash:1.1}
+});
+
+const unit=v=>Math.max(0,Math.min(1,v));
+const ease=v=>{const t=unit(v);return t*t*(3-2*t);};
+const pulse=(t,from,peak,to)=>ease((t-from)/(peak-from))*ease((to-t)/(to-peak));
+
+export function weaponPose(id,player,tick,reloadDuration,inspection=0,reduced=false) {
+ const profile=WEAPON_MOTION[id]||WEAPON_MOTION.service;
+ const progress=1-unit((player.reloadLeft||0)/reloadDuration);
+ const shotAge=(tick-player.shotTick)/60;
+ const equipAge=(tick-(player.equipTick??-1000))/60;
+ const hold=player.reloadLeft>0?pulse(progress,0,profile.out,1):0;
+ const magazine=pulse(progress,profile.out*.45,(profile.out+profile.in)*.5,profile.in+.06)*profile.drop;
+ const bolt=profile.stroke*(pulse(shotAge,-.016,.034,id==='marksman'?.43:.105)+pulse(progress,profile.in,.92,1));
+ return {
+   magazine,bolt,flash:shotAge>=0&&shotAge<(id==='fragment'?.082:.055),
+   drop:reduced?0:hold*.15+.26*ease(1-equipAge/profile.draw),
+   roll:reduced?0:hold*profile.roll,
+   inspect:pulse(inspection,0,.40,1)*(reduced?.50:1)
+ };
+}

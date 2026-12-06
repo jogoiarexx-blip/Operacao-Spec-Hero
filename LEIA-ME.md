@@ -61,6 +61,12 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### V0.5 CP06 — Armas e combate V5
+
+- As oito armas ganharam recargas próprias, peças móveis e inspeção com **T**. Use **1 / 2** para trocar de arma e segure o botão direito para mirar.
+- Em Ruptura, derrotas consecutivas acrescentam até 600 CR ao pagamento da rodada. O mercado mostra o saldo após a compra. Carabina, Sentinela AR, Horizonte e Titã podem atravessar uma caixa de carga leve com dano reduzido.
+- Abra **Campo de tiro** no menu principal para praticar com três alvos móveis. Use **B** para equipar ou reabastecer qualquer arma gratuitamente. O HUD conta disparos, acertos e críticos e mostra a precisão geral e da arma em uso.
+
 ### V0.5 CP05 — Bots V5
 
 - Os bots adaptam os objetivos com base nas rotas observadas e nos desfechos das rodadas. Atendem marcações locais, apoiam feridos e alternam recargas e ultimates conforme a situação. A compra considera o modo, o agente e a reserva de créditos. [Relatório do CP05](docs/CP05_Bots.md).

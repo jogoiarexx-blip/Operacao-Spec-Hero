@@ -1,4 +1,4 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CATWALK_NAV, STAIR_REACH, STEP_HEIGHT, walkSurface, isAirborne, itemDistance, mapSector } from './world.js?v=cp05';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, RANGE_TARGET_BODY, RANGE_TARGET_HEAD, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CATWALK_NAV, STAIR_REACH, STEP_HEIGHT, walkSurface, isAirborne, itemDistance, mapSector } from './world.js?v=cp06';
 
 // Difficulty applies symmetrically to both teams in solo training.
 // Versus stays on normal so the host cannot select a unilateral advantage.
@@ -34,7 +34,7 @@ function equipPrimary(p,id,ammo){
   p.reloadLeft=0;p.burst=0;p.recoilPitch=0;p.aim=false;
 }
 function resetLoadout(p){equipPrimary(p,'service',WEAPONS.service.ammo);p.sidearmAmmo=WEAPONS.service.ammo;}
-function switchSlot(p,slot){
+function switchSlot(s,p,slot){
   if(slot===p.slot||!p.alive||p.weaponId==='service'&&p.slot!==2)return false;
   if(slot===2&&p.slot!==2){
     p.holsteredWeapon=p.weaponId;p.holsteredAmmo=p.ammo;
@@ -42,6 +42,7 @@ function switchSlot(p,slot){
   }else if(slot===1&&p.slot===2){equipPrimary(p,p.holsteredWeapon,p.holsteredAmmo);}
   else return false;
   p.reloadLeft=0;p.burst=0;p.aim=false;p.recoilPitch=0;
+  p.equipTick=s.tick;
   p.fireLeft=Math.max(p.fireLeft,.28);
   return true;
 }
@@ -62,6 +63,7 @@ function pickupWeapon(s,p){
   s.effects=s.effects.filter(e=>e.id!==item.id);
   dropWeapon(s,p);
   equipPrimary(p,item.weaponId,clamp(item.ammo,0,WEAPONS[item.weaponId].ammo));
+  p.equipTick=s.tick;
   p.fireLeft=Math.max(p.fireLeft,.35);
   return true;
 }
@@ -72,12 +74,12 @@ export function buyWeapon(s,id,weaponId,request=0){
   const reject=reason=>{p.buyResult=reason;return false;};
   if(!canBuy(s,p))return reject('Compras encerradas');
   if(!Object.hasOwn(WEAPONS,weaponId))return reject('Arma inválida');
-  if(primaryId(p)===weaponId)return reject('Arma já equipada');
-  const w=WEAPONS[weaponId];
-  if(p.credits<w.price)return reject('Créditos insuficientes');
-  p.credits-=w.price;equipPrimary(p,weaponId,w.ammo);p.fireLeft=0;
+  if(primaryId(p)===weaponId&&!s.range)return reject('Arma já equipada');
+  const w=WEAPONS[weaponId],cost=s.range?0:w.price;
+  if(p.credits<cost)return reject('Créditos insuficientes');
+  p.credits-=cost;equipPrimary(p,weaponId,w.ammo);p.fireLeft=0;
   p.recoilPitch=0;p.combatMove=0;
-  p.buyResult='Adquirida: '+w.name;return true;
+  p.buyResult=(s.range?'Em teste: ':'Adquirida: ')+w.name;return true;
 }
 const BOT_PRIMARY={duna:'fragment',risco:'carbine',iris:'arc',nexo:'arc'};
 const BOT_UPGRADE={
@@ -104,7 +106,7 @@ function livingHero(s, p, hero) {
   Object.assign(p, { hero, hp: HEROES[hero].hp, ammo: weaponOf(p).ammo, cd1: 0, cd2: 0,
     slot:1,sidearmAmmo:WEAPONS.service.ammo,holsteredWeapon:null,holsteredAmmo:0,aim: false, recoilPitch:0, combatMove:0, crouchAmount:0, sprintBlend:0, stamina:100, stair:0, sprintLock:false, moveMode:'normal', slideLeft:0, slideCooldown:0, slideX:0, slideZ:0, landingLeft:0, landTick:-1000, footTick:-1000, footDistance:0, footKind:'walk', vault:null, vaultLeft:0, reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
     yaw: p.team === s.attackTeam ? 0 : Math.PI, pressed: {}, pingLeft: 0,
-    contributors: {}, shotTick: -1000, hitTick: -1000, critTick: -1000, damageTick: -1000, route: null, respawnLeft: 0 });
+    contributors: {}, shotTick: -1000, equipTick:-1000, coverHitTick:-1000, hitTick: -1000, critTick: -1000, damageTick: -1000, route: null, respawnLeft: 0 });
 }
 function spawn(s, p) {
   const side = p.team === s.attackTeam ? 0 : 1;
@@ -197,7 +199,7 @@ export function createMatch(roster, { training = false, mode = 'ruptura', teamSi
   const size = teamSize ?? (versus?3:roster.some(p => roster.filter(a => a.team === p.team).length >= 3) ? 3 : 2);
   if(versus&&size!==3)throw new Error('Treino Versus exige equipes 3v3.');
   if (size !== 2 && size !== 3) throw new Error('Formato de equipe inválido');
-  const s = { tick: 0, training, format, mode, botDifficulty:versus?'normal':botDifficultyOf(botDifficulty), teamSize: size, round: 1, attackTeam: 0, score: [0, 0], phase: '', timeLeft: 0,
+  const s = { tick: 0, training, format, mode, botDifficulty:versus?'normal':botDifficultyOf(botDifficulty), teamSize: size, round: 1, attackTeam: 0, score: [0, 0], lossStreak:[0,0], phase: '', timeLeft: 0,
     players: [], core: null, effects: [], interact: null, message: '', reason: '', winner: null,
     lastWinner: null, effectSeq: 0, feed: [], feedSeq: 0 };
   const seats=training?fillTrainingSeats(roster,size,versus):roster.map(p=>({...p}));
@@ -212,6 +214,20 @@ export function createMatch(roster, { training = false, mode = 'ruptura', teamSi
   }
   prepare(s);
   return s;
+}
+
+export function createRange(operator){
+  const state=createMatch([{...operator,team:0}],{});
+  const [player]=state.players;
+  Object.assign(player,{x:0,z:46,credits:0});
+  state.phase='live';
+  state.core=null;
+  state.range={
+    elapsed:0,byWeapon:{},
+    targets:[{z:39,origin:-2.7,travel:1.25,speed:1.6},{z:36,origin:2.6,travel:1.65,speed:1.25},{z:33,origin:0,travel:2.2,speed:1.95}]
+      .map((target,i)=>({...target,x:target.origin,y:0,kind:'range-target',alive:true,hitTick:-1000,phase:i*1.2}))
+  };
+  return state;
 }
 
 function effect(s, kind, p, ttl, extra = {}) {
@@ -352,7 +368,7 @@ export function rejoin(s, id) {
 }
 
 // Slab intersection against one finite volume. Each ray selects its nearest positive hit.
-function rayBox(origin, dir, x, z, w, d, bottom, top) {
+function rayBox(origin, dir, x, z, w, d, bottom, top, exit=false) {
   let first = 0, last = Infinity;
   const axes = [[origin.x, dir.x, x - w / 2, x + w / 2],
     [origin.y, dir.y, bottom, top], [origin.z, dir.z, z - d / 2, z + d / 2]];
@@ -365,11 +381,12 @@ function rayBox(origin, dir, x, z, w, d, bottom, top) {
       if (last < first) return Infinity;
     }
   }
-  return first;
+  return exit?last:first;
 }
-function coverRay(a, d, limit, solids) {
+function coverRay(a, d, limit, solids, skip) {
   let target = null, range = limit;
   for (const b of solids) {
+    if(b===skip)continue;
     const t = rayBox(a, d, b.x, b.z, b.w, b.d, b.y || 0, (b.y || 0) + b.h);
     if (t < range) { range = t; target = b; }
   }
@@ -581,6 +598,7 @@ function move(s, p, i, dt) {
 // Cosmetic impact metadata comes from the same authoritative ray as damage.
 function shotImpact(target,x,y,z){
   if(!target)return {surface:'none'};
+  if(target.kind==='floor')return {surface:'concrete',nx:0,ny:1,nz:0};
   if(target.alive||target.kind==='hologram')return {surface:'operator'};
   if(target.kind==='shield')return {surface:'shield'};
   const surface=target===GATE||['tank','machine','interior-roof','deck','rail','step','screen'].includes(target.kind)?'metal':target.kind==='crate'?'crate':'concrete';
@@ -595,38 +613,80 @@ function shotImpact(target,x,y,z){
 function shoot(s, p, eye, yaw, pitch, damages, extra = {}) {
   const cfg = extra.echo ? WEAPONS.carbine : weaponOf(p), solids = obstacles(s);
   const targets = [...s.players.filter(a => a.alive && a.team !== p.team),
-    ...s.effects.filter(e => e.kind === 'hologram' && e.team !== p.team)];
+    ...s.effects.filter(e => e.kind === 'hologram' && e.team !== p.team),...(s.range?.targets||[])];
   const scatter=extra.echo?0:combatSpread(p);
   // Reproducible spread per shot; never trust a client-provided hit or random value.
   const seed=botSeed(p.id)+Math.imul(p.shots+1,7919)+Math.imul(s.round,104729);
   const angle=((seed>>>0)%6283)/1000;
   const radius=scatter*(.35+((seed>>>8)%100)/153);
   const driftX=Math.cos(angle)*radius,driftY=Math.sin(angle)*radius;
-  const pelletScale=p.aim&&!extra.echo?.72:1;
-  const spread = cfg.pellets>1 ? [[0,0],[.022,0],[-.022,0],[0,.022],[0,-.022]] : [[0,0]];
-  const range = cfg.range;
-  let confirmed = false, critical = false;
-  for (const [dy, dp] of spread) {
-    const dir = direction(yaw + dy*pelletScale+driftX, pitch + dp*pelletScale+driftY), hit = coverRay(eye, dir, range, solids);
-    for (const a of targets) {
-      const t = rayBox(eye, dir, a.x, a.z, .77, .77, a.y || 0, (a.y || 0) + bodyHeight(a));
-      if (t < hit.range) { hit.range = t; hit.target = a; }
+  const coverBudget=extra.echo?0:combatOf(p).cover||0;
+  const pelletRadius=p.aim&&!extra.echo?.018:.029;
+  let confirmed=false, critical=false, coverHit=false;
+  for(let pellet=0;pellet<cfg.pellets;pellet++){
+    const spin=angle+pellet*Math.PI/2;
+    const dy=pellet?Math.cos(spin)*pelletRadius:0;
+    const dp=pellet?Math.sin(spin)*pelletRadius:0;
+    const dir=direction(yaw+dy+driftX,pitch+dp+driftY);
+    const floor=dir.y<-EPS?-eye.y/dir.y:Infinity;
+    const limit=Math.min(floor,cfg.range);
+    const wall=coverRay(eye,dir,limit,solids);
+    const findTarget=(hit,min)=> {
+      for(const a of targets){
+        const body=a.kind==='range-target'?RANGE_TARGET_BODY:null;
+        const t=body?Math.min(...[body,RANGE_TARGET_HEAD].map(part=>
+          rayBox(eye,dir,a.x,a.z,part.w,part.d,a.y+part.y-part.h/2,a.y+part.y+part.h/2))):
+          rayBox(eye,dir,a.x,a.z,.77,.77,a.y||0,(a.y||0)+bodyHeight(a));
+        if(t>=min&&t<hit.range){hit.range=t;hit.target=a;}
+      }
+    };
+    const point=t=>({toX:eye.x+dir.x*t,toY:eye.y+dir.y*t,toZ:eye.z+dir.z*t});
+    let hit={...wall},entry=null,attenuation=1;
+    findTarget(hit,0);
+    if(coverBudget&&hit.target===wall.target&&wall.target?.permeable){
+      const b=wall.target;
+      const exit=rayBox(eye,dir,b.x,b.z,b.w,b.d,b.y||0,(b.y||0)+b.h,true);
+      if(wall.range>EPS&&exit-wall.range<=coverBudget&&exit<limit){
+        const next=coverRay(eye,dir,limit,solids,b);
+        if(next.range>exit){
+          const impact=point(wall.range);
+          entry={...impact,...shotImpact(b,impact.toX,impact.toY,impact.toZ)};
+          hit=next;
+          findTarget(hit,exit);
+          attenuation=.55;
+        }
+      }
     }
-    if (hit.target && typeof hit.target.hp === 'number') {
-      const crit = !hit.target.kind && eye.y + dir.y * hit.range >= (hit.target.y || 0) + HEAD_HEIGHT*stanceScale(hit.target);
-      damages.push({ target: hit.target, from: p, amount: cfg.damage * (crit ? cfg.crit : 1), crit });
-      if (hit.target.alive) { confirmed = true; critical ||= crit; }
+    if(hit.target?.kind==='range-target'){
+      hit.target.hitTick=s.tick;
+      confirmed=true;
+      critical||=eye.y+dir.y*hit.range>=RANGE_TARGET_HEAD.y-RANGE_TARGET_HEAD.h/2;
+    }else if(hit.target&&typeof hit.target.hp==='number'){
+      const crit=!hit.target.kind&&eye.y+dir.y*hit.range>=(hit.target.y||0)+HEAD_HEIGHT*stanceScale(hit.target);
+      damages.push({target:hit.target,from:p,amount:cfg.damage*(crit?cfg.crit:1)*attenuation,crit});
+      if(hit.target.alive){confirmed=true;critical||=crit;coverHit||=!!entry;}
     }
-    if (!dy && !dp) effect(s, 'shot', p, .16, { x: eye.x, y: eye.y, z: eye.z, toX: eye.x + dir.x * hit.range,
-      toY: eye.y + dir.y * hit.range, toZ: eye.z + dir.z * hit.range, hit: !!hit.target?.alive,
-      weaponId:extra.echo?'carbine':p.weaponId,...shotImpact(hit.target,eye.x+dir.x*hit.range,eye.y+dir.y*hit.range,eye.z+dir.z*hit.range),...extra });
+    if(!pellet){
+      const impact=point(hit.range);
+      const material=hit.target||(hit.range===floor?{kind:'floor'}:null);
+      effect(s,'shot',p,.16,{x:eye.x,y:eye.y,z:eye.z,...impact,hit:!!hit.target?.alive,
+        weaponId:extra.echo?'carbine':p.weaponId,...shotImpact(material,impact.toX,impact.toY,impact.toZ),
+        ...(entry&&{entry}),...extra});
+    }
   }
+  if(coverHit)p.coverHitTick=s.tick;
   if (confirmed) { p.hits++; p.hitTick = s.tick; }
   if (critical) { p.crits++; p.critTick = s.tick; }
 }
 function fire(s, p, damages) {
   const c=combatOf(p);
+  const before=p.hits;
   shoot(s,p,{x:p.x,y:p.y+eyeHeight(p),z:p.z},p.yaw,clamp(p.pitch+p.recoilPitch,-1.48,1.48),damages);
+  if(s.range){
+    const stats=s.range.byWeapon[p.weaponId]||={shots:0,hits:0};
+    stats.shots++;
+    stats.hits+=p.hits-before;
+  }
   p.recoilPitch=Math.min(c.cap,p.recoilPitch+c.recoil*(p.aim?.72:1));
   p.ammo--; p.shots++; p.shotTick = s.tick;
 }
@@ -686,7 +746,11 @@ function endRound(s, team, reason) {
     if(site)attack.history.results[site]=clamp(attack.history.results[site]*.6+(team===s.attackTeam?-2:5),-4,9);
   }
   s.score[team]++;
-  for(const p of s.players)award(p,p.team===team?ECONOMY.win:ECONOMY.loss);
+  const defeated=other(team);
+  s.lossStreak[team]=0;
+  s.lossStreak[defeated]++;
+  const bonus=Math.min(ECONOMY.lossCap,(s.lossStreak[defeated]-1)*ECONOMY.lossStep);
+  for(const p of s.players)award(p,p.team===team?ECONOMY.win:ECONOMY.loss+bonus);
   s.lastWinner = team;
   s.reason = reason;
   s.message = reason;
@@ -1361,7 +1425,11 @@ export function step(s, inputs = {}, dt = 1 / 60) {
   if (s.phase === 'finished' || !finite(dt) || dt <= 0) return;
   s.tick++;
   for(const p of s.players){const i=Object.hasOwn(inputs,p.id)?inputs[p.id]:null;if(i?.buy && i.buy.round===s.round && Number.isSafeInteger(i.buy.seq)&&i.buy.seq>0)buyWeapon(s,p.id,i.buy.id,i.buy.seq);}
-  s.timeLeft = down(s.timeLeft, dt);
+  if(s.range){
+    s.range.elapsed+=dt;
+    for(const target of s.range.targets)
+      target.x=target.origin+target.travel*Math.sin(s.range.elapsed*target.speed+target.phase);
+  }else s.timeLeft=down(s.timeLeft,dt);
   for (const e of s.effects) e.ttl = down(e.ttl, dt);
   s.effects = s.effects.filter(e => e.ttl > 0);
   if (s.phase === 'roundEnd') {
@@ -1395,7 +1463,8 @@ export function step(s, inputs = {}, dt = 1 / 60) {
       if (i.seq < p.lastSeq) i = {};
       else p.lastSeq = i.seq;
     }
-    if(i.slot===1||i.slot===2)switchSlot(p,i.slot);
+    if(s.range)i={...i,skill1:false,skill2:false,ultimate:false,interact:false};
+    if(i.slot===1||i.slot===2)switchSlot(s,p,i.slot);
     if(!p.bot&&i.pickup===true&&!p.pressed.pickup&&!i.interact)pickupWeapon(s,p);
     commands.set(p,i);
     p.cd1 = down(p.cd1,dt); p.cd2 = down(p.cd2,dt);
@@ -1464,6 +1533,7 @@ export function step(s, inputs = {}, dt = 1 / 60) {
     e.pulses--; e.next = 1.33; e.pulse = s.tick;
   }
   s.effects = s.effects.filter(e => e.ttl > 0);
+  if(s.range)return;
   if (s.mode === 'ruptura') {
     advanceGate(s,order,commands,dt);
     resolveObjective(s,order,commands,dt);
@@ -1476,9 +1546,11 @@ export function step(s, inputs = {}, dt = 1 / 60) {
 }
 
 export function publicState(s,team) {
-  const hidden = s.mode === 'ruptura' && team !== s.attackTeam && s.core.site === null;
+  const hidden = s.mode === 'ruptura' && team !== s.attackTeam && s.core?.site === null;
   const { effectSeq, feedSeq, control, capsule, detonation, ...view } = s;
-  const result = { ...view, score: [...s.score], objective: null,
+  const result = { ...view, score: [...s.score], lossStreak:[...s.lossStreak], objective: null,
+    ...(s.range&&{range:{...s.range,byWeapon:Object.fromEntries(Object.entries(s.range.byWeapon).map(([id,stats])=>[id,{...stats}])),
+      targets:s.range.targets.map(target=>({...target}))}}),
     detonation: detonation ? { ...detonation, impacts: detonation.impacts.map(({id,strength}) => ({id,strength})) } : null,
     feed: s.feed.filter(e => s.tick - e.tick < 420).map(e => ({ ...e })),
     core: hidden ? { x:null, z:null, carrier:null, site:null } : s.core && { ...s.core },

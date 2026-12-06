@@ -1,10 +1,10 @@
-import { RuptureAudio } from './rupture-audio.js?v=cp05';
-import { blastAge, blastFeedback } from './rupture-fx.js?v=cp05';
-import { Arena } from './arena.js?v=cp05';
+import { RuptureAudio } from './rupture-audio.js?v=cp06';
+import { blastAge, blastFeedback } from './rupture-fx.js?v=cp06';
+import { Arena } from './arena.js?v=cp06';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
-import { weaponArt } from './weapon-art.js?v=combat02';
-import { createMatch, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=cp05';
-import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread, BOUNDS, BLOCKS, GATE, MAP_SECTORS, mapSector, tacticalMapPlayers, INTERIORS, interiorAt, CATWALK, STAIR_REACH, walkSurface, itemDistance } from './world.js?v=cp05';
+import { weaponArt, WEAPON_MOTION } from './weapon-art.js?v=cp06';
+import { createMatch, createRange, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=cp06';
+import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread, BOUNDS, BLOCKS, GATE, MAP_SECTORS, mapSector, tacticalMapPlayers, INTERIORS, interiorAt, CATWALK, STAIR_REACH, walkSurface, itemDistance } from './world.js?v=cp06';
 
 const STEP = 1 / 60;
 const SEND_RATE = 1 / 30;
@@ -14,7 +14,7 @@ const MODE_NAMES = { ruptura: 'Ruptura', controle: 'Controle de Setor', extracao
 const DIRECTIONS = ['↑','↗','→','↘','↓','↙','←','↖'];
 export const DEFAULT_BINDINGS = Object.freeze({
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space',
-  fire: 'Mouse0', aim: 'Mouse2', reload: 'KeyR', interact: 'KeyE', skill1: 'ShiftLeft', skill2: 'KeyQ', ultimate:'KeyX', ping: 'Mouse1', primary:'Digit1', secondary:'Digit2', pickup:'KeyF', sprint:'KeyV', crouch:'KeyC', quiet:'KeyZ'
+  fire: 'Mouse0', aim: 'Mouse2', reload: 'KeyR', inspect:'KeyT', interact: 'KeyE', skill1: 'ShiftLeft', skill2: 'KeyQ', ultimate:'KeyX', ping: 'Mouse1', primary:'Digit1', secondary:'Digit2', pickup:'KeyF', sprint:'KeyV', crouch:'KeyC', quiet:'KeyZ'
 });
 const ACTIONS = ['fire', 'reload', 'interact', 'skill1', 'skill2', 'ultimate', 'ping', 'jump'];
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
@@ -38,10 +38,15 @@ const tones = {
   smg:[360,120,0.065,"square"],assault:[240,65,0.09,"sawtooth"],marksman:[110,36,0.23,"triangle"],heavy:[180,48,0.1,"sawtooth"],
   service:[430,125,.08,'triangle'], arc:[780,190,.12,'triangle'], fragment:[125,39,.16,'sawtooth'], carbine:[290,75,.075,'square'],
   duna:[147,44,.13,'sawtooth'], risco:[360,95,.065,'square'], iris:[680,160,.11,'triangle'],
-  hit:[950,1410,.075,'sine'], harm:[160,68,.14,'triangle'], reload:[440,700,.1,'triangle'],
+  hit:[950,1410,.075,'sine'], coverHit:[680,1030,.13,'triangle'], equip:[390,260,.095,'triangle'], harm:[160,68,.14,'triangle'], reload:[440,700,.1,'triangle'],
   vector:[920,145,.26,'triangle'], skill:[320,970,.19,'sine'], ping:[840,1200,.13,'sine'], round:[380,690,.28,'triangle'],
   armed:[640,930,.11,'square'], distant:[155,65,.045,'triangle'],
   crit:[1760,2350,.09,'sine'], kill:[520,1040,.22,'triangle'], ready:[440,1320,.42,'sine'], ult:[180,620,.5,'sawtooth']
+};
+const reloadTones={
+  service:[510,610,.08,'triangle'],arc:[290,920,.15,'sine'],fragment:[180,66,.14,'triangle'],
+  carbine:[570,360,.10,'triangle'],smg:[790,460,.07,'square'],assault:[440,245,.12,'triangle'],
+  marksman:[260,535,.17,'triangle'],heavy:[155,74,.19,'sawtooth']
 };
 const HERO_INK = { duna:'#f1a465', risco:'#8af7cf', iris:'#c5a7f6', nexo:'#76daff' };
 
@@ -72,8 +77,8 @@ export class Game {
     this.net = net;
     this.localId = localId;
     this.host = !net || net.isHost;
-    this.state = createMatch(roster, {training:!net, format:options?.format??'standard',mode:options?.mode,teamSize:options?.teamSize,botDifficulty:options?.botDifficulty});
-    this.ui.arena.setAttribute('aria-label', 'Estação Maré Alta · '+(MODE_NAMES[this.state.mode] || MODE_NAMES.ruptura));
+    this.state = options?.range&&!net?createRange(roster[0]):createMatch(roster, {training:!net, format:options?.format??'standard',mode:options?.mode,teamSize:options?.teamSize,botDifficulty:options?.botDifficulty});
+    this.ui.arena.setAttribute('aria-label', this.state.range?'Campo de tiro':'Estação Maré Alta · '+(MODE_NAMES[this.state.mode] || MODE_NAMES.ruptura));
     this.running = true;
     this.gotSnapshot = this.host;
     this.paused = false;
@@ -215,12 +220,21 @@ export class Game {
   }
 
   press(code) {
+    if(code===this.bindings.inspect&&!this.keys.has(code)){
+      const me=this.state?.players.find(p=>p.id===this.localId);
+      if(me?.alive&&!me.reloadLeft&&me.moveMode==='normal'&&!this.aiming(me)&&['live','armed'].includes(this.state.phase)){
+        this.inspection={remaining:1.4,weapon:me.weaponId,shot:me.shotTick};
+      }
+    }
+    if([this.bindings.fire,this.bindings.aim,this.bindings.reload,this.bindings.interact,this.bindings.primary,this.bindings.secondary,'Enter'].includes(code))
+      this.inspection=null;
     if (!this.keys.has(code)) this.taps.add(code);
     this.keys.add(code);
   }
 
   clearInput() {
     this.keys.clear(); this.taps.clear();
+    this.inspection=null;
     this.ads=0;this.ui.game.classList.remove('ads-active','scope-active','sprint-active');
     this.drag = false; this.lastPointer = null;
   }
@@ -283,7 +297,7 @@ export class Game {
 
   tone(name, volume=.055, pan=0) {
     if (!this.audio || this.audio.state !== 'running' || this.settings()?.muted) return;
-    const [from,to,length,wave] = tones[name]||tones.distant;
+    const [from,to,length,wave] = Array.isArray(name)?name:tones[name]||tones.distant;
     if((this.activeTones||0)>=16)return;
     this.activeTones=(this.activeTones||0)+1;
     const ctx = this.audio, t = ctx.currentTime;
@@ -468,7 +482,7 @@ export class Game {
 
   createShop(){
     const root=this.ui.game;
-    this.shopButton=document.createElement('button');this.shopButton.type='button';this.shopButton.className='buy-open';this.shopButton.textContent='B · COMPRAR';this.shopButton.hidden=true;root.append(this.shopButton);
+    this.shopButton=document.createElement('button');this.shopButton.type='button';this.shopButton.className='buy-open';this.shopButton.textContent=this.state.range?'B · ARMAS':'B · COMPRAR';this.shopButton.hidden=true;root.append(this.shopButton);
     this.shopButton.onclick=()=>this.openShop();
     this.shop=document.createElement('section');this.shop.className='buy-menu';this.shop.hidden=true;this.shop.setAttribute('role','dialog');this.shop.setAttribute('aria-modal','true');this.shop.setAttribute('aria-label','Mercado de armas');
     this.shop.innerHTML='<div class="buy-panel"><header><div><small>SUPRIMENTOS / ECONOMIA</small><h2>MERCADO DE ARMAS</h2></div><button type="button" data-close-shop class="secondary">B / ESC · FECHAR</button></header><div class="buy-summary"></div><div class="buy-grid"></div><p class="buy-feedback" role="status"></p><footer>Arma gratuita sempre disponível. Compras substituem a arma atual, sem reembolso.</footer></div>';
@@ -503,15 +517,26 @@ export class Game {
     this.shopButton.hidden=!allowed||this.shopping;
     if(!allowed&&this.shopping)this.closeShop(false);
     if(!this.shopping)return;
+    const range=this.state.range;
     const seconds=Math.ceil(this.state.phase==='prep'?this.state.timeLeft:me.respawnLeft);
-    const key=[me.credits,me.weaponId,me.buyResult,seconds,!!this.pendingBuy].join('|');
-    if(key===this.shopKey)return;this.shopKey=key;
-    this.shop.querySelector('.buy-summary').innerHTML='<div><small>CRÉDITOS DISPONÍVEIS</small><strong>'+me.credits+' CR</strong></div><div><small>JANELA DE COMPRA</small><strong>'+seconds+' s</strong></div>';
-    this.shop.querySelector('.buy-grid').innerHTML=Object.entries(WEAPONS).map(([id,w])=>{
-      const equipped=me.weaponId===id,affordable=me.credits>=w.price;
-      return '<button type="button" class="buy-card'+(equipped?' equipped':'')+'" data-buy="'+id+'" '+(equipped||!affordable||this.pendingBuy?'disabled':'')+'>'+weaponArt(id)+'<small>'+w.category+'</small><strong>'+escape(w.name)+'</strong><span>'+w.ammo+' munições · '+w.damage+' dano'+(w.pellets>1?' × '+w.pellets:'')+'</span><span>Recarga '+w.reload+' s · alcance '+w.range+' m</span><span>'+combatOf({weaponId:id}).label+'</span><b>'+(equipped?'EQUIPADA':!affordable?'SEM CRÉDITOS · '+w.price+' CR':w.price?w.price+' CR':'GRÁTIS')+'</b></button>';
+    const primary=me.slot===2?me.holsteredWeapon:me.weaponId;
+    const key=[me.credits,primary,me.buyResult,!!this.pendingBuy].join('|');
+    if(key===this.shopKey){
+      const clock=this.shop.querySelector('[data-buy-clock]');
+      const time=range?'Armas livres':seconds+' s';
+      if(clock.textContent!==time)clock.textContent=time;
+      return;
+    }
+    this.shopKey=key;
+    this.shop.querySelector('.buy-summary').innerHTML=range?'<div><small>CAMPO DE TIRO</small><strong data-buy-clock>Armas livres</strong></div>':'<div><small>CRÉDITOS DISPONÍVEIS</small><strong>'+me.credits+' CR</strong></div><div><small>JANELA DE COMPRA</small><strong data-buy-clock>'+seconds+' s</strong></div>';
+    this.shop.querySelector('.buy-grid').innerHTML=Object.entries(WEAPONS).sort(([,a],[,b])=>a.price-b.price).map(([id,w])=>{
+      const equipped=primary===id, remaining=range?0:me.credits-w.price,affordable=remaining>=0;
+      const profile=combatOf({weaponId:id});
+      const damage=w.pellets>1?w.damage+' × '+w.pellets:w.burst>1?w.damage+' × '+w.burst+' por rajada':String(w.damage);
+      const balance=range?'':equipped?'Em uso':affordable?'Saldo após compra '+remaining+' CR':'Faltam '+(-remaining)+' CR';
+      return '<button type="button" class="buy-card'+(equipped?' equipped':'')+'" data-buy="'+id+'" '+((equipped&&!range)||!affordable||this.pendingBuy?'disabled':'')+'>'+weaponArt(id)+'<small>'+w.category+'</small><strong>'+escape(w.name)+'</strong><span>'+damage+' dano · '+w.ammo+' munições</span><span>'+WEAPON_MOTION[id].optic+' · '+w.range+' m · '+w.reload+' s de recarga</span><span>'+profile.label+(profile.cover?' · Perfura caixas':'')+'</span><b>'+(range?(equipped?'REABASTECER':'EQUIPAR'):equipped?'EQUIPADA':w.price?w.price+' CR':'GRÁTIS')+'</b>'+(balance?'<span>'+balance+'</span>':'')+'</button>';
     }).join('');
-    this.shop.querySelector('.buy-feedback').textContent=this.pendingBuy?'Aguardando confirmação da compra…':me.buyResult||'Escolha uma arma de acordo com seu saldo.';
+    this.shop.querySelector('.buy-feedback').textContent=this.pendingBuy?'Aguardando confirmação da compra…':me.buyResult||(range?'Escolha uma arma para praticar.':'Escolha uma arma de acordo com seu saldo.');
   }
 
   draw(frameTime) {
@@ -527,7 +552,14 @@ export class Game {
     this.ui.game.classList.toggle('ads-active',this.ads>.65);
     this.ui.game.classList.toggle('sprint-active',me.alive&&me.moveMode==='sprint');
     this.ui.game.classList.toggle('scope-active',me.alive&&me.weaponId==='marksman'&&this.ads>=.85&&!this.shopping&&!this.paused);
-    this.renderer.render(viewState,this.localId,{yaw:this.yaw,pitch:this.pitch,reduceMotion:this.reduceMotion,ads:this.ads},frameTime);
+    if(this.inspection){
+      this.inspection.remaining-=dt;
+      if(!me.alive||me.reloadLeft||me.moveMode!=='normal'||me.weaponId!==this.inspection.weapon||
+        me.shotTick!==this.inspection.shot||this.inspection.remaining<=0||target||
+        !['live','armed'].includes(state.phase))this.inspection=null;
+    }
+    const inspection=this.inspection?1-this.inspection.remaining/1.4:0;
+    this.renderer.render(viewState,this.localId,{yaw:this.yaw,pitch:this.pitch,reduceMotion:this.reduceMotion,ads:this.ads,inspection},frameTime);
     const local=viewState.players.find(p=>p.id===me.id);
     this.coreAudio?.update(viewState,local,this.settings()?.muted,this.paused);
     const blast = blastFeedback(viewState,local,this.reduceMotion);
@@ -544,7 +576,7 @@ export class Game {
   effects(s,p) {
     const f=this.feedback;
     if (f.hero!==p.hero || f.round!==s.round) {
-      Object.assign(f,{hero:p.hero,round:s.round,shot:p.shotTick,hit:p.hitTick,crit:p.critTick,harm:p.damageTick,reload:p.reloadLeft,cd1:p.cd1,cd2:p.cd2,effect:s.effects.at(-1)?.id??0,
+      Object.assign(f,{hero:p.hero,round:s.round,shot:p.shotTick,equip:p.equipTick,hit:p.hitTick,crit:p.critTick,harm:p.damageTick,reload:p.reloadLeft,weapon:p.weaponId,cd1:p.cd1,cd2:p.cd2,effect:s.effects.at(-1)?.id??0,
         ready:(p.charge??0)>=100 && !p.ultimateUsed});
       f.feed ??= s.feed?.at(-1)?.id ?? 0;
     }
@@ -553,7 +585,10 @@ export class Game {
       if(s.gate?.remaining>0 && Math.ceil(s.gate.remaining)!==f.gateSecond)this.tone('armed',.035);
       f.gateSecond=Math.ceil(s.gate?.remaining||0);
       if (p.shotTick>f.shot) this.tone(combatOf(p).sound);
-      if (p.critTick>f.crit) {this.tone('crit',.07); this.marker('crit');}
+      if(p.equipTick>(f.equip??-1000))this.tone('equip',.038);
+      if(p.hitTick>f.hit&&p.coverHitTick===p.hitTick){
+        this.tone('coverHit',.06);this.marker('cover');
+      }else if (p.critTick>f.crit) {this.tone('crit',.07); this.marker('crit');}
       else if (p.hitTick>f.hit) {this.tone('hit'); this.marker('hit');}
       const ready=(p.charge??0)>=100 && !p.ultimateUsed;
       if (ready && !f.ready) {this.tone('ready',.05); this.announce('ULTIMATE PRONTA','ready');}
@@ -571,7 +606,9 @@ export class Game {
         }
       }
       if (p.damageTick>f.harm && s.detonation?.tick!==p.damageTick) this.tone('harm');
-      if (p.reloadLeft>f.reload+.1) this.tone('reload');
+      if(p.reloadLeft>f.reload+.1)this.tone(reloadTones[p.weaponId]||tones.reload,.033);
+      const seat=weaponOf(p).reload*(1-(WEAPON_MOTION[p.weaponId]||WEAPON_MOTION.service).in);
+      if(p.weaponId===f.weapon&&f.reload>seat&&p.reloadLeft>0&&p.reloadLeft<=seat)this.tone('reload',.034);
       if(p.hero==='risco'&&p.cd1>f.cd1+.1)this.tone('vector',.07);
       else if (p.cd1>f.cd1+.1 || p.cd2>f.cd2+.1) this.tone('skill');
       if (this.phase!==s.phase && (s.phase==='live' || s.phase==='roundEnd'&&!s.detonation)) this.tone('round');
@@ -590,7 +627,7 @@ export class Game {
       }
     }
     f.feed=Math.max(f.feed||0,s.feed?.at(-1)?.id??0);
-    Object.assign(f,{shot:p.shotTick,hit:p.hitTick,crit:p.critTick,harm:p.damageTick,reload:p.reloadLeft,cd1:p.cd1,cd2:p.cd2,effect:Math.max(f.effect,s.effects.at(-1)?.id??0)});
+    Object.assign(f,{shot:p.shotTick,equip:p.equipTick,hit:p.hitTick,crit:p.critTick,harm:p.damageTick,reload:p.reloadLeft,weapon:p.weaponId,cd1:p.cd1,cd2:p.cd2,effect:Math.max(f.effect,s.effects.at(-1)?.id??0)});
     this.phase=s.phase;
     this.ui.cross.classList.toggle('hit',p.alive && s.tick-p.hitTick<9);
     this.drawFeed(s,p);
@@ -716,12 +753,18 @@ export class Game {
     const clockClass=imminent?' danger':phase==='armed'?' armed':'';
     const timerBar=phase==='armed'?'<i class="timer-bar" aria-hidden="true" style="--fill:'+
       Math.ceil(clamp(s.timeLeft/CORE_BLAST.fuse,0,1)*100)+'%"></i>':'';
-    this.write('score',teamCard(me.team,'ALIADOS','allies')+'<div class="match-clock'+clockClass+'"><span>'+
+    const range=s.range;
+    const accuracy=(hits,shots)=>shots?Math.round(100*hits/shots)+'%':'—';
+    if(range)this.write('score','<div class="team-score allies"><span>ACERTOS</span><b>'+me.hits+'</b></div>'+
+      '<div class="match-clock"><span>PRECISÃO</span><strong>'+accuracy(me.hits,me.shots)+'</strong></div>'+
+      '<div class="team-score rivals"><span>DISPAROS</span><b>'+me.shots+'</b></div>');
+    else this.write('score',teamCard(me.team,'ALIADOS','allies')+'<div class="match-clock'+clockClass+'"><span>'+
       escape(timerLabel)+'</span><strong>'+clock(s.timeLeft)+'</strong>'+timerBar+'</div>'+teamCard(enemy,'RIVAIS','rivals'));
     const teamSize=s.teamSize || s.players.filter(p=>p.team===me.team).length;
     const matchInfo=rupture?'RODADA '+s.round+'/6':mode==='controle'?'120 PONTOS':'3 ENTREGAS';
     const sector=mapSector(me);
-    this.write('status','<span>'+(s.format==='versus'?'VERSUS · ':'')+MODE_NAMES[mode].toUpperCase()+
+    if(range)this.write('status','<span>CAMPO DE TIRO</span><span>'+me.crits+' críticos</span>');
+    else this.write('status','<span>'+(s.format==='versus'?'VERSUS · ':'')+MODE_NAMES[mode].toUpperCase()+
       '</span><span>'+teamSize+'v'+teamSize+'</span><span>'+matchInfo+'</span>');
     this.drawTacticalMap(s,me,sector);
     const mate=s.players.find(p=>p.id!==me.id && p.team===me.team && p.alive && p.connected!==false);
@@ -746,7 +789,7 @@ export class Game {
         '%;--hero:'+color+'"><div><kbd>'+key('skill'+i)+'</kbd><b>'+(left>0?Math.ceil(left)+'s':'●')+
         '</b></div><span>'+escape(label)+'</span></div>';
     };
-    this.write('skills',skill(1,hero.skills[0])+skill(2,hero.skills[1]));
+    this.write('skills',range?'':skill(1,hero.skills[0])+skill(2,hero.skills[1]));
     const reloading=p.reloadLeft>0, ammo=Number(p.ammo)||0;
     const ammoState=reloading?' reloading':!ammo?' empty':ammo<=Math.ceil(weapon.ammo*.25)?' low':'';
     const ammoFill=Math.round((reloading?1-clamp(p.reloadLeft/weapon.reload,0,1):clamp(ammo/weapon.ammo,0,1))*100);
@@ -772,7 +815,11 @@ export class Game {
     const held=this.keys.has(this.bindings.interact);
     const value=interactionProgress(s,me,held);
     const progress=value===null?null:Math.round(value*100);
-    if (!this.gotSnapshot) interaction='Conectando à arena…';
+    if(range){
+      const stats=range.byWeapon[me.weaponId];
+      interaction='<kbd>B</kbd> Trocar ou reabastecer arma · <kbd>'+key('inspect')+'</kbd> Inspecionar';
+      brief=stats?escape(weapon.name)+' · '+stats.hits+'/'+stats.shots+' · '+accuracy(stats.hits,stats.shots):'Acerte os alvos móveis';
+    }else if (!this.gotSnapshot) interaction='Conectando à arena…';
     else if (phase==='finished') interaction=this.net?'Confirmando resultado da partida…':escape(s.message);
     else if (detonated) {
       if (showResult) interaction='<strong>VITÓRIA DOS ATACANTES</strong> · REATOR '+escape(s.detonation.site)+
@@ -810,12 +857,12 @@ export class Game {
     } else if (attack && s.core.carrier===me.id) {
       interaction=site?'Segure '+use+' para instalar no reator '+site.id:'<strong>NÚCLEO COM VOCÊ</strong> · Alcance A ou B';
     } else if (attack && !s.core.carrier && itemDistance(me,s.core)<=2) interaction=use+' Recolher Núcleo';
-    if (rupture && !brief && phase==='live' && me.alive) {
+    if (!range && rupture && !brief && phase==='live' && me.alive) {
       if (!attack) brief='Defenda os reatores A e B.';
       else if (s.core.carrier && s.core.carrier!==me.id) brief='Seu aliado leva o Núcleo. Acompanhe-o até A ou B.';
       else if (!s.core.carrier) brief='Núcleo livre · '+Math.round(distance(me,s.core))+' m';
     }
-    if(rupture && me.alive && ['live','armed'].includes(phase)){
+    if(!range && rupture && me.alive && ['live','armed'].includes(phase)){
       const gate=s.gate;
       if(gate?.remaining)brief='ALARME · Comporta abrindo em '+Math.ceil(gate.remaining)+' s';
       else if(gate && !gate.open && distance(me,TERMINAL)<=1.85 && !s.interact){
@@ -824,7 +871,7 @@ export class Game {
     }
     if (me.alive && !p.ammo && !p.reloadLeft && ['live','armed'].includes(phase)) {
       const reloadHint='<kbd>'+key('reload')+'</kbd> Recarregar';
-      if (!interaction) interaction=reloadHint;
+      if (!interaction||range) interaction=reloadHint+(range?' · '+interaction:'');
       else brief+=(brief?' · ':'')+reloadHint;
     }
     const intro=performance.now()-this.beginAt<18000 && s.round===1;
@@ -852,6 +899,6 @@ export class Game {
     const gap=Math.round(18+Math.min(.12,combatSpread(me))*320);
     if(this.hud.get('crossGap')!==gap){this.hud.set('crossGap',gap);this.ui.cross.style.setProperty('--combat-cross',gap+'px');}
     this.ui.cross.hidden=!me.alive || phase==='roundEnd' || phase==='finished';
-    this.ui.ult.hidden=phase==='roundEnd' || phase==='finished';
+    this.ui.ult.hidden=!!range||phase==='roundEnd' || phase==='finished';
   }
 }

@@ -48,6 +48,7 @@ label.match-choice{display:block;position:relative;margin:0;cursor:pointer}
  background:linear-gradient(45deg,transparent 46%,currentColor 46% 54%,transparent 54%),linear-gradient(-45deg,transparent 46%,currentColor 46% 54%,transparent 54%);
  -webkit-mask:radial-gradient(circle,transparent 7px,#000 8px);mask:radial-gradient(circle,transparent 7px,#000 8px);color:#fff;filter:drop-shadow(0 0 2px #000)}
 #hitmark.hit{animation:hitm .22s ease-out}
+#hitmark.cover{color:#ffd08c;animation:hitm .31s ease-out;width:36px;height:36px;margin:-18px 0 0 -18px}
 #hitmark.crit{color:#ff4a32;animation:hitm .32s ease-out;width:44px;height:44px;margin:-22px 0 0 -22px}
 #hitmark.kill{color:#ff4a32;animation:killm .5s ease-out;width:56px;height:56px;margin:-28px 0 0 -28px}
 @keyframes hitm{0%{opacity:1;transform:scale(1.3)}100%{opacity:0;transform:scale(.9)}}

@@ -1,14 +1,14 @@
-import { Game } from './game.js?v=cp05';
-import { botDifficultyOf } from './sim.js?v=cp05';
-import { IRIS_MOTIONS, hasOperatorModel, mountOperatorPreview } from './iris-model.js?v=cp05';
+import { Game } from './game.js?v=cp06';
+import { botDifficultyOf } from './sim.js?v=cp06';
+import { IRIS_MOTIONS, hasOperatorModel, mountOperatorPreview } from './iris-model.js?v=cp06';
 let closeOperatorPreview=null;
-import { weaponArt } from './weapon-art.js?v=combat02';
+import { weaponArt } from './weapon-art.js?v=cp06';
 import { RoomNet } from './net.js?v=versus01';
 import { DirectVersus } from './direct-versus.js?v=3';
 import { ShortVersus, normalizeCode } from './short-versus.js?v=1';
 import { readSocial,saveSocial,rememberOpponent,inviteLink,unpackInvite,roomLabel } from './p2p-social.js?v=1';
-import { HEROES, WEAPONS, combatOf } from './world.js?v=cp05';
-import { QUALITY, qualityOf } from './look.js?v=cp05';
+import { HEROES, WEAPONS, combatOf } from './world.js?v=cp06';
+import { QUALITY, qualityOf } from './look.js?v=cp06';
 
 const $ = id => document.getElementById(id);
 const paths = {
@@ -178,7 +178,7 @@ function ops(id=hero){
  }
  $('modalContent').querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>ops(b.dataset.op));$('equip').onclick=hide;
 }
-const keyList=[['Mover','W A S D'],['Correr','Segurar V'],['Agachar','Segurar C'],['Deslizar','V + W, depois C'],['Transpor barreira baixa','W + Espaço perto da barreira'],['Andar silenciosamente','Segurar Z'],['Olhar','Mouse / setas'],['Disparar','Clique esquerdo'],['Mira de precisão','Segurar botão direito'],['Pular','Espaço'],['Recarregar','R'],['Comprar armas','B · preparação'],['Arma principal / secundária','1 / 2 · combate'],['Recolher arma caída','F · Ruptura'],['Habilidades','Shift / Q'],['Ultimate','X'],['Interagir','E'],['Marcar posição','Clique central'],['Menu','Esc']];
+const keyList=[['Mover','W A S D'],['Correr','Segurar V'],['Agachar','Segurar C'],['Deslizar','V + W, depois C'],['Transpor barreira baixa','W + Espaço perto da barreira'],['Andar silenciosamente','Segurar Z'],['Olhar','Mouse / setas'],['Disparar','Clique esquerdo'],['Mira de precisão','Segurar botão direito'],['Pular','Espaço'],['Recarregar','R'],['Inspecionar arma','T'],['Comprar armas','B · preparação'],['Arma principal / secundária','1 / 2 · combate'],['Recolher arma caída','F · Ruptura'],['Habilidades','Shift / Q'],['Ultimate','X'],['Interagir','E'],['Marcar posição','Clique central'],['Menu','Esc']];
 function controls(){dialog('controls','CONTROLES','<div class="keygrid">'+keyList.map(([s,k])=>'<div><span>'+s+'</span><kbd>'+k+'</kbd></div>').join('')+'</div><label for="sense">Sensibilidade da mira</label><input type="range" id="sense" min=".25" max="2.5" step=".05" value="'+options.sensitivity+'"><label for="adsSense">Sensibilidade com mira (ADS) · <span id="adsValue">'+Math.round(options.adsSensitivity*100)+'%</span></label><input type="range" id="adsSense" min=".2" max="1" step=".05" value="'+options.adsSensitivity+'"><div class="btnrow">'+btn('sndOpt',options.muted?'Ativar áudio':'Desativar áudio')+btn('motion',options.reduceMotion?'Movimento reduzido • Sim':'Movimento reduzido • Não')+'</div><label>Qualidade gráfica</label><div class="btnrow quality">'+Object.entries(QUALITY).map(([id,q])=>'<button type="button" class="secondary'+(options.quality===id?' picked':'')+'" data-quality="'+id+'" aria-pressed="'+(options.quality===id)+'">'+q.label+'</button>').join('')+'</div><p class="smallnote">Alto e Ultra ativam sombras suaves, brilho e antisserrilhado. A resolução se ajusta sozinha para manter a fluidez.</p><p class="smallnote">No campo de treino, clique na arena para capturar o mouse. Se a captura estiver indisponível, use as setas para mirar.</p>');$('sense').oninput=e=>{options.sensitivity=Number(e.target.value);save('sensitivity',options.sensitivity);};$('adsSense').oninput=e=>{options.adsSensitivity=Number(e.target.value);save('adsSensitivity',options.adsSensitivity);$('adsValue').textContent=Math.round(options.adsSensitivity*100)+'%';};$('sndOpt').onclick=()=>{toggleSound();controls();};$('motion').onclick=()=>{options.reduceMotion=!options.reduceMotion;save('reduceMotion',options.reduceMotion);controls();};$('modalContent').querySelectorAll('[data-quality]').forEach(b=>b.onclick=()=>{options.quality=qualityOf(b.dataset.quality);save('quality',options.quality);notify('Qualidade gráfica: '+QUALITY[options.quality].label+'.');controls();});}
 function arsenal(){
  const entries=Object.entries(WEAPONS).map(([id,w])=>'<article class="arsenal-entry" style="--weapon-accent:#ff806b">'+weaponArt(id)+'<h3>'+escapeHTML(w.name)+' · '+w.price+' CR</h3><p>'+w.category+' · '+w.ammo+' munições · '+w.damage+' dano'+(w.pellets>1?' × '+w.pellets:'')+' · '+w.reload.toFixed(2).replace('.',',')+' s de recarga · '+combatOf({weaponId:id}).label+'</p></article>').join('');
@@ -215,6 +215,12 @@ function confirmDeployment(){
  isTraining=true;try{enter();game.training(hero,name,match);}catch(e){home();notify('Falha ao abrir a arena: '+e.message);}
 }
 $('train').onclick=openDeployment;
+$('shootingRange').onclick=()=>{
+ if(playing)return;
+ isTraining=true;
+ try{enter();game.training(hero,name,{range:true});}
+ catch(e){home();notify('Falha ao abrir o campo de tiro: '+e.message);}
+};
 $('confirmAgent').onclick=confirmDeployment;
 $('inspectAgent').onclick=()=>ops(hero);
 if($('backToModes'))$('backToModes').onclick=()=>{cancelDeployment();$('train').focus();};
