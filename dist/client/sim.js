@@ -1,4 +1,4 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, RANGE_TARGET_BODY, RANGE_TARGET_HEAD, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CATWALK_NAV, STAIR_REACH, STEP_HEIGHT, walkSurface, isAirborne, itemDistance, mapSector } from './world.js?v=cp07';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, DEATHMATCH, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, RANGE_TARGET_BODY, RANGE_TARGET_HEAD, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CATWALK_NAV, STAIR_REACH, STEP_HEIGHT, walkSurface, isAirborne, itemDistance, mapSector } from './world.js?v=cp08';
 
 // Difficulty applies symmetrically to both teams in solo training.
 // Versus stays on normal so the host cannot select a unilateral advantage.
@@ -85,7 +85,8 @@ const BOT_PRIMARY={duna:'fragment',risco:'carbine',iris:'arc',nexo:'arc'};
 const BOT_UPGRADE={
   ruptura:{duna:'heavy',risco:'assault',iris:'smg',nexo:'marksman'},
   controle:{duna:'heavy',risco:'assault',iris:'smg',nexo:'carbine'},
-  extracao:{duna:'smg',risco:'assault',iris:'smg',nexo:'carbine'}
+  extracao:{duna:'smg',risco:'assault',iris:'smg',nexo:'carbine'},
+  matamata:{duna:'heavy',risco:'assault',iris:'smg',nexo:'carbine'}
 };
 function botPurchase(s,p){
   const current=primaryId(p), baseline=BOT_PRIMARY[p.hero], upgrade=BOT_UPGRADE[s.mode][p.hero];
@@ -112,7 +113,28 @@ function spawn(s, p) {
   const side = p.team === s.attackTeam ? 0 : 1;
   const slot = s.players.filter(a => a.team === p.team).indexOf(p);
   livingHero(s, p, p.hero);
-  Object.assign(p, SPAWNS[side][slot]);
+  const original=SPAWNS[side][slot];
+  Object.assign(p,original,{protectedUntil:0});
+  if(s.mode!=='matamata')return;
+  const sign=p.team===0?1:-1,solids=obstacles(s);
+  const candidates=[[-23,14],[-27,5],[-21,-10],[-13,16],[-24,-25]]
+    .map(([x,z])=>({x:x*sign,z,y:0}));
+  let best=-Infinity;
+  for(const candidate of candidates){
+    if(!volumeOpen(candidate.x,0,candidate.z,solids,.53,1.8))continue;
+    let nearest=26,occupied=false;
+    for(const other of s.players){
+      if(p===other||!other.alive||!other.connected)continue;
+      const gap=distance(other,candidate);
+      if(gap<2.1)occupied=true;
+      if(other.team!==p.team)nearest=Math.min(nearest,gap);
+    }
+    const score=nearest-Math.abs(candidate.z)*.055;
+    if(!occupied&&score>best){
+      best=score;Object.assign(p,candidate,{yaw:-sign*Math.PI/2});
+    }
+  }
+  if(s.phase==='live')p.protectedUntil=s.tick+Math.round(DEATHMATCH.protection*60);
 }
 export function selectHero(s, id, hero) {
   const p = s.players.find(p => p.id === id);
@@ -159,7 +181,7 @@ function prepare(s) {
   s.phase = 'prep';
   s.timeLeft = s.training ? 20 : 15;
   s.message = 'Preparação';
-  s.gate={open:false,remaining:0,progress:0,operator:null};
+  s.gate={open:s.mode==='matamata',remaining:0,progress:0,operator:null};
   s.interact = null;
   s.effects = [];
   if (s.mode === 'ruptura') {
@@ -363,7 +385,7 @@ export function rejoin(s, id) {
   p.connected = true;
   p.lastSeq = -1;
   if (s.phase === 'prep') spawn(s, p);
-  else if (s.mode !== 'ruptura' && s.phase === 'live') p.respawnLeft = 5;
+  else if (s.mode !== 'ruptura' && s.phase === 'live') p.respawnLeft = s.mode==='matamata'?DEATHMATCH.respawn:5;
   return true;
 }
 
@@ -594,6 +616,14 @@ function move(s, p, i, dt) {
   fall(s,p,dt);
 }
 
+// Local preview only. The host still resolves jumps, combat, movement abilities and objectives.
+export function predictWalk(state,player,input,dt){
+  if(!player.alive||!player.connected||!active(state)||player.vaultLeft||player.slideLeft||isAirborne(player,.08))return player;
+  const copy={...player,vy:0,pressed:{jump:true,crouch:true},slideCooldown:0};
+  move(state,copy,{...input,jump:false},clamp(dt,0,1/30));
+  return copy;
+}
+
 // Traces one trigger pull from any origin. Operators take critical damage above HEAD_HEIGHT.
 // Cosmetic impact metadata comes from the same authoritative ray as damage.
 function shotImpact(target,x,y,z){
@@ -661,7 +691,7 @@ function shoot(s, p, eye, yaw, pitch, damages, extra = {}) {
       hit.target.hitTick=s.tick;
       confirmed=true;
       critical||=eye.y+dir.y*hit.range>=RANGE_TARGET_HEAD.y-RANGE_TARGET_HEAD.h/2;
-    }else if(hit.target&&typeof hit.target.hp==='number'){
+    }else if(hit.target&&typeof hit.target.hp==='number'&&!(hit.target.protectedUntil>s.tick)){
       const crit=!hit.target.kind&&eye.y+dir.y*hit.range>=(hit.target.y||0)+HEAD_HEIGHT*stanceScale(hit.target);
       damages.push({target:hit.target,from:p,amount:cfg.damage*(crit?cfg.crit:1)*attenuation,crit});
       if(hit.target.alive){confirmed=true;critical||=crit;coverHit||=!!entry;}
@@ -728,12 +758,13 @@ function applyDamage(s, damages) {
   for (const [p, { killer, crit }] of killedBy) {
     p.alive = false; p.deaths++; killer.kills++; award(killer,ECONOMY.kill);
     if(s.mode==='ruptura'){dropWeapon(s,p);resetLoadout(p);}
+    if(s.mode==='matamata')s.score[killer.team]=Math.min(MODE_LIMITS.matamata,s.score[killer.team]+1);
     s.feed = [...s.feed.slice(-5), { id: ++s.feedSeq, tick: s.tick, killer: killer.id, victim: p.id, crit }];
     for (const a of s.players) {
       if (a !== killer && a.team !== p.team && s.tick - (p.contributors[a.id] ?? -Infinity) <= 600) a.assists++;
     }
     drop(s, p);
-    if (s.mode !== 'ruptura') p.respawnLeft = 5;
+    if(s.mode!=='ruptura')p.respawnLeft=s.mode==='matamata'?DEATHMATCH.respawn:5;
     if (s.interact?.id === p.id) s.interact = null;
   }
   s.effects = s.effects.filter(e => e.hp !== 0);
@@ -819,7 +850,7 @@ function resolveExtraction(s, order, commands, dt) {
 }
 function continuousResult(s) {
   if (Math.max(...s.score) >= MODE_LIMITS[s.mode]) {
-    finishMatch(s, s.mode === 'extracao' ? 'Três cápsulas entregues' : '120 pontos de controle');
+    finishMatch(s, ({extracao:'Três cápsulas entregues',controle:'120 pontos de controle',matamata:MODE_LIMITS.matamata+' eliminações'})[s.mode]);
   } else if (!s.timeLeft) finishMatch(s, 'Tempo de partida encerrado');
 }
 function detonateCore(s) {
@@ -899,7 +930,7 @@ function resolveObjective(s, order, commands, dt) {
     const site = kind === 'plant' ? location.id : s.core.site;
     if (!s.interact || s.interact.id !== who.id || s.interact.site !== site || s.interact.kind !== kind)
       s.interact = { id: who.id, kind, site, progress: 0 };
-    s.interact.progress = Math.min(1, s.interact.progress + dt / (kind === 'plant' ? 3 : 5));
+    s.interact.progress = Math.min(1, s.interact.progress + dt / CORE_BLAST[kind]);
     if (s.interact.progress >= 1 - EPS) {
       s.interact = null;
       if (kind === 'plant') {
@@ -1109,9 +1140,50 @@ function chooseSquadSite(s,carrier,team,contacts){
   const alt=SITES.find(site=>site!==team.site);
   if(distance(carrier,team.site)>5&&cost(alt)+9<cost(team.site))team.site=alt;
 }
+const PATROL_ROUTES=[{x:-12,z:3},{x:12,z:6},{x:0,z:10},{x:0,z:-13},{x:0,z:19}];
+function defuseSeconds(s,p){
+  return CORE_BLAST.defuse*(1-(s.interact?.id===p.id&&s.interact.kind==='defuse'?s.interact.progress:0));
+}
+function defuseTravel(p,core,solids){
+  const direct=Math.max(0,itemDistance(p,core)-2);
+  return direct/(MOVEMENT.walk*(combatOf(p).mobility||1))*(direct&&!clearWalk(p,core,solids)?1.45:1);
+}
+function postPlantPosition(p,core,solids,occupied,attacking){
+  let best=null,cost=-Infinity;
+  const heading=attacking?Math.PI:0;
+  for(const reach of [5.8,8.5,11]){
+    for(let i=0;i<12;i++){
+      const d=direction(heading+i*Math.PI/6);
+      const point={x:core.x+d.x*reach,y:0,z:core.z+d.z*reach};
+      if(Math.abs(point.x)>BOUNDS.x-.7||Math.abs(point.z)>BOUNDS.z-.7||
+        !volumeOpen(point.x,0,point.z,solids,.56,1.8)||
+        occupied.some(q=>distance(point,q)<4.4))continue;
+      const seesCore=visible(point,core,solids);
+      if(attacking&&!seesCore)continue;
+      const score=(seesCore?6:0)+reach*.26-navDistance(point,p)*.37+
+        (clearWalk(p,point,solids)?3:0)+(attacking?-d.z:d.z);
+      if(score>cost){best=point;cost=score;}
+    }
+  }
+  return best||supportPosition(core,Math.floor(p.x),solids,heading,5);
+}
+function blastEscape(p,core,solids){
+  if(distance(p,core)>=CORE_BLAST.radius+1)return p;
+  const heading=toward(core,p);
+  let best=null,score=-Infinity;
+  for(let i=0;i<12;i++){
+    const d=direction(heading+i*Math.PI/6);
+    const point={x:core.x+d.x*(CORE_BLAST.radius+1),y:0,z:core.z+d.z*(CORE_BLAST.radius+1)};
+    if(Math.abs(point.x)>BOUNDS.x-.7||Math.abs(point.z)>BOUNDS.z-.7||
+      !volumeOpen(point.x,0,point.z,solids,.55,1.8))continue;
+    const weight=-navDistance(p,point)+(clearWalk(p,point,solids)?8:0);
+    if(weight>score){best=point;score=weight;}
+  }
+  return best||supportPosition(p,0,solids,heading,5);
+}
 function coordinateSquad(s,p,plan,carrier){
   const team=plan.teams[p.team], attacking=p.team===s.attackTeam;
-  const mode=s.mode==='ruptura'?s.phase: s.mode==='controle'?s.control.index:s.capsule.status;
+  const mode=s.mode==='ruptura'?s.phase: s.mode==='controle'?s.control.index:s.mode==='extracao'?s.capsule.status:s.mode;
   if(s.tick<team.refresh&&team.mode===mode&&team.carrier===carrier&&team.bots.every(alive))return team;
   team.refresh=s.tick+24;team.mode=mode;team.carrier=carrier;
   const bots=s.players.filter(a=>a.team===p.team&&a.bot&&alive(a));
@@ -1148,11 +1220,31 @@ function coordinateSquad(s,p,plan,carrier){
       choose('intercept',contact||base,a=>a.hero==='risco'?4:0);
       choose('screen',base,a=>a.hero==='duna'?3:0);
     }
-  }else if(s.phase==='armed'&&!attacking){
-    if(previousDefuser&&bots.includes(previousDefuser)){
-      team.defuser=previousDefuser;
-      tasks.set(previousDefuser.id,{role:'defuser',target:s.core});
-    }else team.defuser=choose('defuser',s.core);
+  }else if(s.mode==='matamata'){
+    return team;
+  }else if(s.phase==='armed'){
+    const solids=obstacles(s);
+    const activeDefuser=s.interact?.kind==='defuse'?s.players.find(a=>a.id===s.interact.id&&alive(a)):null;
+    if(!attacking&&(!activeDefuser||activeDefuser.bot)){
+      const eta=a=>defuseSeconds(s,a)+defuseTravel(a,s.core,solids);
+      team.defuser=activeDefuser||bots.filter(a=>eta(a)<=s.timeLeft+.02)
+        .sort((a,b)=>eta(a)-eta(b)+(a===previousDefuser?-.32:0)+(b===previousDefuser ? .32 : 0))[0];
+      if(team.defuser)tasks.set(team.defuser.id,{role:'defuser',target:s.core});
+    }
+    if(team.coverSite!==s.core.site||!team.coverPositions){
+      team.coverSite=s.core.site;team.coverPositions=new Map();
+    }
+    const occupied=[];
+    for(const bot of bots){
+      if(tasks.has(bot.id))continue;
+      let target=team.coverPositions.get(bot.id);
+      if(!target||!volumeOpen(target.x,target.y||0,target.z,solids,.53,1.8)||occupied.some(q=>distance(q,target)<4.4)){
+        target=postPlantPosition(bot,s.core,solids,occupied,attacking);
+        team.coverPositions.set(bot.id,target);
+      }
+      occupied.push(target);
+      tasks.set(bot.id,{role:attacking?'postplant':'retake-cover',target});
+    }
   }else if(s.phase==='live'&&attacking){
     if(carrier?.bot){
       chooseSquadSite(s,carrier,team,contacts);
@@ -1286,7 +1378,7 @@ function botInput(s, p) {
   const task=supportOrder?assignment.normal:assignment;
   const role=task?.role, site=team.site;
   const i={yaw:p.yaw,pitch:0,moveX:0,moveZ:0};
-  let dest;
+  let dest,retreating=false;
   if(s.mode==='controle'){
     const zone=CONTROL_ZONES[s.control.index];
     const reach=role==='holder'||s.control.occupancy!==p.team?1.6:4;
@@ -1298,10 +1390,25 @@ function botInput(s, p) {
       dest=s.capsule;i.interact=itemDistance(p,dest)<=1.85;
     }else if(role==='intercept')dest=task.target;
     else dest=supportPosition(task?.target||CAPSULE_SPAWN,slot,solids,p.team?0:Math.PI,4);
+  }else if(s.mode==='matamata'){
+    const contact=[...team.contacts.values()].filter(c=>s.tick-c.tick<125).sort((a,b)=>distance(a,p)-distance(b,p))[0];
+    const lane=PATROL_ROUTES[(slot+Math.floor((s.tick+m.seed%180)/360))%PATROL_ROUTES.length];
+    dest=foe||contact||(m.heard&&s.tick-m.heard.tick<95?m.heard:lane);
+    if(foe&&distance(p,foe)<6.5)dest=p;
   }else if(s.phase==='armed'){
-    if(!attacking&&(role==='defuser'||s.timeLeft<8)){
-      dest=s.core;i.interact=itemDistance(p,dest)<=1.85;
-    }else dest=supportPosition(s.core,slot,solids,attacking?Math.PI:0,3.5);
+    const onSite=itemDistance(p,s.core)<=2+EPS;
+    const timeNeeded=defuseSeconds(s,p)+defuseTravel(p,s.core,solids);
+    const retreat=!attacking&&s.timeLeft+.02<timeNeeded&&(!team.defuser||s.timeLeft<CORE_BLAST.defuse);
+    if(!attacking&&role==='defuser'&&s.timeLeft+.02>=timeNeeded){
+      dest=s.core;i.interact=onSite;
+    }else if(retreat){
+      retreating=true;
+      if(!m.blastEscape||m.blastSite!==s.core.site){
+        m.blastSite=s.core.site;m.blastEscape=blastEscape(p,s.core,solids);
+      }
+      dest=m.blastEscape;
+    }else dest=task?.target||supportPosition(s.core,slot,solids,attacking?Math.PI:0,6);
+    if(!i.interact&&navDistance(p,dest)<=1)i.yaw=toward(p,s.core);
   }else if(attacking){
     if(role==='collector'){
       dest=s.core;
@@ -1332,7 +1439,7 @@ function botInput(s, p) {
     dest=supportPosition(ally,slot,solids,p.hero==='iris'?heading+Math.PI:heading,personality.spacing);
   }
   const empty=!p.ammo&&(p.weaponId==='service'||p.slot===2||!p.sidearmAmmo);
-  if(!i.interact&&(!critical||role==='carrier')&&foe&&(low||empty)){
+  if(!i.interact&&!retreating&&(!critical||role==='carrier')&&foe&&(low||empty)){
     if(s.tick>=(m.coverAt||0)){m.cover=botCover(p,foe,solids);m.coverAt=s.tick+40;}
     if(m.cover)dest=m.cover;
   }else m.cover=null;
@@ -1424,6 +1531,7 @@ function botInput(s, p) {
 export function step(s, inputs = {}, dt = 1 / 60) {
   if (s.phase === 'finished' || !finite(dt) || dt <= 0) return;
   s.tick++;
+  const objectiveDt=s.phase==='armed'?Math.min(dt,s.timeLeft):dt;
   for(const p of s.players){const i=Object.hasOwn(inputs,p.id)?inputs[p.id]:null;if(i?.buy && i.buy.round===s.round && Number.isSafeInteger(i.buy.seq)&&i.buy.seq>0)buyWeapon(s,p.id,i.buy.id,i.buy.seq);}
   if(s.range){
     s.range.elapsed+=dt;
@@ -1440,7 +1548,7 @@ export function step(s, inputs = {}, dt = 1 / 60) {
   if (s.phase === 'prep') {
     if (!s.timeLeft) {
       s.phase = 'live';
-      s.timeLeft = s.mode === 'ruptura' ? 105 : 300;
+      s.timeLeft = s.mode==='ruptura'?105:DEATHMATCH.duration;
       s.message = s.mode === 'ruptura' ? 'Rodada em andamento' : 'Partida em andamento';
     }
     return;
@@ -1467,6 +1575,7 @@ export function step(s, inputs = {}, dt = 1 / 60) {
     if(i.slot===1||i.slot===2)switchSlot(s,p,i.slot);
     if(!p.bot&&i.pickup===true&&!p.pressed.pickup&&!i.interact)pickupWeapon(s,p);
     commands.set(p,i);
+    if(i.fire||i.skill1||i.skill2||i.ultimate)p.protectedUntil=0;
     p.cd1 = down(p.cd1,dt); p.cd2 = down(p.cd2,dt);
     p.fireLeft = down(p.fireLeft,dt); p.pingLeft = down(p.pingLeft,dt);
     if (p.reloadLeft > 0) {
@@ -1540,11 +1649,11 @@ export function step(s, inputs = {}, dt = 1 / 60) {
   if(s.range)return;
   if (s.mode === 'ruptura') {
     advanceGate(s,order,commands,dt);
-    resolveObjective(s,order,commands,dt);
+    resolveObjective(s,order,commands,objectiveDt);
   }
   else {
     if (s.mode === 'controle') resolveControl(s,dt);
-    else resolveExtraction(s,order,commands,dt);
+    else if(s.mode==='extracao')resolveExtraction(s,order,commands,dt);
     continuousResult(s);
   }
 }

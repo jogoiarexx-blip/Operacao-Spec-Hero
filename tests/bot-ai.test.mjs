@@ -295,3 +295,37 @@ test('Íris recua para trás de um portador ferido quando a equipe conhece a ame
   assert.ok(position(65)>1);
   assert.ok(position(210)<0);
 });
+
+test('atacantes saem do ponto de plantio e ocupam posições distintas',()=>{
+  const s=practice([humans[0]]);
+  const [planter,guard]=s.players.filter(p=>p.team===0&&p.bot);
+  for(const p of s.players)if(p!==planter&&p!==guard)p.connected=false;
+  put(planter,-15,-22);put(guard,-14,-21);
+  s.phase='armed';s.timeLeft=35;
+  s.core={x:-15,z:-22,site:'A',carrier:null};
+  run(s,180);
+  const gap=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+  assert.ok(gap(planter,s.core)>3,JSON.stringify([planter.x,planter.z]));
+  assert.ok(gap(guard,s.core)>3,JSON.stringify([guard.x,guard.z]));
+  assert.ok(gap(planter,guard)>3.5);
+});
+test('defensor desarma mesmo após eliminar o último rival, ou recua se faltam menos de cinco segundos',()=>{
+  function scenario(time){
+    const s=practice([humans[0]],{teamSize:2});
+    const defender=s.players.find(p=>p.team===1);
+    for(const p of s.players)if(p!==defender){p.connected=false;p.alive=false;}
+    put(defender,-15,-22);
+    s.phase='armed';s.timeLeft=time;s.core={x:-15,z:-22,site:'A',carrier:null};
+    return {s,defender};
+  }
+  const ready=scenario(7);
+  run(ready.s,320);
+  assert.equal(ready.defender.defuses,1);
+  assert.equal(ready.s.reason,'Núcleo neutralizado');
+  const late=scenario(4.5);
+  run(late.s,100);
+  assert.equal(late.s.interact,null);
+  assert.ok(Math.hypot(late.defender.x+15,late.defender.z+22)>3);
+  run(late.s,190);
+  assert.equal(late.s.reason,'Núcleo detonado');
+});

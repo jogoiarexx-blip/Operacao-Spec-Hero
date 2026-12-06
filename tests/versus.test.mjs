@@ -14,7 +14,7 @@ function service(t){
  };
 }
 const roster=[{id:'host',team:0,hero:'iris',name:'A'},{id:'guest',team:1,hero:'risco',name:'B'}];
-for(const mode of ['ruptura','controle','extracao']){
+for(const mode of ['ruptura','controle','extracao','matamata']){
  test(mode+': Treino Versus cria uma sala de dois humanos e inicia somente após prontidão',async t=>{
   const call=service(t);
   const host=await call('',{name:'A',hero:'iris',format:'versus',mode});

@@ -1,16 +1,17 @@
-import { RuptureAudio } from './rupture-audio.js?v=cp07';
-import { blastAge, blastFeedback } from './rupture-fx.js?v=cp07';
-import { Arena } from './arena.js?v=cp07';
+import { cleanInput } from './p2p-protocol.js?v=cp08';
+import { RuptureAudio } from './rupture-audio.js?v=cp08';
+import { blastAge, blastFeedback } from './rupture-fx.js?v=cp08';
+import { Arena } from './arena.js?v=cp08';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
-import { weaponArt, WEAPON_MOTION } from './weapon-art.js?v=cp07';
-import { createMatch, createRange, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=cp07';
-import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread, BOUNDS, BLOCKS, GATE, MAP_SECTORS, mapSector, tacticalMapPlayers, INTERIORS, interiorAt, CATWALK, STAIR_REACH, walkSurface, itemDistance } from './world.js?v=cp07';
+import { weaponArt, WEAPON_MOTION } from './weapon-art.js?v=cp08';
+import { createMatch, createRange, step, predictWalk, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=cp08';
+import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread, BOUNDS, BLOCKS, GATE, MAP_SECTORS, mapSector, tacticalMapPlayers, INTERIORS, interiorAt, CATWALK, STAIR_REACH, walkSurface, itemDistance } from './world.js?v=cp08';
 
 const STEP = 1 / 60;
 const SEND_RATE = 1 / 30;
 const SNAPSHOT_RATE = 1 / 20;
 const HERO_KEYS = Object.keys(HEROES);
-const MODE_NAMES = { ruptura: 'Ruptura', controle: 'Controle de Setor', extracao: 'Extração' };
+const MODE_NAMES = { ruptura: 'Ruptura', controle: 'Controle de Setor', extracao: 'Extração', matamata:'Mata-Mata' };
 const DIRECTIONS = ['↑','↗','→','↘','↓','↙','←','↖'];
 export const DEFAULT_BINDINGS = Object.freeze({
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space',
@@ -59,6 +60,7 @@ export class Game {
     this.keys = new Set();
     this.taps = new Set();
     this.peers = new Map();
+    this.peerCommands=new Map();this.extraEffects=new Map();
     this.hud = new Map();
     this.seq = 0;
     this.ads = 0;this.shopping=false;this.buySeq=0;this.pendingBuy=null;
@@ -90,7 +92,7 @@ export class Game {
     this.seq = 0;this.buySeq=0;this.pendingBuy=null;this.lastShopRound=0;
     this.phase = '';
     this.feedback = {};
-    this.peers.clear();
+    this.peers.clear();this.peerCommands.clear();this.extraEffects.clear();this.prediction=null;this.unacked=[];
     this.hud.clear();
     this.ui.game.hidden = false;
     this.events = new AbortController();
@@ -351,7 +353,7 @@ export class Game {
     this.yaw = p?.yaw || 0; this.pitch = p?.pitch || 0;
     this.needsAim = false;
     this.pendingHero = null;
-    this.clearInput(); this.peers.clear();
+    this.clearInput(); this.peers.clear();this.peerCommands.clear();this.extraEffects.clear();this.prediction=null;this.unacked=[];
     this.feedback = {};this.footMemory=new Map();this.footRound=null;
   }
 
@@ -375,8 +377,50 @@ export class Game {
     if (!this.running || !this.host || !input || id===this.localId) return;
     const p = this.state.players.find(p=>p.id===id);
     if (!p?.connected || p.bot) return;
-    if (input.hero && this.state.phase==='prep' && p.hero!==input.hero) selectHero(this.state,id,input.hero);
-    this.peers.set(id,{input,at:performance.now()});
+    const clean=cleanInput(input,this.state.round);
+    if(!clean)return;
+    if(clean.hero&&this.state.phase==='prep'&&p.hero!==clean.hero)selectHero(this.state,id,clean.hero);
+    this.peers.set(id,{input:clean,at:performance.now()});
+  }
+
+  receiveCommand(id,command) {
+    if(!this.running||!this.host||!this.state.players.some(p=>p.id===id&&p.connected&&!p.bot))return;
+    if(command.hero&&this.state.phase==='prep')selectHero(this.state,id,command.hero);
+    // One tick per edge. The latest held movement is received independently.
+    const old=this.peerCommands.get(id);
+    this.peerCommands.set(id,{input:{...old?.input,...command},at:performance.now()});
+  }
+
+  peerLink(healthy) {
+    if(healthy)return;
+    this.peers.clear();this.peerCommands.clear();this.unacked=[];this.prediction=null;
+  }
+
+  submitInput() {
+    const input=this.input();
+    this.net.sendInput(input);
+    if(!this.net.direct||!this.net.connected||this.net.unstable||!['live','armed'].includes(this.state.phase))return;
+    const player=this.state.players.find(p=>p.id===this.localId);
+    if(!player?.alive)return;
+    const sentAt=performance.now();
+    this.unacked=this.unacked.filter(frame=>sentAt-frame.at<=170).slice(-4);
+    this.unacked.push({input,at:sentAt});
+    this.reconcileWalk(player);
+  }
+
+  reconcileWalk(player) {
+    this.unacked=this.unacked.filter(frame=>frame.input.seq>(player.lastSeq??0)&&performance.now()-frame.at<=170);
+    this.prediction=this.unacked.reduce((p,frame)=>predictWalk(this.state,p,frame.input,SEND_RATE),player);
+  }
+
+  receiveEffects(packet) {
+    if(!this.running||this.host||packet.round!==this.state.round||packet.tick<this.state.tick)return;
+    const now=performance.now();
+    for(const effect of packet.effects){
+      if(!Number.isSafeInteger(effect?.id)||!Number.isFinite(effect.ttl)||effect.ttl<=0)continue;
+      this.extraEffects.set(effect.id,{effect,tick:packet.tick,until:now+1000*Math.min(effect.ttl,.4)});
+    }
+    while(this.extraEffects.size>96)this.extraEffects.delete(this.extraEffects.keys().next().value);
   }
 
   receiveState(state) {
@@ -391,6 +435,8 @@ export class Game {
     this.state = state; this.gotSnapshot=true;
     this.syncRound();
     const me = state.players.find(p=>p.id===this.localId);
+    if(this.net?.direct&&this.previousSnapshot&&me.alive)this.reconcileWalk(me);
+    else{this.unacked=[];this.prediction=null;}
     if(this.pendingBuy&&(me.buySeq>=this.pendingBuy.seq||this.pendingBuy.round!==state.round)){this.pendingBuy=null;this.shopKey='';}
     if (state.phase!=='prep' || me.hero===this.pendingHero) this.pendingHero=null;
     if (this.pendingHero && state.players.some(p=>p.team===me.team && p.id!==me.id && p.hero===this.pendingHero && !(state.format==='versus'&&p.bot))) {
@@ -428,6 +474,10 @@ export class Game {
           if (now-packet.at>400) this.peers.delete(id);
           else inputs[id]=packet.input;
         }
+        for(const [id,packet] of this.peerCommands){
+          if(now-packet.at<=240)inputs[id]={...inputs[id],...packet.input};
+        }
+        this.peerCommands.clear();
         inputs[this.localId]=this.input();
         step(this.state,inputs,STEP);
         this.accum=Math.max(0,this.accum-STEP);
@@ -443,7 +493,7 @@ export class Game {
       }
     } else if (this.gotSnapshot) {
       this.sendAccum+=dt;
-      if (this.sendAccum>=SEND_RATE) {this.sendAccum%=SEND_RATE; this.net.sendInput(this.input());}
+      if (this.sendAccum>=SEND_RATE) {this.sendAccum%=SEND_RATE; this.submitInput();}
     }
     if (this.state.phase==='finished') this.finish(now);
   }
@@ -468,15 +518,28 @@ export class Game {
 
   renderState(me) {
     const state = this.host ? publicState(this.state,me.team) : this.state;
-    const previous = this.previousSnapshot;
-    if (!previous || this.host) return state;
-    const factor=clamp((performance.now()-this.snapshotAt)/(this.snapshotSpan||50),0,1);
-    if (factor>=1) return state;
-    return {...state, players:state.players.map(p=>{
+    const previous=this.previousSnapshot;
+    if(this.host)return state;
+    const now=performance.now();
+    const factor=previous?clamp((now-this.snapshotAt)/(this.snapshotSpan||50),0,1):1;
+    const supplemental=[];
+    for(const [id,extra] of this.extraEffects){
+      if(extra.tick<=state.tick||extra.until<=now){this.extraEffects.delete(id);continue;}
+      if(!state.effects.some(e=>e.id===id))supplemental.push({...extra.effect,ttl:(extra.until-now)/1000});
+    }
+    const effects=supplemental.length?[...state.effects,...supplemental].sort((a,b)=>a.id-b.id):state.effects;
+    return {...state,effects,players:state.players.map(p=>{
+      if(p.id===me.id&&this.net?.direct&&this.prediction&&p.alive&&!this.net.unstable){
+        const q=this.prediction;
+        return {...p,x:q.x,y:q.y,z:q.z,crouchAmount:q.crouchAmount,sprintBlend:q.sprintBlend};
+      }
+      if(factor>=1)return p;
       const old=previous.players.find(q=>q.id===p.id);
-      if (!old || old.alive!==p.alive || distance(p,old)>2) return p;
+      if(!old||old.alive!==p.alive||distance(p,old)>2)return p;
       const yawDelta=Math.atan2(Math.sin(p.yaw-old.yaw),Math.cos(p.yaw-old.yaw));
-      return {...p,x:old.x+(p.x-old.x)*factor,y:old.y+(p.y-old.y)*factor,z:old.z+(p.z-old.z)*factor,yaw:old.yaw+yawDelta*factor,crouchAmount:(old.crouchAmount||0)+((p.crouchAmount||0)-(old.crouchAmount||0))*factor,sprintBlend:(old.sprintBlend||0)+((p.sprintBlend||0)-(old.sprintBlend||0))*factor};
+      return {...p,x:old.x+(p.x-old.x)*factor,y:old.y+(p.y-old.y)*factor,z:old.z+(p.z-old.z)*factor,
+        yaw:old.yaw+yawDelta*factor,crouchAmount:(old.crouchAmount||0)+((p.crouchAmount||0)-(old.crouchAmount||0))*factor,
+        sprintBlend:(old.sprintBlend||0)+((p.sprintBlend||0)-(old.sprintBlend||0))*factor};
     })};
   }
 
@@ -761,11 +824,15 @@ export class Game {
     else this.write('score',teamCard(me.team,'ALIADOS','allies')+'<div class="match-clock'+clockClass+'"><span>'+
       escape(timerLabel)+'</span><strong>'+clock(s.timeLeft)+'</strong>'+timerBar+'</div>'+teamCard(enemy,'RIVAIS','rivals'));
     const teamSize=s.teamSize || s.players.filter(p=>p.team===me.team).length;
-    const matchInfo=rupture?'RODADA '+s.round+'/6':mode==='controle'?'120 PONTOS':'3 ENTREGAS';
+    const matchInfo=rupture?'RODADA '+s.round+'/6':mode==='controle'?'120 PONTOS':mode==='matamata'?'30 ELIMINAÇÕES':'3 ENTREGAS';
     const sector=mapSector(me);
     if(range)this.write('status','<span>CAMPO DE TIRO</span><span>'+me.crits+' críticos</span>');
-    else this.write('status','<span>'+(s.format==='versus'?'VERSUS · ':'')+MODE_NAMES[mode].toUpperCase()+
-      '</span><span>'+teamSize+'v'+teamSize+'</span><span>'+matchInfo+'</span>');
+    else {
+      const net=this.net,lag=net?.unstable?'Reconectando':Number.isFinite(net?.ping)?net.ping+' ms'+
+        (Number.isFinite(net.loss)?' · '+net.loss+'% de perda':''):'';
+      this.write('status','<span>'+(s.format==='versus'?'VERSUS · ':'')+MODE_NAMES[mode].toUpperCase()+
+        '</span><span>'+teamSize+'v'+teamSize+'</span><span>'+matchInfo+'</span>'+(lag?'<span>'+lag+'</span>':''));
+    }
     this.drawTacticalMap(s,me,sector);
     const mate=s.players.find(p=>p.id!==me.id && p.team===me.team && p.alive && p.connected!==false);
     const p=!me.alive && mate ? mate : me, hero=HEROES[p.hero], weapon=weaponOf(p);
@@ -827,7 +894,7 @@ export class Game {
     } else if (phase==='roundEnd') interaction='<strong>'+(s.lastWinner===me.team?'RODADA VENCIDA':'RODADA PERDIDA')+'</strong><br>'+escape(s.reason);
     else if (!me.alive) interaction=rupture?'ELIMINADO · Aguarde a próxima rodada':'RETORNO À BASE · '+Math.ceil(me.respawnLeft || 0)+' s';
     else if (phase==='prep') {
-      const mission=mode==='controle'?'Ocupe a zona ativa':mode==='extracao'?'Traga a cápsula à sua base':attack?'Instale o Núcleo em A ou B':'Defenda os reatores A e B';
+      const mission=mode==='controle'?'Ocupe a zona ativa':mode==='extracao'?'Traga a cápsula à sua base':mode==='matamata'?'Elimine os rivais':attack?'Instale o Núcleo em A ou B':'Defenda os reatores A e B';
       interaction='<strong>PREPARAÇÃO</strong> · '+mission;
       const available=HERO_KEYS.map((hero,i)=>hero===me.hero||s.players.some(a=>a.id!==me.id && a.team===me.team && a.hero===hero && !(s.format==='versus'&&a.bot))?null:(i+1)+' '+HEROES[hero].name).filter(Boolean);
       if(available.length>1)brief='Trocar operador · '+available.join(' · ');
@@ -850,10 +917,22 @@ export class Game {
         interaction=near?use+' Recolher cápsula':'CÁPSULA LIVRE · '+bearing(me,capsule,this.yaw);
         if (capsule.status==='dropped') brief='Retorno ao terminal em '+Math.ceil(capsule.returnLeft)+' s';
       }
+    } else if(mode==='matamata'){
+      brief=me.protectedUntil>s.tick?'Proteção de renascimento · termina ao atacar':'Cada eliminação soma um ponto para a equipe.';
     } else if (s.interact?.id===me.id) {
       interaction=use+' '+(s.interact.kind==='plant'?'Instalando Núcleo':'Neutralizando Núcleo');
+      if(s.interact.kind==='defuse'){
+        const needed=CORE_BLAST.defuse*(1-s.interact.progress);
+        brief='Desarme em '+needed.toFixed(1).replace('.',',')+' s';
+      }
     } else if (phase==='armed') {
-      interaction=(!attack && itemDistance(me,s.core)<=2)?'Segure '+use+' para neutralizar':'NÚCLEO ATIVO · REATOR '+escape(s.core.site);
+      if(!attack&&itemDistance(me,s.core)<=2)
+        interaction=s.timeLeft>=CORE_BLAST.defuse?'Segure '+use+' por 5 s para neutralizar':'Tempo insuficiente para desarmar · recue';
+      else {
+        interaction='NÚCLEO ATIVO · REATOR '+escape(s.core.site);
+        if(!attack)brief=s.timeLeft<CORE_BLAST.defuse?'Tempo insuficiente para desarmar · recue':
+          'Reator '+escape(s.core.site)+' · '+bearing(me,s.core,this.yaw)+' · desarme de 5 s';
+      }
     } else if (attack && s.core.carrier===me.id) {
       interaction=site?'Segure '+use+' para instalar no reator '+site.id:'<strong>NÚCLEO COM VOCÊ</strong> · Alcance A ou B';
     } else if (attack && !s.core.carrier && itemDistance(me,s.core)<=2) interaction=use+' Recolher Núcleo';

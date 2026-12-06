@@ -1,15 +1,15 @@
-import { Game } from './game.js?v=cp07';
-import { botDifficultyOf } from './sim.js?v=cp07';
-import { makeOperatorPreviewActor } from './arena.js?v=cp07';
-import { IRIS_MOTIONS, OPERATOR_MOTIONS, OPERATOR_GESTURES, mountOperatorPreview } from './iris-model.js?v=cp07';
+import { Game } from './game.js?v=cp08';
+import { botDifficultyOf } from './sim.js?v=cp08';
+import { makeOperatorPreviewActor } from './arena.js?v=cp08';
+import { IRIS_MOTIONS, OPERATOR_MOTIONS, OPERATOR_GESTURES, mountOperatorPreview } from './iris-model.js?v=cp08';
 let closeOperatorPreview=null;
-import { weaponArt } from './weapon-art.js?v=cp07';
+import { weaponArt } from './weapon-art.js?v=cp08';
 import { RoomNet } from './net.js?v=versus01';
-import { DirectVersus } from './direct-versus.js?v=3';
-import { ShortVersus, normalizeCode } from './short-versus.js?v=1';
-import { readSocial,saveSocial,rememberOpponent,inviteLink,unpackInvite,roomLabel } from './p2p-social.js?v=1';
-import { HEROES, WEAPONS, combatOf } from './world.js?v=cp07';
-import { QUALITY, qualityOf } from './look.js?v=cp07';
+import { DirectVersus } from './direct-versus.js?v=cp08';
+import { ShortVersus, normalizeCode } from './short-versus.js?v=cp08';
+import { readSocial,saveSocial,rememberOpponent,toggleFriend,inviteLink,unpackInvite,roomLabel } from './p2p-social.js?v=cp08';
+import { HEROES, WEAPONS, combatOf } from './world.js?v=cp08';
+import { QUALITY, qualityOf } from './look.js?v=cp08';
 
 const $ = id => document.getElementById(id);
 const paths = {
@@ -47,7 +47,7 @@ const modes = {
     description: 'Escolte o Núcleo até um dos reatores ou impeça a instalação na Estação Maré Alta.',
     rules: [
       ['Ataque', 'Recolha o Núcleo com E. No reator A ou B, segure E por 3 segundos para instalá-lo.'],
-      ['Defesa', 'Após a instalação, você tem 35 segundos para chegar ao reator. Segure E por 5 segundos para neutralizar o Núcleo.'],
+      ['Defesa', 'O pavio dura 35 segundos. Chegue ao reator com pelo menos 5 segundos restantes e segure E para neutralizar o Núcleo.'],
       ['Vitória', 'Cada operador tem uma vida por rodada. Os lados se invertem após três rodadas. A primeira equipe a vencer quatro ganha a partida. O placar de 3 a 3 encerra em empate.']
     ]
   },
@@ -67,6 +67,15 @@ const modes = {
       ['Coleta', 'Aproxime-se da cápsula e pressione E. Se o portador cair, a cápsula fica no chão e pode ser recuperada.'],
       ['Entrega', 'Conduza a cápsula até a base da sua equipe para marcar. Operadores eliminados retornam após 5 segundos.'],
       ['Vitória', 'Faça três entregas ou lidere o placar ao fim de 5 minutos. Se as equipes tiverem o mesmo número de entregas, a partida termina empatada.']
+    ]
+  },
+  matamata: {
+    name:'Mata-Mata', type:'Eliminações por equipe',
+    description:'Some eliminações na Estação Maré Alta. Volte à luta após cada baixa.',
+    rules:[
+      ['Pontuação','Cada eliminação soma um ponto para a equipe.'],
+      ['Retorno','Renascimento após 3 segundos em um ponto da sua equipe. Disparar ou usar habilidades encerra a proteção de retorno.'],
+      ['Vitória','Vença com 30 eliminações ou lidere ao fim de 5 minutos. Pontuações iguais encerram a partida em empate.']
     ]
   }
 };
@@ -121,7 +130,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&currentDialog){e.pr
 function btn(id,text,primary=false){return '<button class="'+(primary?'cta':'secondary')+'" id="'+id+'">'+text+'</button>';}
 function setupControls(prefix,versus=false) {
   function group(field, legend, choices) {
-    const symbols={mode:{ruptura:'rupture',controle:'flag',extracao:'extract'},teamSize:{'3':'ops','2':'ops'},botDifficulty:{easy:'rank1',normal:'rank2',hard:'rank3',expert:'star'}};
+    const symbols={mode:{ruptura:'rupture',controle:'flag',extracao:'extract',matamata:'target'},teamSize:{'3':'ops','2':'ops'},botDifficulty:{easy:'rank1',normal:'rank2',hard:'rank3',expert:'star'}};
     const titleSymbol={mode:'layers',teamSize:'ops',botDifficulty:'bars'}[field];
     const choicesHTML = choices.map(([value, label]) =>
       '<label class="match-choice"><input type="radio" data-match-field="'+field+'" name="'+prefix+'-'+field+'" value="'+value+'"'+
@@ -141,7 +150,7 @@ function paintSetup() {
   $('modeTitle').classList.toggle('long-title', setup.mode === 'controle');
   $('modeMeta').textContent = mode.type;
   $('homeScreen').dataset.mode=setup.mode;
-  $('modeSymbol').innerHTML=icon({ruptura:'target',controle:'flag',extracao:'extract'}[setup.mode]);
+  $('modeSymbol').innerHTML=icon({ruptura:'target',controle:'flag',extracao:'extract',matamata:'target'}[setup.mode]);
   $('teamMeta').textContent = setup.teamSize+' contra '+setup.teamSize;
   $('modeDescription').textContent = mode.description;
   document.querySelectorAll('[data-match-field]').forEach(input=>{
@@ -247,19 +256,30 @@ function onlineMenu(invite='',format='standard') {
   $('openRoom').onclick=()=>connect(true,'',format);
   $('joinForm').onsubmit=e=>{e.preventDefault();connect(false,$('roomCode').value.trim().toUpperCase(),format);};
 }
-function directMenu(){
+function directMenu(prefill=""){
  if(net&&!net.direct){notify('Saia da sala atual primeiro.');return;}
  const connected=net?.direct&&net.connected&&!net.closed&&room?.players.length===2;
  const peer=connected?room.players.find(p=>p.id!==net.id):null;
  const active=connected&&!room.matchId;
- const recent=social.recent.map(p=>'<article class="recent-player"><div><strong>'+escapeHTML(p.name)+'</strong><small>'+p.played+' partida(s) · '+escapeHTML(modes[knownMode(p.mode)].name)+' · '+new Date(p.at).toLocaleDateString('pt-BR')+'</small></div><span class="peer-presence">'+(peer?.profileId===p.id?(active?'Sala aberta':'Conectado'):'Status desconhecido')+'</span></article>').join('');
+ const presence=id=>peer?.profileId===id?(active?'Sala aberta':'Conectado'):'Status desconhecido';
+ const friends=social.friends.map(p=>'<article class="recent-player"><div><strong>'+escapeHTML(p.name)+'</strong><small>'+presence(p.id)+'</small></div>'+
+   (peer?.profileId===p.id&&active?'<button type="button" id="joinFriend">Entrar na sala</button>':'')+
+   '<button type="button" class="quiet" data-friend="'+escapeHTML(p.id)+'">Remover</button></article>').join('');
+ const recent=social.recent.map(p=>'<article class="recent-player"><div><strong>'+escapeHTML(p.name)+'</strong><small>'+p.played+' partida(s) · '+escapeHTML(modes[knownMode(p.mode)].name)+(Number.isFinite(p.at)?' · '+new Date(p.at).toLocaleDateString('pt-BR'):'')+'</small></div>'+
+   (social.friends.some(friend=>friend.id===p.id)?'':'<button type="button" class="quiet" data-friend="'+escapeHTML(p.id)+'">Adicionar amigo</button>')+'</article>').join('');
  dialog('direct-menu','CENTRAL P2P 3v3','<div class="p2p-profile"><div><small>PERFIL LOCAL · '+roomLabel(social.id)+'</small><strong>'+escapeHTML(name)+'</strong></div>'+btn('p2pProfile','Alterar nome')+'</div>'+
  '<p>Você e dois bots contra um amigo e dois bots. Sem conta externa ou servidor de salas.</p>'+
  (connected?'<section class="p2p-live"><small>CONEXÃO ATIVA · '+(net.short?escapeHTML(room.code):roomLabel(room.code))+'</small><h3>'+escapeHTML(peer.name)+'</h3><p>'+(active?'Sala disponível para jogar.':room.result?'Partida encerrada.':'Partida em andamento.')+'</p><div class="btnrow">'+(active?btn('resumeP2P','Entrar na sala',true):room.result&&net.isHost?btn('newP2PMatch','Abrir revanche',true):'')+btn('disconnectP2P','Desconectar')+'</div></section>':
  setupControls('direct',true)+'<div class="btnrow">'+btn('shortHost','Criar sala',true)+'</div><form id="shortJoin"><label for="shortCode">Código da sala</label><div class="short-join"><input id="shortCode" maxlength="7" placeholder="48T1SX3" autocomplete="off" spellcheck="false" autocapitalize="characters" required>'+btn('shortJoinBtn','Entrar',true)+'</div></form><p class="smallnote">Códigos curtos usam sinalização pública PeerJS. A partida continua P2P, sem servidor próprio.</p><details><summary>Convite manual (sem sinalização pública)</summary><div class="btnrow">'+btn('directHost','Criar link')+btn('directGuest','Receber link')+'</div></details>')+
+ '<h3>Amigos locais</h3><div class="recent-list">'+(friends||'<p class="smallnote">Adicione um amigo pela lista de jogadores recentes.</p>')+'</div>'+
  '<h3>Jogadores recentes</h3><div class="recent-list">'+(recent||'<p class="smallnote">Após jogar uma partida, seus adversários aparecerão aqui.</p>')+'</div>'+
  '<p class="smallnote">Apenas conexões diretas existentes têm status em tempo real. Para reencontrar alguém desconectado, compartilhe um novo convite. Nenhuma sala remota é anunciada sem sinalização externa.</p>');
  $('p2pProfile').onclick=()=>profile(directMenu);
+ $('modalContent').querySelectorAll('[data-friend]').forEach(button=>button.onclick=()=>{
+   social=toggleFriend(social,button.dataset.friend);saveSocial(social);directMenu();
+ });
+ if($('joinFriend'))$('joinFriend').onclick=()=>lobby(room);
+ if($('shortCode')&&prefill)$('shortCode').value=prefill;
  if($('shortHost'))$('shortHost').onclick=()=>shortPair(true);
  if($('shortJoin')){$('shortCode').oninput=e=>{e.target.value=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,7);};$('shortJoin').onsubmit=e=>{e.preventDefault();try{shortPair(false,normalizeCode($('shortCode').value));}catch(err){notify(err.message);}};}
  if($('directHost'))$('directHost').onclick=()=>directPair(true);
@@ -280,16 +300,17 @@ function shortPair(host,code=''){
   onLobby(data){if(net!==client)return;room=data;if(!data.matchId&&!playing&&!data.closed){if(currentDialog==='direct-menu')directMenu();else if(['short-room','lobby','result'].includes(currentDialog))lobby(data);}},
   onStart(roster){if(net!==client)return;rememberMatch(client,roster);isTraining=false;try{enter();game.online(roster,client,client.id);}catch(e){leaveRoom();notify('Falha ao abrir a arena: '+e.message);}},
   onInput:(id,input)=>game.receiveInput(id,input),onState:state=>game.receiveState(state),
+  onCommand:(id,input)=>game.receiveCommand(id,input),onLink:healthy=>game.peerLink(healthy),onEffects:packet=>game.receiveEffects(packet),
   onStatus:msg=>notify(msg),onResult:r=>{if(net===client){room=client.room;result(r,true);}},
   onEnd:msg=>{if(net===client){leaveRoom();directMenu();notify(msg);}}
  });
  client.heroes=Object.keys(HEROES);net=client;
  const settings={name,hero,mode:setup.mode,profileId:social.id};
- dialog('short-room',host?'SALA P2P':'ENTRANDO NA SALA','<div class="short-code"><small>'+ (host?'SEU CÓDIGO':'CÓDIGO DA SALA')+'</small><strong id="shortDisplay">'+(host?'·······':escapeHTML(code))+'</strong></div><p id="shortStatus" role="status">'+(host?'Reservando código…':'Conectando ao anfitrião…')+'</p><div class="btnrow">'+(host?'<button id="copyShort" class="cta" disabled>Copiar código</button>':'')+btn('cancelShort','Cancelar')+'</div><p class="smallnote">Mantenha o jogo aberto. Se a conexão falhar, volte e use o convite manual.</p>');
+ dialog('short-room',host?'SALA P2P':'ENTRANDO NA SALA','<div class="short-code"><small>'+ (host?'SEU CÓDIGO':'CÓDIGO DA SALA')+'</small><strong id="shortDisplay">'+(host?'·······':escapeHTML(code))+'</strong></div><p id="shortStatus" role="status">'+(host?'Reservando código…':'Conectando ao anfitrião…')+'</p><div class="btnrow">'+(host?'<button id="copyShort" class="cta" disabled>Copiar convite</button>':'')+btn('cancelShort','Cancelar')+'</div><p class="smallnote">Mantenha o jogo aberto. Se a conexão falhar, volte e use o convite manual.</p>');
  $('cancelShort').onclick=()=>{leaveRoom();directMenu();};
- if(host)$('copyShort').onclick=async()=>{try{await navigator.clipboard.writeText(client.code);notify('Código copiado.');}catch{notify('Código da sala: '+client.code);}};
+ if(host)$('copyShort').onclick=async()=>{try{await navigator.clipboard.writeText(inviteLink(client.code,'code'));notify('Convite copiado.');}catch{notify('Código da sala: '+client.code);}};
  const fail=err=>{if(net!==client)return;client.close();net=null;room=null;directMenu();notify(err.message||'Não foi possível conectar.');};
- if(host)client.hostCode(settings).then(c=>{if(net!==client)return;if($('shortDisplay')){$('shortDisplay').textContent=c;$('copyShort').disabled=false;$('shortStatus').textContent='Envie este código ao seu amigo. Aguardando jogador…';}}).catch(fail);
+ if(host)client.hostCode(settings).then(c=>{if(net!==client)return;if($('shortDisplay')){$('shortDisplay').textContent=c;$('copyShort').disabled=false;$('shortStatus').textContent='Envie o código ou copie o link de convite. Aguardando jogador…';}}).catch(fail);
  else client.joinCode(code,settings).catch(fail);
 }
 function directPair(host,initialCode=''){
@@ -299,6 +320,7 @@ function directPair(host,initialCode=''){
   onLobby(data){if(net!==client)return;room=data;if(!data.matchId&&!playing&&!data.closed){if(currentDialog==='direct-menu')directMenu();else if(currentDialog==='direct-pair'||currentDialog==='lobby'||currentDialog==='result')lobby(data);}},
   onStart(roster){if(net!==client)return;rememberMatch(client,roster);isTraining=false;try{enter();game.online(roster,client,client.id);}catch(e){leaveRoom();notify('Falha ao abrir a arena: '+e.message);}},
   onInput:(id,input)=>game.receiveInput(id,input),onState:state=>game.receiveState(state),
+  onCommand:(id,input)=>game.receiveCommand(id,input),onLink:healthy=>game.peerLink(healthy),onEffects:packet=>game.receiveEffects(packet),
   onStatus:msg=>notify(msg),onResult:r=>{if(net===client){room=client.room;result(r,true);}},
   onEnd:msg=>{if(net===client){leaveRoom();notify(msg);}}
  });
@@ -379,6 +401,11 @@ function lobby(data){
 }
 paintHead();paintCards();paintSetup();paintSelected();
 const params=new URLSearchParams(location.search),invitation=params.get('sala');
-if(location.hash.startsWith('#p2p-offer=')){const incoming=location.href;history.replaceState(null,'',location.pathname+location.search);if(name==='Spec'&&!read('name',''))profile(()=>directPair(false,incoming));else directPair(false,incoming);}
+if(location.hash.startsWith('#p2p-code=')){
+ const incoming=location.href;
+ history.replaceState(null,'',location.pathname+location.search);
+ try{directMenu(normalizeCode(unpackInvite(incoming,'code')));}catch(e){directMenu();notify(e.message);}
+}
+else if(location.hash.startsWith('#p2p-offer=')){const incoming=location.href;history.replaceState(null,'',location.pathname+location.search);if(name==='Spec'&&!read('name',''))profile(()=>directPair(false,incoming));else directPair(false,incoming);}
 else if(location.hash.startsWith('#p2p-answer=')){dialog('direct-response','RESPOSTA P2P','<p>Copie este link e cole na tela da sala original do anfitrião. Não feche a aba em que abriu a sala.</p><textarea id="responseLink" readonly rows="4"></textarea><div class="btnrow">'+btn('copyResponse','Copiar resposta',true)+'</div>');$('responseLink').value=location.href;$('copyResponse').onclick=async()=>{try{await navigator.clipboard.writeText($('responseLink').value);notify('Resposta copiada.');}catch{$('responseLink').select();}};}
 else if(invitation)onlineMenu(invitation.toUpperCase(),params.get('treino')==='versus'?'versus':'standard');

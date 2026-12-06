@@ -1,7 +1,7 @@
 // Room membership is updated using one versioned write. The same compare-and-swap
 // arbitrates reservations, starting a match, and its first terminal decision.
 const HEROES = ['risco', 'duna', 'iris', 'nexo'];
-const SCORE_LIMITS = {ruptura:4, controle:120, extracao:3};
+const SCORE_LIMITS = {ruptura:4, controle:120, extracao:3, matamata:30};
 // Slots in the room are humans only; the host simulation creates the bots.
 function humanSlots(room){return room.format==='versus'?1:room.teamSize;}
 function validRoomFormat(format,teamSize){return (format==='standard'&&(teamSize===2||teamSize===3))||(format==='versus'&&teamSize===3);}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createMatch, step, publicState} from '../dist/client/sim.js';
 import {CAPSULE_SPAWN, CONTROL_ZONES, DELIVERY_BASES} from '../dist/client/world.js';
 
-for (const mode of ['ruptura','controle','extracao']) {
+for (const mode of ['ruptura','controle','extracao','matamata']) {
   for (const teamSize of [2,3]) {
     test(mode+' '+teamSize+'v'+teamSize+' conclui o treino com o elenco correto',()=>{
       const match=createMatch([{id:'local',team:0,hero:'iris'}],{mode,teamSize,training:true});
@@ -49,4 +49,31 @@ test('Extração oculta o portador para os rivais e confirma a terceira entrega'
   step(match);
   assert.equal(match.phase,'finished');
   assert.deepEqual(match.score,[3,0]);
+});
+
+test('Mata-Mata pontua por eliminação, protege o retorno e fecha aos 30 pontos',()=>{
+  const s=active('matamata'),[a,,b]=s.players;
+  const align=()=>{Object.assign(a,{x:0,z:43,yaw:0,pitch:0,fireLeft:0,recoilPitch:0,ammo:12});
+    Object.assign(b,{x:0,z:39,hp:1});};
+  align();
+  step(s,{[a.id]:{fire:true}});
+  assert.deepEqual(s.score,[1,0]);
+  assert.equal(b.respawnLeft,3);
+  assert.equal(s.core,null);
+  assert.equal(s.capsule,undefined);
+  assert.equal(s.gate.open,true);
+  for(let i=0;i<180;i++)step(s);
+  assert.equal(b.alive,true);
+  assert.ok(b.protectedUntil>s.tick);
+  align();
+  step(s,{[a.id]:{fire:true}});
+  assert.equal(b.hp,1);
+  assert.deepEqual(s.score,[1,0]);
+  step(s,{[b.id]:{fire:true}});
+  assert.equal(b.protectedUntil,0);
+  s.score[0]=29;
+  align();
+  step(s,{[a.id]:{fire:true}});
+  assert.deepEqual(s.score,[30,0]);
+  assert.equal(s.phase,'finished');
 });

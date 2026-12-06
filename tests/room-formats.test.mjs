@@ -17,7 +17,7 @@ function service(t) {
   return {call,DB};
 }
 
-for(const [mode,limit] of Object.entries({ruptura:4,controle:120,extracao:3})) {
+for(const [mode,limit] of Object.entries({ruptura:4,controle:120,extracao:3,matamata:30})) {
   for(const teamSize of [2,3]) {
     test(mode+' '+teamSize+'v'+teamSize+' enforces capacity, allied hero uniqueness and score bounds',async t=>{
       const {call}=service(t);

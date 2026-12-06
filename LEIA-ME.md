@@ -46,9 +46,9 @@ WASD move. Use o mouse para mirar e o botão esquerdo para disparar. Espaço pul
 
 ## Treino Versus 3v3
 
-Em um servidor de salas ativo, escolha **Treino Versus 3v3**, selecione Ruptura, Controle de Setor ou Extração e crie a sala. Copie o convite e envie para um amigo. Cada equipe tem uma única vaga de jogador real e dois bots que entram automaticamente; os humanos podem escolher qualquer operador e confirmar prontidão. O anfitrião inicia quando os dois estiverem conectados. A simulação dos quatro bots roda no anfitrião e o placar é sincronizado pelo WebRTC. O modo mantém as regras do objetivo escolhido, as compras e habilidades; na preparação, os bots liberam o operador que seu jogador deseja selecionar.
+No GitHub Pages, abra **Central P2P 3v3**, escolha um dos quatro modos e crie a sala. Envie o código de sete caracteres ou copie o convite por link. Cada equipe tem um jogador e dois bots. Os dois jogadores escolhem seus operadores e confirmam prontidão. O anfitrião mantém a simulação e o placar no navegador.
 
-O Treino Versus é online: GitHub Pages e o HTML offline não oferecem o serviço de salas. Use o servidor Node/HTTPS descrito abaixo.
+A sala por código usa a sinalização pública PeerJS para conectar os navegadores. Se a sinalização estiver indisponível, abra **Convite manual** e troque o link de convite e o link de resposta. Em salas por código, uma queda breve permite retomar a mesma partida enquanto as duas páginas e o anfitrião continuam disponíveis. A migração do anfitrião e a busca pública por salas de amigos ficam fora desta versão.
 
 ## Abrir uma sala privada
 
@@ -60,6 +60,13 @@ O Treino Versus é online: GitHub Pages e o HTML offline não oferecem o serviç
 A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmissão, configure no servidor `TURN_URLS` (URLs separadas por vírgula) e `TURN_SECRET` compatível com credenciais temporárias do serviço TURN. As salas da versão Node usam SQLite e expiram após duas horas de inatividade. Use `LIMIAR_DB` para escolher o arquivo da base e `PUBLIC_ORIGIN` para indicar a origem externa ao usar proxy HTTPS.
 
 ## Changelog
+
+### V0.5 CP08 — Multiplayer P2P V3 e Mata-Mata
+
+- Em Ruptura, os atacantes saem do local de instalação e cobrem o Núcleo de posições distintas. A defesa escolhe um responsável pelo desarme, reatribui a função quando ele sai de combate e recua quando o pavio é curto demais. O HUD mostra o tempo restante do desarme.
+- Mata-Mata por equipes tem meta de 30 eliminações, limite de cinco minutos e retorno após três segundos. A proteção de retorno dura até 1,25 s e termina ao atacar. O modo funciona em treino 2v2 e 3v3, salas privadas e Treino Versus.
+- A Central P2P reúne histórico, amigos locais, códigos de sete caracteres e convites por link. Mostra a presença dos jogadores já conectados.
+- Comandos discretos e efeitos de combate passam por um canal confiável. Movimento e snapshots usam atualizações sem retransmissão quando o canal rápido está disponível. O convidado prevê a caminhada no chão e corrige a posição pelos estados confirmados pelo anfitrião. O HUD mostra latência e uma estimativa das atualizações perdidas.
 
 ### V0.5 CP07 — Personagens e animações V2
 

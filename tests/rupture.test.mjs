@@ -144,3 +144,15 @@ test('closing an arena detaches blast objects with the bundled Three.js API',()=
   assert.deepEqual(detached,['sprites','surface','light']);
   assert.deepEqual(disposed,['instances','particles','particle material','scar','surface material']);
 });
+
+test('um passo de simulação não dá tempo de desarme além do pavio',()=>{
+ const s=createMatch([{id:'a',team:0,hero:'risco'},{id:'b',team:1,hero:'iris'}]);
+ step(s,{},s.timeLeft);
+ const [,b]=s.players,site=SITES[0];
+ Object.assign(b,{x:site.x,z:site.z,y:0});
+ s.phase='armed';s.core={...site,site:site.id,carrier:null};s.timeLeft=.08;
+ s.interact={id:'b',kind:'defuse',site:site.id,progress:.98};
+ step(s,{b:{interact:true}},.2);
+ assert.equal(b.defuses,0);
+ assert.equal(s.reason,'Núcleo detonado');
+});

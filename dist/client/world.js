@@ -7,9 +7,10 @@ export const GATE = {x:6.2,z:-3.85,w:.7,d:7.8,h:3.25};
 export const TERMINAL = {x:0,z:-1.25};
 export const SITES = [{ id: 'A', x: -15, z: -22 }, { id: 'B', x: 15, z: -22 }];
 export const CORE_BLAST = Object.freeze({
-  fuse: 35, warning: 5, radius: 22, damage: 640, push: 19, pushTime: .55, aftermath: 7
+  fuse: 35, plant:3, defuse:5, warning: 5, radius: 22, damage: 640, push: 19, pushTime: .55, aftermath: 7
 });
-export const MODE_LIMITS = { ruptura: 4, controle: 120, extracao: 3 };
+export const MODE_LIMITS = { ruptura: 4, controle: 120, extracao: 3, matamata:30 };
+export const DEATHMATCH = Object.freeze({duration:300,respawn:3,protection:1.25});
 export const CAPSULE_SPAWN = { x: 0, z: -.7 };
 export const CONTROL_ZONES = [
   ...SITES.map(site => ({ x: site.x, z: site.z, label: site.id, radius: 3.4 })),

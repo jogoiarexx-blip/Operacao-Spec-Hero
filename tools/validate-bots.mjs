@@ -1,7 +1,7 @@
 import { performance } from 'node:perf_hooks';
 import { BOT_DIFFICULTIES, createMatch, step } from '../dist/client/sim.js';
 
-const modes=['ruptura','controle','extracao'];
+const modes=['ruptura','controle','extracao','matamata'];
 const cases=[];
 for(const mode of modes){
   for(const teamSize of [2,3]){
