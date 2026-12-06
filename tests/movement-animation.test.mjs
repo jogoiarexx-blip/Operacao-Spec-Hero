@@ -23,3 +23,15 @@ test('transições preservam prioridades de morte, recarga e disparo',()=>{
  assert.equal(locomotionAction({moveMode:'slide',reload:true}),'reload');
  assert.equal(locomotionAction({moveMode:'crouch',fire:true}),'fire');
 });
+
+test('troca e inspeção têm posturas próprias e respeitam tiro e recarga',()=>{
+ assert.equal(locomotionAction({equip:true,inspect:true}),'equip');
+ assert.equal(locomotionAction({inspect:true,fire:true}),'fire');
+ assert.equal(locomotionAction({inspect:true,reload:true}),'reload');
+ assert.equal(locomotionAction({inspect:true}),'inspect');
+ const inspect=locomotionPose({kind:'inspect',phase:.5,hero:'iris'});
+ const equip=locomotionPose({kind:'equip',phase:.5,hero:'iris'});
+ assert.notDeepEqual(inspect.upperArmR,equip.upperArmR);
+ assert.notDeepEqual(locomotionPose({kind:'equip',phase:.5,hero:'duna'}).upperArmR,equip.upperArmR);
+ assert.ok(locomotionPose({pitch:.8,turn:.4}).head[0]>0);
+});

@@ -1,10 +1,10 @@
-import { RuptureAudio } from './rupture-audio.js?v=cp06';
-import { blastAge, blastFeedback } from './rupture-fx.js?v=cp06';
-import { Arena } from './arena.js?v=cp06';
+import { RuptureAudio } from './rupture-audio.js?v=cp07';
+import { blastAge, blastFeedback } from './rupture-fx.js?v=cp07';
+import { Arena } from './arena.js?v=cp07';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
-import { weaponArt, WEAPON_MOTION } from './weapon-art.js?v=cp06';
-import { createMatch, createRange, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=cp06';
-import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread, BOUNDS, BLOCKS, GATE, MAP_SECTORS, mapSector, tacticalMapPlayers, INTERIORS, interiorAt, CATWALK, STAIR_REACH, walkSurface, itemDistance } from './world.js?v=cp06';
+import { weaponArt, WEAPON_MOTION } from './weapon-art.js?v=cp07';
+import { createMatch, createRange, step, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=cp07';
+import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread, BOUNDS, BLOCKS, GATE, MAP_SECTORS, mapSector, tacticalMapPlayers, INTERIORS, interiorAt, CATWALK, STAIR_REACH, walkSurface, itemDistance } from './world.js?v=cp07';
 
 const STEP = 1 / 60;
 const SEND_RATE = 1 / 30;
@@ -324,7 +324,7 @@ export class Game {
     data.fire ||= used('Enter');
     if(used(this.bindings.primary))data.slot=1;
     else if(used(this.bindings.secondary))data.slot=2;
-    data.pickup=used(this.bindings.pickup);
+    data.pickup=used(this.bindings.pickup);data.inspect=used(this.bindings.inspect)&&!!this.inspection;
     data.sprint=held('sprint');data.crouch=held('crouch');data.quiet=held('quiet');
     data.aim=held('aim')&&!this.paused&&!this.shopping;
     data.ping ||= used('KeyG') && !this.bindingKeys.has('KeyG');

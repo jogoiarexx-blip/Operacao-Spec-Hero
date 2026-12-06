@@ -1,14 +1,15 @@
-import { Game } from './game.js?v=cp06';
-import { botDifficultyOf } from './sim.js?v=cp06';
-import { IRIS_MOTIONS, hasOperatorModel, mountOperatorPreview } from './iris-model.js?v=cp06';
+import { Game } from './game.js?v=cp07';
+import { botDifficultyOf } from './sim.js?v=cp07';
+import { makeOperatorPreviewActor } from './arena.js?v=cp07';
+import { IRIS_MOTIONS, OPERATOR_MOTIONS, OPERATOR_GESTURES, mountOperatorPreview } from './iris-model.js?v=cp07';
 let closeOperatorPreview=null;
-import { weaponArt } from './weapon-art.js?v=cp06';
+import { weaponArt } from './weapon-art.js?v=cp07';
 import { RoomNet } from './net.js?v=versus01';
 import { DirectVersus } from './direct-versus.js?v=3';
 import { ShortVersus, normalizeCode } from './short-versus.js?v=1';
 import { readSocial,saveSocial,rememberOpponent,inviteLink,unpackInvite,roomLabel } from './p2p-social.js?v=1';
-import { HEROES, WEAPONS, combatOf } from './world.js?v=cp06';
-import { QUALITY, qualityOf } from './look.js?v=cp06';
+import { HEROES, WEAPONS, combatOf } from './world.js?v=cp07';
+import { QUALITY, qualityOf } from './look.js?v=cp07';
 
 const $ = id => document.getElementById(id);
 const paths = {
@@ -95,7 +96,7 @@ function paintSelected(){
  $('selectedWeapon').textContent='Arma inicial gratuita · compre no mercado';
  const skills=$('deploymentSkills');if(skills){skills.innerHTML=h.skills.map((sk,i)=>'<article><kbd>'+(i===0?'Shift':'Q')+'</kbd><div><strong>'+escapeHTML(sk)+'</strong><p>'+escapeHTML(x.skills[i])+' · Recarga: '+h.cooldowns[i]+' s</p></div></article>').join('')+(h.ultimate?'<article><kbd>X</kbd><div><strong>'+escapeHTML(h.ultimate)+'</strong><p>'+escapeHTML(x.ultimate||'Habilidade suprema')+'</p></div></article>':'');}
  $('confirmAgent').textContent='Jogar com '+h.name;
- $('inspectAgent').hidden=!hasOperatorModel(hero);
+ $('inspectAgent').hidden=false;
  $('inspectAgent').textContent='Ver animações · '+h.name;
 }
 function choose(id){if(!Object.hasOwn(roles,id))return;hero=id;if(!deployment)save('hero',id);paintCards();paintSelected();}
@@ -169,12 +170,13 @@ function profile(next=null){profileNext=next;dialog('profile','SEU INDICATIVO','
 $('profile').onclick=()=>profile();
 function ops(id=hero){
  const x=roles[id],h=HEROES[id];dialog('ops','OPERADORES','<div class="oph"><img src="'+id+'.webp" alt=""><div><div class="kicker">'+x.role+'</div><h2>'+h.name.toUpperCase()+'</h2><p>'+h.hp+' PV · Armamento selecionado na partida'+'</p></div></div><ul class="abilities">'+h.skills.map((sk,i)=>'<li><kbd>'+(i===0?'Shift':'Q')+'</kbd> <b>'+sk+'</b> · '+x.skills[i]+'</li>').join('')+'</ul><div class="btnrow">'+Object.keys(roles).map(k=>'<button class="quiet" data-op="'+k+'">'+HEROES[k].name+'</button>').join('')+'</div><div class="btnrow">'+btn('equip','Voltar',true)+'</div>');
- if(hasOperatorModel(id)){
+ {
    const preview=document.createElement('section');preview.style.cssText='margin:14px 0;background:radial-gradient(ellipse at center,#34405c,#121b2a 70%);border:1px solid #566474;border-radius:8px;overflow:hidden;padding:10px;';
-   const motions=id==='nexo'?{...IRIS_MOTIONS,heal:h.skills[0],ring:'Gesto de área',surge:h.ultimate,dash:h.skills[1]}:IRIS_MOTIONS;
+   const motions={...IRIS_MOTIONS,...OPERATOR_MOTIONS,surge:h.ultimate};
+   for(const [i,gesture] of OPERATOR_GESTURES[id].skills.entries())motions[gesture]=h.skills[i];
    preview.innerHTML='<label for="operatorMotion">Prévia 3D · animação</label><select id="operatorMotion" style="width:100%;margin:5px 0">'+Object.entries(motions).map(([action,label])=>'<option value="'+action+'">'+label+'</option>').join('')+'</select><canvas aria-label="Modelo 3D animado · '+escapeHTML(h.name)+'" style="display:block;width:100%;height:300px"></canvas><p class="smallnote" data-model-status role="status">Carregando modelo 3D...</p>';
    $('modalContent').querySelector('.oph').insertAdjacentElement('afterend',preview);
-   closeOperatorPreview=mountOperatorPreview(preview,{id,reduced:options.reduceMotion});
+   closeOperatorPreview=mountOperatorPreview(preview,{id,reduced:options.reduceMotion,makeFallback:makeOperatorPreviewActor});
  }
  $('modalContent').querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>ops(b.dataset.op));$('equip').onclick=hide;
 }

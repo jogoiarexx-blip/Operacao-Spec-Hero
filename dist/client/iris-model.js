@@ -1,8 +1,20 @@
-import { weaponOf, isAirborne } from './world.js?v=cp06';
+import { weaponOf, isAirborne } from './world.js?v=cp07';
 
 // Iris: original Meshy GLB, loaded once. Visual-only animation; simulation stays authoritative.
 const LOOPS = new Set(['idle','walk','run','backpedal','left','right','aim','showcase']);
 const MOVEMENT = new Set(['walk','run','backpedal','left','right']);
+const UPPER_ACTIONS = new Set(['aim','fire','reload','hit','equip','inspect']);
+const LOWER_JOINTS=['hips','thighL','thighR','shinL','shinR','footL','footR'];
+export const OPERATOR_GESTURES=Object.freeze({
+  duna:Object.freeze({skills:['ring','dash'],idle:.68,weight:1.15,lean:.07}),
+  risco:Object.freeze({skills:['dash','ring'],idle:1.17,weight:.82,lean:.095}),
+  iris:Object.freeze({skills:['heal','ring'],idle:.94,weight:.85,lean:.045}),
+  nexo:Object.freeze({skills:['heal','dash'],idle:1.04,weight:.92,lean:.055})
+});
+const gestureFor=id=>Object.hasOwn(OPERATOR_GESTURES,id)?OPERATOR_GESTURES[id]:OPERATOR_GESTURES.risco;
+export const OPERATOR_MOTIONS=Object.freeze({
+  crouch:'Agachamento',slide:'Deslize',vault:'Transposição',equip:'Troca de arma',inspect:'Inspeção de arma',dash:'Arrancada'
+});
 const UNARMED = new Set(['heal','ring','surge','plant','defuse','interact','death','showcase']);
 export const IRIS_MOTIONS = Object.freeze({
   idle:'Repouso', walk:'Caminhada', run:'Corrida', backpedal:'Recuo', left:'Passo lateral esquerdo',
@@ -11,7 +23,7 @@ export const IRIS_MOTIONS = Object.freeze({
   defuse:'Neutralizar Núcleo', interact:'Interagir', hit:'Impacto', death:'Eliminação', showcase:'Apresentação'
 });
 export function chooseOperatorAction({dead=false,airborne=false,land=false,cast='',reload=false,
-  interact=false,fire=false,hit=false,aim=false,speed=0,forward=0,side=0}={}){
+  interact=false,fire=false,hit=false,equip=false,inspect=false,aim=false,speed=0,forward=0,side=0}={}){
   if(dead)return 'death';
   if(airborne)return 'jump';
   if(cast)return cast;
@@ -20,6 +32,8 @@ export function chooseOperatorAction({dead=false,airborne=false,land=false,cast=
   if(fire)return 'fire';
   if(hit)return 'hit';
   if(land)return 'land';
+  if(equip)return 'equip';
+  if(inspect)return 'inspect';
   if(speed>.25){
     if(Math.abs(side)>Math.abs(forward)*1.1)return side>0?'right':'left';
     if(forward<-.28)return 'backpedal';
@@ -32,7 +46,7 @@ export const chooseIrisAction=chooseOperatorAction;
 
 // Visual-only skeletal pose layer in character axes. Applied after the base clip,
 // restored before the next mixer step so offsets cannot accumulate.
-export function locomotionPose({dead=false,moveMode='normal',crouchAmount=0,sprintBlend=0,vaultLeft=0,side=0,speed=0,aim=false,airborne=false,stair=0}={}){
+export function locomotionPose({dead=false,moveMode='normal',crouchAmount=0,sprintBlend=0,vaultLeft=0,side=0,speed=0,aim=false,airborne=false,stair=0,pitch=0,turn=0,kind='',phase=0,hero}={}){
   const crouch=dead?0:clamp(crouchAmount);
   const slide=dead?0:moveMode==='slide'?1:0;
   const vault=dead?0:moveMode==='vault'?Math.sin(Math.PI*clamp(vaultLeft/.68)):0;
@@ -40,32 +54,42 @@ export function locomotionPose({dead=false,moveMode='normal',crouchAmount=0,spri
   const lean=dead||airborne?0:clamp(side/5.5,-1,1)*.075*(aim?.35:1);
   stair=dead||airborne?0:clamp(stair,-1,1)*clamp(speed/2);
   const lift=Math.max(0,stair), descent=Math.max(0,-stair);
+  const inspect=!dead&&kind==='inspect'?Math.sin(Math.PI*clamp(phase)):0;
+  const equip=!dead&&kind==='equip'?Math.sin(Math.PI*clamp(phase)):0;
+  const look=dead?0:clamp(pitch,-1.05,1.05)*(kind==='inspect'?.38:.72);
+  const aimLift=kind==='aim'||kind==='fire'?look*.25:0;
+  const weight=gestureFor(hero).weight;
   return {
     hips:[-.065*crouch+.05*run,0,lean*.35],
     spine:[.16*crouch+.11*run-.12*slide+.15*vault+.11*lift-.07*descent,0,lean*.65],
-    chest:[-.075*crouch+.045*run+.13*vault,0,lean*.4],
+    chest:[-.075*crouch+.045*run+.13*vault+.09*equip,inspect*.23,lean*.4+inspect*.06],
+    neck:[look*.52-inspect*.16,dead?0:clamp(turn,-.38,.38)*.55+inspect*.11,0],
+    head:[look*.48-inspect*.09,dead?0:clamp(turn,-.38,.38)*.45,0],
     thighL:[.22*crouch+.25*slide+.30*vault+.13*lift+.06*descent,0,0],
     thighR:[.22*crouch+.43*slide+.20*vault+.13*lift+.06*descent,0,0],
     shinL:[-.32*crouch-.16*slide-.30*vault-.18*lift-.11*descent,0,0],
     shinR:[-.32*crouch-.30*slide-.24*vault-.18*lift-.11*descent,0,0],
     footL:[.10*crouch+.08*slide,0,0],
     footR:[.10*crouch+.08*slide,0,0],
-    upperArmL:[-.11*run-.14*slide+.22*vault,0,0],
-    upperArmR:[-.11*run-.14*slide+.22*vault,0,0]
+    upperArmL:[-.11*run-.14*slide+.22*vault-.34*equip*weight+aimLift,-inspect*.12,inspect*.18],
+    upperArmR:[-.11*run-.14*slide+.22*vault-.42*equip*weight+aimLift,inspect*.23,-inspect*.27],
+    forearmL:[inspect*.30,0,0],
+    forearmR:[inspect*.39,0,-inspect*.08]
   };
 }
 export function locomotionAction(input){
   if(input.dead)return 'death';
   if(input.moveMode==='vault')return 'jump';
   if(input.moveMode==='slide'&&!input.cast&&!input.reload&&!input.fire)return 'aim';
-  return chooseOperatorAction(input);
+  const action=chooseOperatorAction(input);
+  return input.aim&&MOVEMENT.has(action)?'aim':action;
 }
 function clearLocomotion(v){
   if(!v.locomotion)return;
   for(const entry of v.locomotion.values())if(entry.applied){entry.bone.quaternion.copy(entry.base);entry.applied=false;}
 }
 function applyLocomotion(v,input){
-  if(input.dead||v.preview)return;
+  if(input.dead)return;
   const offsets=locomotionPose(input);
   const th=T();
   if(!v.locomotion){
@@ -88,7 +112,7 @@ function applyLocomotion(v,input){
 export function clipKind(name){
   const s=String(name||'').toLowerCase().replace(/[^a-z0-9]+/g,' ');
   const rules=[['death',/death|dying|dead|defeat/],['surge',/ultimate|surge|super/],['heal',/heal|support/],
-    ['ring',/ring|cast|spell|ability|skill/],['reload',/reload/],['fire',/shoot|fire|attack/],
+    ['ring',/ring|cast|spell|ability|skill/],['equip',/weapon swap|weapon switch|\bequip\b|holster/],['inspect',/inspect|weapon check/],['reload',/reload/],['fire',/shoot|fire|attack/],
     ['defuse',/defuse|disarm/],['plant',/plant/],['interact',/interact|pickup/],
     ['hit',/hitreact|hit react|^hit$|damage|hurt/],['jump',/jump|airborne|leap/],['land',/land/],
     ['backpedal',/backpedal|backward/],['left',/strafe ?left/],['right',/strafe ?right/],
@@ -127,8 +151,17 @@ const T=()=>window.THREE;
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 let motionAsset=null, motionLoading=null;
 const templates=new Map(), loading=new Map();
-export const hasOperatorModel=id=>id==='iris'||id==='nexo';
-const warn=(e)=>console.warn('[Íris GLB]',e);
+const modelSources=new Map([
+  ['iris',{url:MODEL,legacy:ORIGINAL_MODEL,shared:true}],
+  ['nexo',{url:NEXO}]
+]);
+export const hasOperatorModel=id=>modelSources.has(id);
+export function registerOperatorModel(id,url){
+  if(typeof id!=='string'||!/^[-a-z0-9]+$/i.test(id)||typeof url!=='string'||!url.trim()||modelSources.has(id))return false;
+  modelSources.set(id,{url});
+  return true;
+}
+const warn=(e)=>console.warn('[Modelo de operador]',e);
 const partNames={
   hips:['hips','hip','pelvis','rootpelvis'],spine:['spine','spine01','spine1','lowerback'],chest:['chest','upperchest','spine2','spine02','spine3','spine03','thorax'],
   neck:['neck','neck01','neck1'],head:['head','head01','head1'],
@@ -143,13 +176,15 @@ const partNames={
   shinR:['rightleg','rightlowerleg','rightcalf','calfr','shinr','lowerlegr','rcalf','rshin'],
   footL:['leftfoot','footl','lfoot','leftankle','anklel'],footR:['rightfoot','footr','rfoot','rightankle','ankler']
 };
-const cleanName=name=>String(name).toLowerCase().replace(/[^a-z0-9]/g,'').replace(/^(?:(?:mixamorig\d*|armature|bip001|bip01|ccbase|rigify|iris|rig|def|bone))+/,'');
+const cleanName=name=>String(name).toLowerCase()
+  .replace(/^(?:(?:mixamorig\d*|armature|bip001|bip01|ccbase|rigify|iris|rig|def|bone)[ ._:-]+)+/,'')
+  .replace(/[^a-z0-9]/g,'').replace(/^(?:mixamorig\d*|bip001|bip01|ccbase)/,'');
 function resolveBones(root){
-  const all=[];root.traverse(o=>{if(o.isBone)all.push(o);});
+  const all=[];root.traverse(o=>{if(o.isBone||/^Bone_\d{3}$/.test(o.name))all.push(o);});
   const result={};
   const named=Object.fromEntries(all.map(b=>[b.name,b]));
   if(named.Bone_024 && named.Bone_019 && named.Bone_013 && named.Bone_008){
-    const meshRig={hips:1,spine:5,chest:3,neck:17,upperArmL:21,forearmL:20,handL:19,
+    const meshRig={hips:1,spine:5,chest:3,neck:17,head:16,upperArmL:21,forearmL:20,handL:19,
       upperArmR:26,forearmR:25,handR:24,thighL:10,shinL:9,footL:8,thighR:15,shinR:14,footR:13};
     return Object.fromEntries(Object.entries(meshRig).flatMap(([part,index])=>{
       const bone=named['Bone_'+String(index).padStart(3,'0')];
@@ -266,9 +301,9 @@ export function preloadOperatorModel(id){
   if(!hasOperatorModel(id))return Promise.resolve(null);
   if(loading.has(id))return loading.get(id);
   const th=T();if(!th?.GLTFLoader||!th?.SkeletonUtils)return Promise.resolve(null);
-  const loader=new th.GLTFLoader(), iris=id==='iris';
-  const url=iris?window.__SPEC_IRIS_GLB__:window.__SPEC_NEXO_GLTF__;
-  let resource=loader.loadAsync(url||new URL(iris?MODEL:NEXO,document.baseURI).href);
+  const loader=new th.GLTFLoader(), source=modelSources.get(id), iris=source.shared;
+  const url=iris?window.__SPEC_IRIS_GLB__:id==='nexo'?window.__SPEC_NEXO_GLTF__:null;
+  let resource=loader.loadAsync(url||new URL(source.url,document.baseURI).href);
   if(iris)resource=resource.then(asset=>{
     let maps=false;
     asset.scene.traverse(o=>{
@@ -278,7 +313,7 @@ export function preloadOperatorModel(id){
     return asset;
   }).catch(error=>{
     if(url)throw error;
-    return loader.loadAsync(new URL(ORIGINAL_MODEL,document.baseURI).href);
+    return loader.loadAsync(new URL(source.legacy,document.baseURI).href);
   });
   const request=Promise.all([resource,iris?loadIrisMotion():null]).then(([gltf,motion])=>{
     let root=normalize(gltf.scene),skinned=false;
@@ -294,6 +329,10 @@ export function preloadOperatorModel(id){
       const rig=autoSkin(root);
       if(rig){root=rig;binding='automatic-rig';}
     }
+    const bones=resolveBones(root);
+    const playable=clips.some(clip=>['idle','aim','walk','showcase'].includes(clipKind(clip.name)));
+    if(!playable&&(!bones.upperArmL||!bones.upperArmR||!bones.forearmL||!bones.forearmR))
+      throw new Error('Modelo sem clipe de repouso ou rig de braços reconhecível.');
     root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=!o.isSkinnedMesh;}});
     const template={root,clips,binding};
     templates.set(id,template);return template;
@@ -331,26 +370,58 @@ function makeWeapon(){
   add(0,.02,.07,.105,.095,.15,dark);add(0,.085,-.12,.075,.05,.095,trim);
   return g;
 }
+const separatedClips=new WeakMap();
+function separateClip(clip,lowerNames,lower){
+  let cache=separatedClips.get(clip);
+  if(!cache){cache=new Map();separatedClips.set(clip,cache);}
+  const key=(lower?'legs:':'arms:')+Array.from(lowerNames).sort().join('|');
+  if(!cache.has(key)){
+    const tracks=clip.tracks.filter(track=>lowerNames.has(T().PropertyBinding.parseTrackName(track.name).nodeName)===lower);
+    cache.set(key,tracks.length?new (T().AnimationClip)(clip.name+key,clip.duration,tracks):null);
+  }
+  return cache.get(key);
+}
 function animationState(model,clips){
-  const mixer=new (T().AnimationMixer)(model), actions={};
+  const th=T(),mixer=new th.AnimationMixer(model), actions={}, upper={}, lower={},parts=resolvePose(model);
+  const lowerNames=new Set(LOWER_JOINTS.flatMap(name=>parts[name]?[parts[name].bone.name]:[]));
+  for(const name of ['footL','footR'])parts[name]?.bone.traverse(node=>lowerNames.add(node.name));
   for(const clip of clips){
     const kind=clipKind(clip.name);
-    if(kind&&!actions[kind])actions[kind]=mixer.clipAction(clip);
+    if(!kind||actions[kind])continue;
+    actions[kind]=mixer.clipAction(clip);
+    const layered=UPPER_ACTIONS.has(kind)?upper:MOVEMENT.has(kind)?lower:null;
+    if(layered&&lowerNames.size){
+      const split=separateClip(clip,lowerNames,layered===lower);
+      if(split)layered[kind]=mixer.clipAction(split);
+    }
   }
+  // Missing actions inherit a known relaxed pose before procedural offsets are applied.
+  const rest=actions.idle||actions.aim||actions.showcase||actions.walk;
+  if(rest&&!actions.idle)actions.idle=mixer.clipAction(rest.getClip().clone());
   if(actions.jump)actions.dash=mixer.clipAction(actions.jump.getClip().clone());
-  return {model,mixer,actions,kind:null,action:null,time:0,gait:0,speed:0,castLeft:0,cast:'',last:null};
+  if(rest)for(const kind of ['equip','inspect']){
+    if(actions[kind])continue;
+    const clip=(actions.aim||rest).getClip();
+    actions[kind]=mixer.clipAction(clip.clone());
+    if(lowerNames.size){
+      const split=separateClip(clip,lowerNames,false);
+      if(split)upper[kind]=mixer.clipAction(split.clone());
+    }
+  }
+  return {model,mixer,actions,upper,lower,parts,kind:null,action:null,stride:null,time:0,gait:0,speed:0,castLeft:0,cast:'',last:null};
 }
 function makeInstance(template,ally=true,preview=false){
   const th=T(),root=new th.Group(),model=th.SkeletonUtils.clone(template.root);root.add(model);
   const animation=animationState(model,template.clips);
-  const parts=resolvePose(model);
   const weapon=makeWeapon();root.add(weapon);weapon.visible=false;
   let marker=null;
   if(!preview){
     marker=new th.Group();const mat=new th.MeshBasicMaterial({color:ally?0xc8f557:0xff8d68});
     for(const z of [-.205,.205]){const m=new th.Mesh(new th.BoxGeometry(.18,.045,.025),mat);m.position.set(0,1.38,z);marker.add(m);}root.add(marker);
   }
-  return {...animation,root,parts,weapon,marker,mount:model.getObjectByName(MOUNT),preview,binding:template.binding};
+  const instance={...animation,root,weapon,marker,mount:model.getObjectByName(MOUNT),preview,binding:template.binding};
+  if(!animation.actions.idle)procedural(instance,'idle',.55,0,0,{},true);
+  return instance;
 }
 function poseBone(part,x,y,z,alpha){
   if(!part)return;
@@ -360,19 +431,20 @@ function poseBone(part,x,y,z,alpha){
   part.bone.quaternion.slerp(target,alpha);
   part.bone.position.lerp(part.restPosition,alpha);
 }
-function procedural(v,kind,dt,speed,clock,pitch,reduced){
-  const th=T(),alpha=1-Math.exp(-dt*14),walk=clamp(speed/4.7),phase=v.gait;
+function procedural(v,kind,dt,speed,clock,input,reduced){
+  const alpha=1-Math.exp(-dt*14),walk=clamp(speed/4.7),phase=v.gait;
   const move=MOVEMENT.has(kind)||walk>.12;
-  const stride=Math.sin(phase)*walk*(kind==='run'?.68:.53);
-  const aim=['aim','fire','reload','interact','plant','defuse'].includes(kind);
+  const stride=Math.sin(phase)*walk*(kind==='run'?.68:.53)*(input.forward<-.28?-1:1);
+  const lateral=clamp(input.side/5.5||0,-1,1)*.23;
+  const aim=['aim','fire','reload','equip','inspect','interact','plant','defuse'].includes(kind);
   const cast=['heal','ring','surge'].includes(kind);
-  const bounce=reduced?0:Math.sin(clock*2.3)*.012+Math.abs(Math.sin(phase))*walk*.035;
+  const bounce=reduced?0:Math.sin(clock*2.3*gestureFor(input.hero).idle)*.012+Math.abs(Math.sin(phase))*walk*.035;
   const posture=kind==='jump'?.14:move?.07:0;
   const pose=(key,x=0,y=0,z=0)=>poseBone(v.parts[key],x,y,z,alpha);
   pose('hips',posture,0,Math.sin(phase)*walk*.025);
   pose('spine',-posture*.5,Math.sin(phase)*walk*.055,0);
   pose('chest',aim?-.06:cast?-.10:0,-Math.sin(phase)*walk*.075,0);
-  pose('neck',-pitch*.25,0,0);pose('head',-pitch*.45,0,0);
+  pose('neck');pose('head');
   for(const [side,defaultSign] of [['L',-1],['R',1]]){
     const arm=v.parts['upperArm'+side],sign=arm?.sideSign||defaultSign,wave=stride*sign,lower=arm?.lower||0;
     let upper=move?-wave*.7:.14,fore=.26+Math.max(0,wave)*.25,spread=lower;
@@ -386,7 +458,7 @@ function procedural(v,kind,dt,speed,clock,pitch,reduced){
     if(kind==='hit'){upper+=.18*Math.exp(-v.time*7);spread+=sign*.18*Math.exp(-v.time*7);}
     pose('upperArm'+side,upper,0,spread);
     pose('forearm'+side,fore,0,0);pose('hand'+side,-fore*.16,0,0);
-    pose('thigh'+side,kind==='jump'?(side==='L'?.35:.62):wave,0,0);
+    pose('thigh'+side,kind==='jump'?(side==='L'?.35:.62):wave,0,lateral*(.5+Math.sin(phase)*sign*.5));
     pose('shin'+side,kind==='jump'?.55:-Math.max(0,-wave)*1.05,0,0);
     pose('foot'+side,kind==='jump'?-.18:Math.max(0,-wave)*.28,0,0);
   }
@@ -398,31 +470,71 @@ function procedural(v,kind,dt,speed,clock,pitch,reduced){
   v.model.rotation.x+=(tilt+(rigid?(move?.045:cast?-.08:0):0)-v.model.rotation.x)*alpha;
   v.model.rotation.z+=((rigid&&!reduced?Math.sin(phase)*walk*.045:0)-v.model.rotation.z)*alpha;
 }
+function setStride(v,next,blend){
+  if(next===v.stride)return;
+  const previous=v.stride;
+  if(next){
+    next.reset().setLoop(T().LoopRepeat,Infinity).setEffectiveWeight(1);
+    const source=previous||v.action;
+    if(source)next.time=source.time/source.getClip().duration*next.getClip().duration;
+    next.play();
+    if(previous)previous.crossFadeTo(next,blend,false);
+    else next.fadeIn(blend);
+  }else previous?.fadeOut(blend);
+  v.stride=next;
+}
+function groundModel(v,input,dt){
+  if(v.cameraOnly)return;
+  const {footL,footR}=v.parts;
+  let shift=0;
+  if(footL&&footR&&!input.airborne&&!input.dead&&input.moveMode!=='vault'){
+    const min=Math.min(v.root.worldToLocal(footL.bone.getWorldPosition(v.floorPoint)).y,
+      v.root.worldToLocal(footR.bone.getWorldPosition(v.floorPoint)).y);
+    // Correct small sole penetrations without erasing lift or stepping up from the simulation.
+    shift=clamp(.075-min,0,input.moveMode==='slide'?.045:.12);
+  }
+  v.floorShift+=(shift-v.floorShift)*(1-Math.exp(-dt*19));
+  v.model.position.y+=v.floorShift;
+}
 function animate(v,input,dt,reduced=false){
   clearLocomotion(v);
-  dt=clamp(dt||1/60,.001,.1);v.speed+=(clamp(input.speed||0,0,7)-v.speed)*(1-Math.exp(-dt*12));
+  if(!v.cameraOnly){
+    v.floorPoint ||= new (T().Vector3)();
+    v.model.position.y-=(v.floorShift||0);
+    v.floorShift ||= 0;
+  }
+  dt=clamp(dt||1/60,.001,.12);v.speed+=(clamp(input.speed||0,0,7)-v.speed)*(1-Math.exp(-dt*12));
   v.gait+=dt*(v.speed>4.05?10:7.8)*clamp(v.speed/2.8);v.clock=(v.clock||0)+dt;
   const kind=input.override||locomotionAction({...input,speed:v.speed});
-  if(kind!==v.kind){
-    const old=v.action,next=v.actions[kind]||null;
-    const stride=old&&MOVEMENT.has(v.kind)&&MOVEMENT.has(kind)?
-      old.time/old.getClip().duration:0;
-    v.kind=kind;v.time=0;
-    if(next){
+  const travel=chooseOperatorAction({speed:v.speed,forward:input.forward,side:input.side});
+  const walking=!input.airborne&&input.moveMode!=='slide'&&input.moveMode!=='vault'&&v.speed>.40;
+  const lower=walking&&v.upper[kind]&&v.lower[travel];
+  const fallback=v.cameraOnly||!Object.keys(v.parts).length?v.actions.idle:null;
+  const next=(lower&&v.upper[kind])||v.actions[kind]||fallback||null;
+  const blend=kind==='death'?.10:['fire','jump','land','hit'].includes(kind)?.085:.16;
+  setStride(v,lower||null,blend);
+  if(kind!==v.kind||next!==v.action){
+    const old=v.action,changed=kind!==v.kind;
+    const preserve=old&&(!changed||MOVEMENT.has(v.kind)&&MOVEMENT.has(kind));
+    const phase=preserve?old.time/old.getClip().duration:0;
+    v.kind=kind;
+    if(changed)v.time=0;
+    if(next&&next!==old){
       next.reset().setEffectiveWeight(1).setEffectiveTimeScale(1);
-      if(stride)next.time=stride*next.getClip().duration;
-      const loop=LOOPS.has(kind)||kind==='interact';
+      next.time=phase*next.getClip().duration;
+      const loop=LOOPS.has(kind)||kind==='interact'||!!lower&&kind==='aim';
       next.setLoop(loop?T().LoopRepeat:T().LoopOnce,loop?Infinity:1);
       next.clampWhenFinished=!loop;
       next.play();
-      const blend=['fire','jump','land','hit','death'].includes(kind)?.075:.15;
-      if(old&&old!==next)old.crossFadeTo(next,blend,false);
-      v.action=next;
-    }else{v.mixer.stopAllAction();v.action=null;}
+      if(old)old.crossFadeTo(next,blend,false);
+    }else if(!next)old?.fadeOut(blend);
+    v.action=next;
   }
-  if(input.retrigger&&kind==='fire'&&v.time>0){v.time=0;if(v.action)v.action.reset().play();}
+  if(input.retrigger&&kind==='fire'&&v.time>0){v.time=0;if(v.action)v.action.reset().setLoop(T().LoopOnce,1).play();}
   v.time+=dt;
+  if(v.stride)v.stride.timeScale=clamp(v.speed/(travel==='run'?5:2.8),.55,1.55);
   if(v.action){
+    if(kind==='idle')v.action.timeScale=gestureFor(input.hero).idle;
     if(kind==='dash')v.action.timeScale=2.2;
     if(MOVEMENT.has(kind))v.action.timeScale=clamp(v.speed/(kind==='run'?5:2.8),.65,1.45);
     if(kind==='reload' && input.reloadDuration>0){
@@ -437,11 +549,17 @@ function animate(v,input,dt,reduced=false){
     }
     v.mixer.update(dt);
     v.model.position.y*=Math.exp(-dt*10);v.model.rotation.x*=Math.exp(-dt*10);v.model.rotation.z*=Math.exp(-dt*10);
-  }else if(!v.cameraOnly)procedural(v,kind,dt,v.speed,v.clock,input.pitch||0,reduced);
-  applyLocomotion(v,input);
+  }else if(!v.cameraOnly){
+    v.mixer.update(dt);
+    procedural(v,kind,dt,v.speed,v.clock,input,reduced);
+  }
+  const phase=kind==='inspect'?(input.inspectPhase??v.time/1.4):v.time/.32;
+  applyLocomotion(v,{...input,kind,phase});
+  groundModel(v,input,dt);
+
   if(v.cameraOnly)return;
   // The separate prop follows the wrist; it never controls aim or collision.
-  v.weapon.visible=!input.dead&&!UNARMED.has(kind)&&(!v.preview||['aim','fire','reload'].includes(kind));
+  v.weapon.visible=!input.dead&&!UNARMED.has(kind)&&(!v.preview||['aim','fire','reload','equip','inspect'].includes(kind));
   if(v.marker)v.marker.visible=!input.dead;
   if(v.weapon.visible)v.weapon.scale.setScalar(input.longGun?.77:.54);
   if(v.weapon.visible && v.mount && v.action){
@@ -451,10 +569,13 @@ function animate(v,input,dt,reduced=false){
     v.root.getWorldQuaternion(v.weapon.quaternion).invert();
     v.mount.getWorldQuaternion(v.socketRotation ||= new (T().Quaternion)());
     v.weapon.quaternion.multiply(v.socketRotation);
+    const pose=clamp(input.pitch||0,-1,1)*(UPPER_ACTIONS.has(kind)?.35:.15);
+    v.weapon.rotateX(pose);
+    if(kind==='inspect')v.weapon.rotateZ(.37*Math.sin(Math.PI*clamp(phase)));
   }else if(v.weapon.visible){
-    const th=T(),hand=v.parts.handR?.bone;
+    const hand=v.parts.handR?.bone;
     v.root.updateMatrixWorld(true);
-    const pos=hand?v.root.worldToLocal(hand.getWorldPosition(new th.Vector3())):new th.Vector3(.21,1.12,-.19);
+    const pos=hand?v.root.worldToLocal(hand.getWorldPosition(v.floorPoint)):v.floorPoint.set(.21,1.12,-.19);
     if(Number.isFinite(pos.y)){v.weapon.position.copy(pos);v.weapon.position.z-=.07;v.weapon.rotation.set(-(input.pitch||0)*.65,0,kind==='reload'?.22:0);}
   }
 }
@@ -480,40 +601,45 @@ export function tickOperatorModel(actor,p,state,dt,motion={},reduced=false,dead=
   if(actor.userData.operatorFailed)return false;
   const v=actor.userData.operatorModel;
   if(!v)return false;
-  advanceIris(v,p,state,dt,motion,reduced,dead);
+  advanceOperator(v,p,state,dt,motion,reduced,dead);
   return true;
 }
-function advanceIris(v,p,state,dt,motion,reduced,dead){
-  const old=v.last, sameRound=old?.round===state.round, same=sameRound&&old.alive===p.alive;
+function advanceOperator(v,p,state,dt,motion,reduced,dead){
+  const old=v.last,same=old?.round===state.round&&old.alive===p.alive;
   const airborne=isAirborne(p,.06)&&Math.abs(p.stair||0)<.1;
   if(!same){
     clearLocomotion(v);
     v.castLeft=0;v.cast='';v.landLeft=0;
-    if(p.alive && old){
-      v.mixer.stopAllAction();v.action=null;v.kind=null;v.speed=0;
+    if(p.alive&&old){
+      v.mixer.stopAllAction();v.action=null;v.stride=null;v.kind=null;v.speed=0;v.floorShift=0;
       v.model.position.set(0,0,0);v.model.rotation.set(0,v.cameraOnly?Math.PI:0,0);
     }
   }
-  const castEffect=state.effects?.find(e=>e.owner===p.id && e.kind==='surge');
-  const firstSkill=p.hero==='risco'?'dash':'heal';
+  const profile=gestureFor(p.hero);
   if(same&&p.alive){
-    if(p.cd1>(old.cd1||0)+.1){v.cast=firstSkill;v.castLeft=firstSkill==='dash'?.32:.56;}
-    if(p.cd2>(old.cd2||0)+.1){v.cast=p.hero==='nexo'?'dash':'ring';v.castLeft=p.hero==='nexo'?.32:.65;}
-    if((castEffect && castEffect.id!==old.surgeId)||(p.ultimateUsed&&!old.ultimateUsed)||(old.charge>=100 && p.charge===0)){
-      v.cast='surge';v.castLeft=.98;
+    for(const [index,field] of ['cd1','cd2'].entries()){
+      if(p[field]>(old[field]||0)+.1){
+        v.cast=profile.skills[index];v.castLeft={dash:.32,heal:.56,ring:.65}[v.cast];
+      }
     }
-    if(old.airborne&&!airborne)v.landLeft=.24;
+    if(p.ultimateUsed&&!old.ultimateUsed){v.cast='surge';v.castLeft=.98;}
+    if(old.airborne&&!airborne||p.landTick!==old.landTick&&state.tick-(p.landTick??-1000)<13)v.landLeft=.22;
   }
   const retrigger=!!same&&p.shotTick>=0&&p.shotTick!==old.shotTick;
-  v.last={round:state.round,alive:p.alive,airborne,cd1:p.cd1,cd2:p.cd2,ultimateUsed:p.ultimateUsed,
-    surgeId:castEffect?.id,shotTick:p.shotTick,charge:p.charge};
+  const yaw=p.yaw||0,delta=same?yaw-old.yaw:0;
+  v.turn=(v.turn||0)+(clamp(Math.atan2(Math.sin(delta),Math.cos(delta))*2.2,-.38,.38)-(v.turn||0))*(1-Math.exp(-dt*15));
+  v.last={round:state.round,alive:p.alive,airborne,cd1:p.cd1,cd2:p.cd2,ultimateUsed:p.ultimateUsed,shotTick:p.shotTick,landTick:p.landTick,yaw};
   v.castLeft=Math.max(0,v.castLeft-dt);
   v.landLeft=Math.max(0,(v.landLeft||0)-dt);
   const interaction=state.interact?.id===p.id?state.interact:null;
-  const interact=interaction?.kind || (state.gate?.operator===p.id?'interact':'');
-  animate(v,{...motion,dead,retrigger,airborne,stair:reduced?0:p.stair,moveMode:p.moveMode,crouchAmount:p.crouchAmount||0,sprintBlend:p.sprintBlend||0,vaultLeft:p.vaultLeft||0,land:v.landLeft>0,cast:v.castLeft>0?v.cast:'',
-    reload:p.reloadLeft>0,reloadLeft:p.reloadLeft,reloadDuration:weaponOf(p).reload,aim:motion.aim??!!p.aim,longGun:['carbine','fragment','smg','assault','marksman','heavy'].includes(p.weaponId),
-    fire:state.tick-(p.shotTick??-1000)<12,hit:state.tick-(p.damageTick??-1000)<13,
+  const interact=interaction?.kind||(state.gate?.operator===p.id?'interact':'');
+  const equipAge=state.tick-(p.equipTick??-1000),inspectAge=state.tick-(p.inspectTick??-1000);
+  animate(v,{...motion,hero:p.hero,dead,retrigger,airborne,turn:reduced?0:v.turn,stair:reduced?0:p.stair,
+    moveMode:p.moveMode,crouchAmount:p.crouchAmount||0,sprintBlend:p.sprintBlend||0,vaultLeft:p.vaultLeft||0,
+    land:v.landLeft>0,cast:v.castLeft>0?v.cast:'',equip:equipAge>=0&&equipAge<18,
+    inspect:inspectAge>=0&&inspectAge<84,inspectPhase:inspectAge/84,
+    reload:p.reloadLeft>0,reloadLeft:p.reloadLeft,reloadDuration:weaponOf(p).reload,aim:motion.aim??!!p.aim,
+    longGun:!['service','arc'].includes(p.weaponId),fire:state.tick-(p.shotTick??-1000)<11,hit:state.tick-(p.damageTick??-1000)<13,
     interact,progress:interaction?.progress,pitch:p.pitch||0},dt,reduced);
 }
 const samplerClips=new Map();
@@ -537,7 +663,7 @@ export function createOperatorSampler(joints){
   const rig={...animationState(model,samplerClips.get(cacheKey)),cameraOnly:true};
   return {model,nodes,rig,
     update(p,state,dt,motion,reduced,dead){
-      advanceIris(rig,p,state,dt,motion,reduced,dead);
+      advanceOperator(rig,p,state,dt,motion,reduced,dead);
       model.updateMatrixWorld(true);
     },
     dispose(){rig.mixer.stopAllAction();rig.mixer.uncacheRoot(model);}
@@ -563,7 +689,7 @@ export class OperatorViewMotion {
     this.neutral=new th.Vector3();
     this.inverseNeutral=new th.Quaternion();
     this.euler=new th.Euler(0,0,0,'YXZ');
-    this.rig.actions.idle.play();
+    this.rig.actions.idle?.play();
     this.rig.mixer.update(.2);
     this.socket.getWorldPosition(this.neutral);
     this.socket.getWorldQuaternion(this.inverseNeutral).invert();
@@ -587,7 +713,7 @@ export class OperatorViewMotion {
     this.mode.forward=(-dx*sine-dz*cosine)/seconds;
     this.mode.side=(dx*cosine-dz*sine)/seconds;
     this.mode.aim=ads>.65;
-    advanceIris(this.rig,p,state,dt,this.mode,reduced,false);
+    advanceOperator(this.rig,p,state,dt,this.mode,reduced,false);
     const move=(reduced?.28:1)*(1-ads);
     this.socket.getWorldPosition(this.position).sub(this.neutral);
     this.socket.getWorldQuaternion(this.rotation).multiply(this.inverseNeutral);
@@ -606,7 +732,7 @@ export class OperatorViewMotion {
     if(this.rig){
       clearLocomotion(this.rig);
       this.rig.mixer.stopAllAction();
-      Object.assign(this.rig,{action:null,kind:null,last:null,time:0,speed:0,cast:'',castLeft:0,landLeft:0});
+      Object.assign(this.rig,{action:null,stride:null,kind:null,last:null,time:0,speed:0,cast:'',castLeft:0,landLeft:0,turn:0});
     }
     this.player=null;
   }
@@ -619,13 +745,28 @@ export function releaseOperatorModel(actor){
   const v=actor.userData.operatorModel;if(!v)return;
   disposeInstance(v);delete actor.userData.operatorModel;
 }
-export function mountOperatorPreview(host,{id='iris',reduced=false}={}){
-  const th=T();let stopped=false,frame=0,renderer=null,instance=null,stage=null;
+const PREVIEW_CYCLE={jump:1.1,dash:.68,land:.9,fire:.55,reload:1.65,heal:1.2,ring:1.4,surge:1.7,
+  plant:1.8,defuse:1.8,interact:1.6,hit:1.1,death:2,equip:.8,inspect:1.6,slide:1.4,vault:1.25};
+function previewState(hero,kind,time,tick){
+  const moveMode=['crouch','slide','vault'].includes(kind)?kind:'normal';
+  const override={crouch:'idle',slide:'aim',vault:'jump'}[kind]||kind;
+  const speed=kind==='run'?5:MOVEMENT.has(kind)?2.8:0;
+  const crouchAmount=moveMode==='crouch'||moveMode==='slide'?1:0;
+  const vaultLeft=moveMode==='vault'?Math.max(0,.68-time):0;
+  const reloadLeft=kind==='reload'?Math.max(0,1.65-time):0;
+  const player={hero,id:'preview',x:0,y:0,z:0,alive:kind!=='death',moveMode,crouchAmount,vaultLeft,reloadLeft,
+    sprintBlend:kind==='run'?1:0,weaponId:'fragment',inspectTick:kind==='inspect'?tick-Math.floor(time*60):-1000};
+  const input={override,hero,dead:!player.alive,speed,forward:kind==='backpedal'?-speed:speed,side:kind==='left'?-speed:kind==='right'?speed:0,
+    moveMode,crouchAmount,vaultLeft,reloadLeft,reloadDuration:1.65,sprintBlend:player.sprintBlend,inspectPhase:time/1.4,pitch:0};
+  return {player,input};
+}
+export function mountOperatorPreview(host,{id='iris',reduced=false,makeFallback}={}){
+  const th=T();let stopped=false,frame=0,renderer=null,instance=null,fallback=null,stage=null;
   const status=host.querySelector('[data-model-status]'), canvas=host.querySelector('canvas'), select=host.querySelector('select');
-  const stop=()=>{if(stopped)return;stopped=true;cancelAnimationFrame(frame);if(instance)disposeInstance(instance);stage?.geometry.dispose();stage?.material.dispose();renderer?.dispose();renderer?.forceContextLoss?.();};
+  const stop=()=>{if(stopped)return;stopped=true;cancelAnimationFrame(frame);if(instance)disposeInstance(instance);fallback?.dispose();stage?.geometry.dispose();stage?.material.dispose();renderer?.dispose();renderer?.forceContextLoss?.();};
   preloadOperatorModel(id).then(model=>{
     if(stopped||!host.isConnected)return;
-    if(!model){status.textContent='Não foi possível carregar o modelo 3D. O retrato e o avatar alternativo continuam disponíveis.';return;}
+    if(!model&&!makeFallback){status.textContent='Modelo 3D indisponível.';return;}
     try{
       renderer=new th.WebGLRenderer({canvas,alpha:true,antialias:true});renderer.outputEncoding=th.sRGBEncoding;renderer.toneMapping=th.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;
       renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
@@ -635,21 +776,34 @@ export function mountOperatorPreview(host,{id='iris',reduced=false}={}){
       const rim=new th.DirectionalLight(0xc7adff,1.6);rim.position.set(3,2,3);scene.add(rim);
       stage=new th.Mesh(new th.CircleGeometry(.68,48),new th.MeshStandardMaterial({color:0x344052,roughness:.55}));stage.rotation.x=-Math.PI/2;stage.position.y=-.015;scene.add(stage);
       camera.position.set(1.15,1.18,-3.55);camera.lookAt(0,.91,0);
-      instance=makeInstance(model,true,true);scene.add(instance.root);
-      status.textContent=model.clips.length?model.clips.length+' animações · rig original':model.binding==='original-rig'?'Modelo 3D · rig original':model.binding==='automatic-rig'?'Modelo 3D · rig automático (prévia)':'Modelo 3D · animação de corpo';
-      let prev=performance.now(),lastW=0,lastH=0,selected=null;
+      if(model)instance=makeInstance(model,true,true);
+      else fallback=makeFallback(id);
+      const actor=instance||fallback;
+      scene.add(actor.root);
+      status.textContent=model?.clips.length?'Rig com animações integradas':model?'Rig procedural':'Rig compartilhado';
+      let prev=performance.now(),lastW=0,lastH=0,selected=null,time=0,tick=0;
       const draw=now=>{
         if(stopped||!host.isConnected){stop();return;}
         const dt=Math.min(.05,Math.max(.001,(now-prev)/1000));prev=now;
         const w=Math.max(1,canvas.clientWidth),h=Math.max(1,canvas.clientHeight);
         if(w!==lastW||h!==lastH){lastW=w;lastH=h;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
         const kind=select.value;
-        if(kind!==selected){selected=kind;instance.root.rotation.y=0;}
-        const cycle={jump:1.1,dash:.68,land:.9,fire:.55,reload:1.8,heal:1.2,ring:1.4,surge:1.7,plant:1.8,defuse:1.8,interact:1.6,hit:1.1,death:2};
-        if(instance.kind===kind&&cycle[kind]&&instance.time>cycle[kind]){instance.kind=null;instance.action?.stop();instance.action=null;instance.model.position.set(0,0,0);instance.model.rotation.set(0,0,0);}
-        animate(instance,{override:kind,dead:kind==='death',speed:kind==='run'?5:MOVEMENT.has(kind)?2.8:0,pitch:0},dt,reduced);
-        if(kind==='jump')instance.root.position.y=Math.sin(Math.PI*clamp(instance.time/.7))*.28;else instance.root.position.y=0;
-        if(!reduced&&kind==='idle')instance.root.rotation.y+=dt*.34;
+        time+=dt;tick+=dt*60;
+        if(kind!==selected||time>(PREVIEW_CYCLE[kind]||Infinity)){
+          if(kind!==selected)actor.root.rotation.y=0;
+          selected=kind;time=0;
+          const rig=instance||fallback.rig?.sampler?.rig;
+          if(rig){
+            clearLocomotion(rig);rig.mixer.stopAllAction();
+            Object.assign(rig,{kind:null,stride:null,action:null,last:null,time:0});
+            if(instance)rig.model.rotation.set(0,0,0);
+          }
+        }
+        const {player,input}=previewState(id,kind,time,tick);
+        if(instance)animate(instance,input,dt,reduced);
+        else fallback.update(player,{round:1,tick},dt,input,reduced,!player.alive);
+        actor.root.position.y=kind==='jump'||kind==='vault'?Math.sin(Math.PI*clamp(time/.7))*.28:0;
+        if(!reduced&&kind==='idle')actor.root.rotation.y+=dt*.34;
         renderer.render(scene,camera);frame=requestAnimationFrame(draw);
       };
       frame=requestAnimationFrame(draw);

@@ -44,3 +44,19 @@ test('coleta concorrente não duplica arma e substituição preserva carregador'
  assert.equal(q.weaponId,'assault');assert.equal(q.ammo,17);
  assert.ok(d.weaponId!=='assault');
 });
+
+test('a inspeção replica o instante de início e para ao mirar ou disparar',()=>{
+ const s=live(),p=s.players[0];
+ step(s,{a:{inspect:true}});
+ const start=s.tick;
+ assert.equal(publicState(s,0).players[0].inspectTick,start);
+ step(s,{a:{inspect:true}});
+ assert.equal(p.inspectTick,start);
+ step(s,{a:{aim:true}});
+ assert.equal(p.inspectTick,-1000);
+ step(s,{a:{inspect:true}});
+ assert.equal(p.inspectTick,s.tick);
+ step(s,{a:{fire:true}});
+ assert.equal(p.inspectTick,-1000);
+ assert.equal(p.shotTick,s.tick);
+});

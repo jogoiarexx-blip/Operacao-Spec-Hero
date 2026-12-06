@@ -1,11 +1,11 @@
-import { OperatorRetarget } from './operator-rig.js?v=cp06';
-import { blastAge, blastFeedback, WebGLBlast, CanvasBlast, CORE_MODEL, CAPSULE_MODEL, objectiveVisual } from './rupture-fx.js?v=cp06';
-import { BLOCKS, RANGE_TARGET_BODY, RANGE_TARGET_HEAD, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf, stanceScale, eyeHeight, SECTOR_MARKS, INTERIORS, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CONTROL_TOWER } from './world.js?v=cp06';
-import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals, detailTexture } from './look.js?v=cp06';
+import { OperatorRetarget } from './operator-rig.js?v=cp07';
+import { blastAge, blastFeedback, WebGLBlast, CanvasBlast, CORE_MODEL, CAPSULE_MODEL, objectiveVisual } from './rupture-fx.js?v=cp07';
+import { BLOCKS, RANGE_TARGET_BODY, RANGE_TARGET_HEAD, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf, stanceScale, eyeHeight, SECTOR_MARKS, INTERIORS, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CONTROL_TOWER } from './world.js?v=cp07';
+import { QUALITY, qualityOf, weathered, heroic, PostFX, water, Sparks, deckNormals, detailTexture } from './look.js?v=cp07';
 
 import { updateWorldFX, clearWorldFX, vectorVisualState, vectorFade } from './specfx.js?v=nexo01';
-import { WEAPON_ART, WEAPON_MOTION, weaponPose } from './weapon-art.js?v=cp06';
-import { hasOperatorModel, attachOperatorModel, tickOperatorModel, releaseOperatorModel, OperatorViewMotion } from './iris-model.js?v=cp06';
+import { WEAPON_ART, WEAPON_MOTION, weaponPose } from './weapon-art.js?v=cp07';
+import { hasOperatorModel, attachOperatorModel, tickOperatorModel, releaseOperatorModel, OperatorViewMotion } from './iris-model.js?v=cp07';
 
 const T = window.THREE;
 // Objective geometry and palettes are shared with the software renderer.
@@ -715,11 +715,12 @@ function avatar(a,hero,ally,holo=false) {
   box(torso,base,0,1.10,0,body,.49,.27,0,0,0,a.rounded);
   box(torso,accent,0,1.27,-.04,body*1.07,.24,.29,-.08,0,0,a.rounded);
   box(torso,'steel',0,.87,0,body*.94,.15,.24);
-  box(torso,base,0,1.57,0,.27,.33,.27,0,0,0,a.sphere);
-  box(torso,accent,0,1.69,.01,.29,.17,.28,-.11,0,0,a.sphere);
-  box(torso,team,0,1.58,-.134,.232,.082,.036);
+  const head=new T.Group();head.position.set(0,1.46,0);torso.add(head);
+  box(head,base,0,.11,0,.27,.33,.27,0,0,0,a.sphere);
+  box(head,accent,0,.23,.01,.29,.17,.28,-.11,0,0,a.sphere);
+  box(head,team,0,.12,-.134,.232,.082,.036);
   box(torso,'trim',0,1.17,.18,.28,.36,.15);
-  const articulate=!holo&&!support, arms=[];
+  const articulate=!holo, arms=[];
   const pivot=(x,y,z)=>{const group=new T.Group();group.position.set(x,y,z);parent.add(group);return group;};
   for(const s of [-1,1]){
     if(articulate){
@@ -773,8 +774,18 @@ function avatar(a,hero,ally,holo=false) {
     }
   }
   parent.userData={torso,legs,bodyParts:[...parent.children],mats:[...mats.values()],
-    motionTarget:articulate?{hip:torso,arms,legs:legChains,gun,gunLength:heavy?1.12:1}:null};
+    motionTarget:articulate?{hip:torso,head,arms,legs:legChains,gun,gunLength:heavy?1.12:1}:null};
   return parent;
+}
+export function makeOperatorPreviewActor(hero){
+  const geometry={cube:new T.BoxGeometry(1,1,1),rounded:roundedBox(.18),sphere:new T.SphereGeometry(.5,18,12)};
+  const actor=avatar(geometry,hero,true);
+  const rig=new OperatorRetarget(T,actor.userData.motionTarget);
+  return {
+    root:actor,rig,
+    update(player,state,dt,motion,reduced,dead){rig.update(player,state,dt,motion,reduced,dead);},
+    dispose(){rig.dispose();Object.values(geometry).forEach(g=>g.dispose());actor.userData.mats.forEach(m=>m.dispose());}
+  };
 }
 // Name and health above each operator: always for allies, briefly after damage for rivals.
 function nameplate(){
@@ -1000,11 +1011,11 @@ export class Arena {
             shown.add(o);
           }
         }
-        if(!o.userData.operatorModel && !o.userData.retarget?.sampler && state.detonation?.tick===p.damageTick &&
-            this.players.has(o) && blastAge(state)<.85){
+        if(!o.userData.operatorModel&&!o.userData.retarget?.sampler&&p.damageTick>=0&&
+            this.players.has(o)&&state.tick-p.damageTick<48){
           o.userData.plate.visible=false;
           o.position.set(p.x,p.y||0,p.z);
-          o.rotation.x=-(reduced?1:Math.min(1,blastAge(state)*3))*1.36;
+          o.rotation.x=-(reduced?1:Math.min(1,(state.tick-p.damageTick)/18))*1.36;
           shown.add(o);
         }
         continue;
@@ -1033,7 +1044,7 @@ export class Arena {
       const yaw=p.yaw||0,sine=Math.sin(yaw),cosine=Math.cos(yaw),seconds=Math.max(dt,.001);
       const motion=walk.motion;
       motion.speed=snap?0:Math.min(7,Math.hypot(dx,dz)/seconds);
-      motion.side=(dx*cosine-dz*sine)/seconds;motion.forward=(-dx*sine-dz*cosine)/seconds;
+      motion.side=snap?0:(dx*cosine-dz*sine)/seconds;motion.forward=snap?0:(-dx*sine-dz*cosine)/seconds;
       const dist2=(p.x-local.x)**2+(p.z-local.z)**2;
       const interval=dist2>38**2?1/15:dist2>22**2&&this.detail.enabled.value?1/25:0;
       walk.poseWait=Math.min(.12,walk.poseWait+dt);
@@ -1046,6 +1057,18 @@ export class Arena {
       if(o.userData.motionTarget){
         o.userData.retarget ||= new OperatorRetarget(T,o.userData.motionTarget);
         if(o.userData.retarget.update(p,state,poseDt,motion,reduced,false))continue;
+        const {head,arms,gun}=o.userData.motionTarget;
+        head.rotation.x=(p.pitch||0)*.7;
+        const ready=p.aim||state.tick-(p.shotTick??-1000)<11;
+        for(const chain of arms){
+          const [upper,lower,hand]=chain.groups;
+          const angle=p.reloadLeft>0?.33:ready?.83:.47;
+          upper.rotation.x=angle;lower.rotation.x=angle+.43;
+          lower.position.set(chain.anchor.x,chain.anchor.y-Math.cos(angle)*chain.lengths[0],-Math.sin(angle)*chain.lengths[0]);
+          hand.position.set(lower.position.x,lower.position.y-Math.cos(angle+.43)*chain.lengths[1],lower.position.z-Math.sin(angle+.43)*chain.lengths[1]);
+        }
+        gun.position.copy(arms[1].groups[2].position);
+        gun.rotation.x=(p.pitch||0)*.55;
         walk.pace+=Math.min(.28,motion.speed*poseDt)*3.8;
         for(const [i,chain] of o.userData.motionTarget.legs.entries()){
           const [upper,lower,foot]=chain.groups, [thigh,shin]=chain.lengths;
@@ -1531,20 +1554,34 @@ class DeckView {
   }
   person(p,ally,holo=false,fall=0){
     const main=holo?PALETTE.aqua:(HERO[p.hero]||HERO.risco), team=ally?PALETTE.lime:PALETTE.coral;
+    const yaw=p.yaw||0,sy=Math.sin(yaw),cy=Math.cos(yaw),stance=stanceScale(p);
     const b=(dx,dy,dz,w,h,d,col)=>this.box({
-      x:p.x+dx+fall*dy*Math.sin(p.yaw||0),y:(p.y||0)+dy*stanceScale(p)*(1-.82*fall),z:p.z+dz+fall*dy*Math.cos(p.yaw||0),
-      w,h:h*stanceScale(p)*(1-.78*fall),d,col
+      x:p.x+dx*cy+dz*sy+fall*dy*sy,y:(p.y||0)+dy*stance*(1-.82*fall),z:p.z-dx*sy+dz*cy+fall*dy*cy,
+      w,h:h*stance*(1-.78*fall),d,col
     });
     const width=p.hero==='duna'?.59:.43;
-    for(const s of [-1,1]){
-      b(s*.13,.40,0,.17,.80,.22,PALETTE.dark);b(s*(width/2+.04),1.20,0,.16,.31,.23,main);
+    const motion=this.reduced||fall?0:(p.combatMove||0);
+    const gait=Math.sin(this.tick*(p.sprintBlend>.5?.18:.125))*motion;
+    const slide=p.moveMode==='slide',vault=p.moveMode==='vault';
+    const shoulder=p.reloadLeft>0?.10:p.aim?.16:0;
+    const equip=Math.max(0,1-(this.tick-(p.equipTick??-1000))/18);
+    const inspect=Math.sin(Math.PI*clamp((this.tick-(p.inspectTick??-1000))/84,0,1));
+    const bodyLean=vault?-.13:slide?.10:p.sprintBlend>.5?-.075:0;
+    for(const side of [-1,1]){
+      const step=gait*side;
+      b(side*.13,.48,step*.13,.17,.68,.21,PALETTE.dark);
+      b(side*.13,.10+Math.max(0,step)*.08,step*.25-(slide&&side>0?.25:0),.17,.18,.27,PALETTE.deep);
+      b(side*(width/2+.04),1.20,bodyLean,.16,.31,.23,main);
+      b(side*.18,1.00+shoulder+.07*inspect-.08*equip,-.14+step*.07,.14,.21,.21,main);
     }
-    b(0,1.04,0,width,.58,.28,PALETTE.steel);b(0,1.27,0,width,.21,.31,main);
-    b(0,1.56,0,.27,.30,.26,PALETTE.dark);b(0,1.62,0,.29,.073,.28,team);
+    b(0,1.04,bodyLean,width,.58,.28,PALETTE.steel);b(0,1.27,bodyLean,width,.21,.31,main);
+    const headPitch=clamp(p.pitch||0,-1,1)*.055;
+    b(0,1.56,bodyLean-.035,.27,.30,.26,PALETTE.dark);
+    b(0,1.62+headPitch,bodyLean-.15,.29,.073,.035,team);
     if(p.hero==='iris')for(const side of [-1,1])b(side*.28,1.48,.18,.09,.45,.12,team);
     if(p.hero==='duna')for(const side of [-1,1])b(side*.34,1.33,.08,.17,.33,.32,PALETTE.steel);
     if(p.hero==='risco')b(0,1.2,.2,.29,.12,.19,team);
-    b(.18,1.07,-.18,.12,.13,.48,PALETTE.dark);
+    if(!fall)b(.14,1.02+shoulder+.08*inspect-.16*equip,-.28,.12,.13,.46,PALETTE.dark);
   }
   gun(p,reduced,ads,operatorPose,pose){
     const g=this.ctx,scale=this.h/720,art=WEAPON_ART[p.weaponId]||WEAPON_ART.service;
@@ -1568,6 +1605,7 @@ class DeckView {
     const g=this.ctx;if(!g)return;
     const w=this.canvas.clientWidth||window.innerWidth,h=this.canvas.clientHeight||window.innerHeight;
     if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;}
+    this.tick=state.tick;this.reduced=reduced;
     this.w=w;this.h=h;this.f=h/(2*Math.tan(fov*Math.PI/360));this.p=p;this.height=(p.y||0)+eyeHeight(p);
     this.cy=Math.cos(yaw);this.sy=Math.sin(yaw);this.cp=Math.cos(pitch);this.sp=Math.sin(pitch);this.polys=[];
     const horizon=h/2+this.f*Math.tan(pitch);
@@ -1626,8 +1664,10 @@ class DeckView {
     for(const o of state.players){
       if(o.id===p.id || !o.connected)continue;
       if(o.alive)this.person(o,o.team===p.team);
-      else if(state.detonation?.tick===o.damageTick && aftermath<.75)
-        this.person(o,o.team===p.team,false,reduced?1:Math.min(1,aftermath*3));
+      else if(o.damageTick>=0&&state.tick-o.damageTick<48){
+        const age=state.detonation?.tick===o.damageTick?aftermath:(state.tick-o.damageTick)/60;
+        this.person(o,o.team===p.team,false,reduced?1:Math.min(1,age*3.2));
+      }
     }
     const item=state.mode==='extracao'?state.capsule:state.mode==='controle'?null:state.core;
     if(placedCore(item) && !state.detonation){

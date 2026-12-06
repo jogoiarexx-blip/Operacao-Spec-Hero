@@ -61,6 +61,14 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### V0.5 CP07 — Personagens e animações V2
+
+- Duna, Risco, Íris e Nexo têm prévia 3D no menu **Agentes**, com seleção de movimentos, gestos de arma, habilidades e interações.
+- A locomoção dos operadores continua durante mira, disparo e recarga. O sistema combina clipes com postura, direção da cabeça, contato com o chão e alinhamento das mãos à arma.
+- Íris e Nexo usam modelos com esqueleto. Duna e Risco usam os avatares articulados do jogo e recebem as poses do rig compartilhado. O Canvas mantém uma versão simplificada dessas animações.
+
+Para adicionar a arte de um operador, disponibilize um GLB ou GLTF sob `dist/client/assets/` e registre o identificador do operador com `registerOperatorModel(id, caminho)` em `iris-model.js`. O carregador reconhece clipes como `Idle`, `StrafeLeft`, `Rifle Reload` e `Weapon Inspect`. Um esqueleto com nomes reconhecíveis de braços, tronco e pernas permite animação procedural para estados sem clipe. Se o modelo falhar, o jogo mantém o avatar articulado.
+
 ### V0.5 CP06 — Armas e combate V5
 
 - As oito armas ganharam recargas próprias, peças móveis e inspeção com **T**. Use **1 / 2** para trocar de arma e segure o botão direito para mirar.

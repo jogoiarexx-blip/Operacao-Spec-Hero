@@ -1,4 +1,4 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, RANGE_TARGET_BODY, RANGE_TARGET_HEAD, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CATWALK_NAV, STAIR_REACH, STEP_HEIGHT, walkSurface, isAirborne, itemDistance, mapSector } from './world.js?v=cp06';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, RANGE_TARGET_BODY, RANGE_TARGET_HEAD, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CATWALK_NAV, STAIR_REACH, STEP_HEIGHT, walkSurface, isAirborne, itemDistance, mapSector } from './world.js?v=cp07';
 
 // Difficulty applies symmetrically to both teams in solo training.
 // Versus stays on normal so the host cannot select a unilateral advantage.
@@ -106,7 +106,7 @@ function livingHero(s, p, hero) {
   Object.assign(p, { hero, hp: HEROES[hero].hp, ammo: weaponOf(p).ammo, cd1: 0, cd2: 0,
     slot:1,sidearmAmmo:WEAPONS.service.ammo,holsteredWeapon:null,holsteredAmmo:0,aim: false, recoilPitch:0, combatMove:0, crouchAmount:0, sprintBlend:0, stamina:100, stair:0, sprintLock:false, moveMode:'normal', slideLeft:0, slideCooldown:0, slideX:0, slideZ:0, landingLeft:0, landTick:-1000, footTick:-1000, footDistance:0, footKind:'walk', vault:null, vaultLeft:0, reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
     yaw: p.team === s.attackTeam ? 0 : Math.PI, pressed: {}, pingLeft: 0,
-    contributors: {}, shotTick: -1000, equipTick:-1000, coverHitTick:-1000, hitTick: -1000, critTick: -1000, damageTick: -1000, route: null, respawnLeft: 0 });
+    contributors: {}, shotTick: -1000, equipTick:-1000, inspectTick:-1000, coverHitTick:-1000, hitTick: -1000, critTick: -1000, damageTick: -1000, route: null, respawnLeft: 0 });
 }
 function spawn(s, p) {
   const side = p.team === s.attackTeam ? 0 : 1;
@@ -1492,6 +1492,10 @@ export function step(s, inputs = {}, dt = 1 / 60) {
     if (i.reload && !p.slideLeft && !p.reloadLeft && !p.burst && p.ammo < weaponOf(p).ammo)
       p.reloadLeft = weaponOf(p).reload;
     p.aim=!p.reloadLeft && !p.slideLeft && p.sprintBlend<=.25 && i.aim===true;
+    const canInspect=p.moveMode==='normal'&&!isAirborne(p)&&!p.fireLeft&&!p.burst&&!p.aim&&!p.reloadLeft&&
+      !i.fire&&!i.interact&&!i.skill1&&!i.skill2&&!i.ultimate;
+    if(!canInspect)p.inspectTick=-1000;
+    else if(i.inspect===true&&!p.pressed.inspect)p.inspectTick=s.tick;
     if (i.ping && !p.pressed.ping && !p.pingLeft) {
       const dir = direction(p.yaw,p.pitch), eye = { ...p, y: p.y + eyeHeight(p) };
       const floor = dir.y < -EPS ? -eye.y / dir.y : 22;
@@ -1500,7 +1504,7 @@ export function step(s, inputs = {}, dt = 1 / 60) {
         y:Math.max(.1,eye.y+dir.y*hit.range), z:clamp(p.z+dir.z*hit.range,-BOUNDS.z,BOUNDS.z) });
       p.pingLeft = 1;
     }
-    p.pressed = { crouch:i.crouch===true,pickup:i.pickup===true, ultimate:!!i.ultimate, jump:!!i.jump, skill1:!!i.skill1, skill2:!!i.skill2, ping:!!i.ping };
+    p.pressed = { inspect:i.inspect===true,crouch:i.crouch===true,pickup:i.pickup===true, ultimate:!!i.ultimate, jump:!!i.jump, skill1:!!i.skill1, skill2:!!i.skill2, ping:!!i.ping };
   }
   const damages = [];
   for (const [p,i] of commands) {

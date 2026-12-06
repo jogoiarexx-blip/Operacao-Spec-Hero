@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {chooseIrisAction,chooseOperatorAction,clipKind,skinWeights,IRIS_MOTIONS} from '../dist/client/iris-model.js';
+import {chooseIrisAction,chooseOperatorAction,clipKind,skinWeights,IRIS_MOTIONS,hasOperatorModel,registerOperatorModel} from '../dist/client/iris-model.js';
 import {OPERATOR_JOINTS} from '../dist/client/operator-rig.js';
 test('action priorities preserve death, jump, healing, reload and locomotion',()=>{
  assert.equal(chooseIrisAction({dead:true,fire:true}),'death');
@@ -104,4 +104,13 @@ test('compact Iris reuses the original geometry, joints, weights and bind poses'
   size+=bytes.length;
  }
  assert.ok(size<source.length*.6);
+});
+
+test('registra recursos adicionais sem trocar os modelos existentes',()=>{
+ assert.equal(registerOperatorModel('iris','assets/other.gltf'),false);
+ assert.equal(registerOperatorModel('fixture-cp07-glb','assets/fixture.glb'),true);
+ assert.equal(registerOperatorModel('fixture-cp07-gltf','assets/fixture.gltf'),true);
+ assert.equal(hasOperatorModel('fixture-cp07-gltf'),true);
+ assert.equal(clipKind('Weapon Switch'),'equip');
+ assert.equal(clipKind('Weapon Inspect'),'inspect');
 });
