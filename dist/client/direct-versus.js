@@ -1,4 +1,4 @@
-import { cleanInput, COMMAND_BUTTONS, reliableEdges, InputRate, PacketMeter } from './p2p-protocol.js?v=cp08';
+import { cleanInput, COMMAND_BUTTONS, reliableEdges, InputRate, PacketMeter } from './p2p-protocol.js?v=cp09';
 // Serverless, two-human training room. SDP is exchanged out of band.
 // The host remains authoritative for all six players, including the four bots.
 const MODES=['ruptura','controle','extracao','matamata'];

@@ -1,4 +1,4 @@
-import { CORE_BLAST } from './world.js?v=cp08';
+import { CORE_BLAST } from './world.js?v=cp09';
 import { blastAge, corePulse } from './rupture-fx.js?v=rupture01';
 
 export class RuptureAudio {
@@ -18,12 +18,13 @@ export class RuptureAudio {
     this.pulse = -1;
     this.event = '';
   }
-  update(state, listener, muted, paused) {
+  update(state, listener, muted, paused, volume=1) {
     const c = this.ctx, now = c.currentTime;
     const audible = !muted && !paused && c.state === 'running';
-    if (this.audible !== audible) {
-      this.master.gain.setTargetAtTime(+audible, now, .018);
-      this.audible = audible;
+    const level=audible?volume:0;
+    if (this.lastLevel !== level) {
+      this.master.gain.setTargetAtTime(level, now, .018);
+      this.lastLevel = level;
     }
     if (this.round !== state.round) {
       this.clear();

@@ -1,15 +1,15 @@
-import { Game } from './game.js?v=cp08';
-import { botDifficultyOf } from './sim.js?v=cp08';
-import { makeOperatorPreviewActor } from './arena.js?v=cp08';
-import { IRIS_MOTIONS, OPERATOR_MOTIONS, OPERATOR_GESTURES, mountOperatorPreview } from './iris-model.js?v=cp08';
+import { Game, MODE_NAMES, RETICLES, RETICLE_COLORS, hudOptions } from './game.js?v=cp09';
+import { botDifficultyOf } from './sim.js?v=cp09';
+import { makeOperatorPreviewActor } from './arena.js?v=cp09';
+import { IRIS_MOTIONS, OPERATOR_MOTIONS, OPERATOR_GESTURES, mountOperatorPreview } from './iris-model.js?v=cp09';
 let closeOperatorPreview=null;
-import { weaponArt } from './weapon-art.js?v=cp08';
+import { weaponArt } from './weapon-art.js?v=cp09';
 import { RoomNet } from './net.js?v=versus01';
-import { DirectVersus } from './direct-versus.js?v=cp08';
-import { ShortVersus, normalizeCode } from './short-versus.js?v=cp08';
-import { readSocial,saveSocial,rememberOpponent,toggleFriend,inviteLink,unpackInvite,roomLabel } from './p2p-social.js?v=cp08';
-import { HEROES, WEAPONS, combatOf } from './world.js?v=cp08';
-import { QUALITY, qualityOf } from './look.js?v=cp08';
+import { DirectVersus } from './direct-versus.js?v=cp09';
+import { ShortVersus, normalizeCode } from './short-versus.js?v=cp09';
+import { readSocial,saveSocial,rememberOpponent,toggleFriend,inviteLink,unpackInvite,roomLabel } from './p2p-social.js?v=cp09';
+import { HEROES, WEAPONS, combatOf } from './world.js?v=cp09';
+import { QUALITY, qualityOf } from './look.js?v=cp09';
 
 const $ = id => document.getElementById(id);
 const paths = {
@@ -86,6 +86,7 @@ const setup = {
   botDifficulty:botDifficultyOf(read('botDifficulty','normal'))
 };
 const options={muted:!!read('muted',false),sensitivity:Number(read('sensitivity',1))||1,adsSensitivity:Math.max(.2,Math.min(1,Number(read('adsSensitivity',.6))||.6)),reduceMotion:!!read('reduceMotion',false),quality:qualityOf(read('quality','alto')),bindings:read('bindings',{})};
+Object.assign(options,hudOptions(read('hudOptions',{})),{reduceMotion:options.reduceMotion});
 const escapeHTML=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let currentDialog='',lastFocus=null,net=null,room=null,playing=false,isTraining=false,toastTimer,profileNext=null;
 let social=readSocial();saveSocial(social);let seenMatch=null;
@@ -105,6 +106,8 @@ function paintSelected(){
  $('selectedWeapon').textContent='Arma inicial gratuita · compre no mercado';
  const skills=$('deploymentSkills');if(skills){skills.innerHTML=h.skills.map((sk,i)=>'<article><kbd>'+(i===0?'Shift':'Q')+'</kbd><div><strong>'+escapeHTML(sk)+'</strong><p>'+escapeHTML(x.skills[i])+' · Recarga: '+h.cooldowns[i]+' s</p></div></article>').join('')+(h.ultimate?'<article><kbd>X</kbd><div><strong>'+escapeHTML(h.ultimate)+'</strong><p>'+escapeHTML(x.ultimate||'Habilidade suprema')+'</p></div></article>':'');}
  $('confirmAgent').textContent='Jogar com '+h.name;
+ $('selectedWeapon').textContent=deployment?.mode==='matamata'?'Renascimento em 3 s · mantenha seu equipamento':
+   deployment?.mode==='ruptura'?'Uma vida por rodada · compre na preparação':'Compre na preparação ou antes de renascer';
  $('inspectAgent').hidden=false;
  $('inspectAgent').textContent='Ver animações · '+h.name;
 }
@@ -189,8 +192,47 @@ function ops(id=hero){
  }
  $('modalContent').querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>ops(b.dataset.op));$('equip').onclick=hide;
 }
-const keyList=[['Mover','W A S D'],['Correr','Segurar V'],['Agachar','Segurar C'],['Deslizar','V + W, depois C'],['Transpor barreira baixa','W + Espaço perto da barreira'],['Andar silenciosamente','Segurar Z'],['Olhar','Mouse / setas'],['Disparar','Clique esquerdo'],['Mira de precisão','Segurar botão direito'],['Pular','Espaço'],['Recarregar','R'],['Inspecionar arma','T'],['Comprar armas','B · preparação'],['Arma principal / secundária','1 / 2 · combate'],['Recolher arma caída','F · Ruptura'],['Habilidades','Shift / Q'],['Ultimate','X'],['Interagir','E'],['Marcar posição','Clique central'],['Menu','Esc']];
-function controls(){dialog('controls','CONTROLES','<div class="keygrid">'+keyList.map(([s,k])=>'<div><span>'+s+'</span><kbd>'+k+'</kbd></div>').join('')+'</div><label for="sense">Sensibilidade da mira</label><input type="range" id="sense" min=".25" max="2.5" step=".05" value="'+options.sensitivity+'"><label for="adsSense">Sensibilidade com mira (ADS) · <span id="adsValue">'+Math.round(options.adsSensitivity*100)+'%</span></label><input type="range" id="adsSense" min=".2" max="1" step=".05" value="'+options.adsSensitivity+'"><div class="btnrow">'+btn('sndOpt',options.muted?'Ativar áudio':'Desativar áudio')+btn('motion',options.reduceMotion?'Movimento reduzido • Sim':'Movimento reduzido • Não')+'</div><label>Qualidade gráfica</label><div class="btnrow quality">'+Object.entries(QUALITY).map(([id,q])=>'<button type="button" class="secondary'+(options.quality===id?' picked':'')+'" data-quality="'+id+'" aria-pressed="'+(options.quality===id)+'">'+q.label+'</button>').join('')+'</div><p class="smallnote">Alto e Ultra ativam sombras suaves, brilho e antisserrilhado. A resolução se ajusta sozinha para manter a fluidez.</p><p class="smallnote">No campo de treino, clique na arena para capturar o mouse. Se a captura estiver indisponível, use as setas para mirar.</p>');$('sense').oninput=e=>{options.sensitivity=Number(e.target.value);save('sensitivity',options.sensitivity);};$('adsSense').oninput=e=>{options.adsSensitivity=Number(e.target.value);save('adsSensitivity',options.adsSensitivity);$('adsValue').textContent=Math.round(options.adsSensitivity*100)+'%';};$('sndOpt').onclick=()=>{toggleSound();controls();};$('motion').onclick=()=>{options.reduceMotion=!options.reduceMotion;save('reduceMotion',options.reduceMotion);controls();};$('modalContent').querySelectorAll('[data-quality]').forEach(b=>b.onclick=()=>{options.quality=qualityOf(b.dataset.quality);save('quality',options.quality);notify('Qualidade gráfica: '+QUALITY[options.quality].label+'.');controls();});}
+const keyList=[['Mover','W A S D'],['Correr','Segurar V'],['Agachar','Segurar C'],['Deslizar','V + W, depois C'],['Transpor barreira baixa','W + Espaço perto da barreira'],['Andar silenciosamente','Segurar Z'],['Olhar','Mouse / setas'],['Disparar','Clique esquerdo'],['Mira de precisão','Segurar botão direito'],['Pular','Espaço'],['Recarregar','R'],['Inspecionar arma','T'],['Comprar armas','B · preparação'],['Arma principal / secundária','1 / 2 · combate'],['Recolher arma caída','F · Ruptura'],['Habilidades','Shift / Q'],['Ultimate','X'],['Interagir','E'],['Marcar posição','Clique central'],['Placar detalhado','Segurar Tab'],['Menu','Esc']];
+function controls(){
+ const slider=(id,label,value,min,max,step)=>'<label for="'+id+'">'+label+' <output id="'+id+'Value">'+Math.round(value*100)+'%</output></label>'+
+   '<input type="range" id="'+id+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+value+'">';
+ const pick=(id,label,choices,selected)=>'<label for="'+id+'">'+label+'</label><select id="'+id+'">'+Object.entries(choices).map(([key,text])=>
+   '<option value="'+key+'"'+(key===selected?' selected':'')+'>'+text+'</option>').join('')+'</select>';
+ dialog('controls','OPÇÕES','<div class="settings-grid"><fieldset><legend>Mira e controles</legend>'+
+   slider('sense','Sensibilidade',options.sensitivity,.25,2.5,.05)+slider('adsSense','Sensibilidade com ADS',options.adsSensitivity,.2,1,.05)+
+   pick('reticle','Formato da mira',RETICLES,options.reticle)+pick('reticleColor','Cor da mira',{white:'Branco',mint:'Verde',cyan:'Ciano',amber:'Âmbar'},options.reticleColor)+
+   slider('reticleSize','Tamanho da mira',options.reticleSize,.7,1.5,.05)+'<div class="aim-preview" id="aimPreview" aria-label="Prévia da mira"><i></i></div></fieldset>'+
+   '<fieldset><legend>Interface e áudio</legend>'+slider('hudScale','Escala do HUD',options.hudScale,.85,1.15,.05)+slider('volume','Volume geral',options.volume,0,1,.05)+
+   '<label class="setting-check"><input type="checkbox" id="muteOption"'+(options.muted?' checked':'')+'>Silenciar áudio</label>'+
+   '<label class="setting-check"><input type="checkbox" id="contrastOption"'+(options.highContrast?' checked':'')+'>Alto contraste no HUD</label>'+
+   '<label class="setting-check"><input type="checkbox" id="motionOption"'+(options.reduceMotion?' checked':'')+'>Reduzir animações e tremores</label>'+
+   pick('graphics','Qualidade gráfica',Object.fromEntries(Object.entries(QUALITY).map(([id,q])=>[id,q.label])),options.quality)+'</fieldset></div>'+
+   '<details class="control-help"><summary>Atalhos de teclado e mouse</summary><div class="keygrid">'+keyList.map(([label,key])=>'<div><span>'+label+'</span><kbd>'+key+'</kbd></div>').join('')+'</div></details>'+
+   '<div class="btnrow">'+btn('settingsBack',playing?'Voltar à pausa':'Concluir',true)+'</div>');
+ function update(){
+   save('hudOptions',hudOptions(options));
+   document.documentElement.classList.toggle('reduce-interface-motion',options.reduceMotion);
+   if(playing)game.refreshSettings();
+   const preview=$('aimPreview');preview.dataset.reticle=options.reticle;
+   preview.style.setProperty('--reticle-color',RETICLE_COLORS[options.reticleColor]);
+   preview.style.setProperty('--reticle-scale',options.reticleSize);
+ }
+ for(const [id,key] of Object.entries({sense:'sensitivity',adsSense:'adsSensitivity',reticleSize:'reticleSize',hudScale:'hudScale',volume:'volume'})){
+   $(id).oninput=e=>{
+     options[key]=Number(e.target.value);$(id+'Value').textContent=Math.round(options[key]*100)+'%';
+     if(key==='sensitivity'||key==='adsSensitivity')save(key,options[key]);
+     update();
+   };
+ }
+ for(const [id,key] of Object.entries({reticle:'reticle',reticleColor:'reticleColor',graphics:'quality'})){
+   $(id).onchange=e=>{options[key]=e.target.value;if(key==='quality')save('quality',options.quality);update();};
+ }
+ for(const [id,key] of Object.entries({muteOption:'muted',contrastOption:'highContrast',motionOption:'reduceMotion'})){
+   $(id).onchange=e=>{options[key]=e.target.checked;save(key,options[key]);paintHead();update();};
+ }
+ $('settingsBack').onclick=()=>playing?pauseMenu():hide();
+ update();
+}
 function arsenal(){
  const entries=Object.entries(WEAPONS).map(([id,w])=>'<article class="arsenal-entry" style="--weapon-accent:#ff806b">'+weaponArt(id)+'<h3>'+escapeHTML(w.name)+' · '+w.price+' CR</h3><p>'+w.category+' · '+w.ammo+' munições · '+w.damage+' dano'+(w.pellets>1?' × '+w.pellets:'')+' · '+w.reload.toFixed(2).replace('.',',')+' s de recarga · '+combatOf({weaponId:id}).label+'</p></article>').join('');
  dialog('arsenal','ARSENAL TÁTICO','<p>Qualquer agente pode comprar estas armas durante a preparação. A economia e o saldo são individuais.</p><div class="arsenal-list">'+entries+'</div><div class="btnrow">'+btn('arsenalBack','Voltar',true)+'</div>');
@@ -199,11 +241,30 @@ function arsenal(){
 document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>{if(b.dataset.nav==='operators')ops();else if(b.dataset.nav==='controls')controls();else if(b.dataset.nav==='arsenal')arsenal();else{hide();cancelDeployment();window.scrollTo({top:0,behavior:'smooth'});}});
 if($('agentDetails'))$('agentDetails').onclick=()=>ops(hero);$('brand').onclick=()=>{hide();cancelDeployment();window.scrollTo({top:0,behavior:'smooth'});};
 const game=new Game({onMenu:exitMatch,onFinish:s=>result(s,false),onNotice:notify,onPause:pauseMenu,settings:()=>options});
+function launchOnline(roster,client){
+ isTraining=false;
+ launch(client.room?.mode,()=>game.online(roster,client,client.id),e=>{leaveRoom();notify('Falha ao abrir a arena: '+e.message);});
+}
 function run(fn){return Promise.resolve().then(fn).catch(err=>{const msg=err?.message||'Não foi possível concluir a ação.';if($('formErr'))$('formErr').textContent=msg;else notify(msg);});}
-function enter(){hide();$('game').hidden=false;$('launcher').hidden=true;$('top').hidden=true;playing=true;}
-function home(){game.stop();cancelDeployment();playing=false;$('game').hidden=true;$('launcher').hidden=false;$('top').hidden=false;hide();}
+let launchId=0;
+function launch(mode,start,onFailure){
+ const id=++launchId;
+ hide();$('launcher').hidden=true;$('top').hidden=true;playing=true;
+ $('loadingMode').textContent=MODE_NAMES[mode]||'Campo de tiro';
+ $('loadingScreen').hidden=false;
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{
+   if(id!==launchId)return;
+   try{start();}catch(error){onFailure(error);}
+   finally{if(id===launchId)$('loadingScreen').hidden=true;}
+ }));
+}
+function home(){launchId++;$('loadingScreen').hidden=true;game.stop();cancelDeployment();playing=false;$('game').hidden=true;$('launcher').hidden=false;$('top').hidden=false;hide();}
 function exitMatch(){if(net){leaveRoom();return;}home();}
-function training(){isTraining=true;try{enter();game.training(hero,name,{...setup});}catch(e){home();notify('Falha ao abrir a arena: '+e.message);}}
+function train(mode,start){
+ isTraining=true;
+ launch(mode,start,e=>{home();notify('Falha ao abrir a arena: '+e.message);});
+}
+function training(){const match={...setup};train(match.mode,()=>game.training(hero,name,match));}
 function openDeployment(){
  if(playing)return;
  if(!$('deploymentScreen')){training();return;}
@@ -223,21 +284,42 @@ function confirmDeployment(){
  if(!deployment||playing)return;
  const match={mode:deployment.mode,teamSize:deployment.teamSize,botDifficulty:deployment.botDifficulty};
  save('hero',hero);deployment=null;
- isTraining=true;try{enter();game.training(hero,name,match);}catch(e){home();notify('Falha ao abrir a arena: '+e.message);}
+ train(match.mode,()=>game.training(hero,name,match));
 }
 $('train').onclick=openDeployment;
 $('shootingRange').onclick=()=>{
  if(playing)return;
- isTraining=true;
- try{enter();game.training(hero,name,{range:true});}
- catch(e){home();notify('Falha ao abrir o campo de tiro: '+e.message);}
+ train(null,()=>game.training(hero,name,{range:true}));
 };
 $('confirmAgent').onclick=confirmDeployment;
 $('inspectAgent').onclick=()=>ops(hero);
 if($('backToModes'))$('backToModes').onclick=()=>{cancelDeployment();$('train').focus();};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&deployment&&!currentDialog&&!playing){e.preventDefault();cancelDeployment();$('train').focus();}});
-function pauseMenu(){if(!playing)return;dialog('pause',isTraining?'TREINO PAUSADO':'MENU DA PARTIDA','<p>'+(isTraining?'Volte à Estação Maré Alta quando estiver pronto.':'A partida continua enquanto este menu está aberto.')+'</p><div class="btnrow">'+btn('resume','Retomar',true)+btn('keyhelp','Controles')+btn('exitMatch','Sair da partida')+'</div>');$('resume').onclick=()=>{hide();game.resume();};$('keyhelp').onclick=controls;$('exitMatch').onclick=exitMatch;}
-function result(state,online){const sc=state.score;home();const title=sc?'RESULTADO FINAL':'PARTIDA ENCERRADA';dialog('result',title,(sc?'<p class="roomcode">'+Number(sc[0])+' × '+Number(sc[1])+'</p>':'')+'<p>'+escapeHTML(state.reason||'Partida concluída.')+'</p><div class="btnrow">'+(online?(net?.isHost && !room?.closed?btn('again','Voltar à sala',true):''):btn('again','Treinar novamente',true))+btn('out','Menu principal')+'</div>');if($('again'))$('again').onclick=online?()=>run(()=>net.rematch()):openDeployment;$('out').onclick=online?leaveRoom:home;}
+function pauseMenu(){
+ if(!playing)return;
+ const mode=game.state?.range?'Campo de tiro':MODE_NAMES[game.state?.mode];
+ dialog('pause',isTraining?'Pausa':'Menu da partida','<p class="pause-context">'+escapeHTML(mode)+' · Estação Maré Alta</p>'+
+   (isTraining?'':'<p class="smallnote">A partida continua enquanto o menu estiver aberto.</p>')+
+   '<div class="pause-actions">'+btn('resume','Retomar partida',true)+btn('keyhelp','Opções')+btn('exitMatch','Sair da partida')+'</div>');
+ $('resume').onclick=()=>{hide();game.resume();};
+ $('keyhelp').onclick=controls;
+ $('exitMatch').onclick=exitMatch;
+}
+function result(state,online){
+ const play=game.state,local=play?.players.find(p=>p.id===game.localId)||room?.players.find(p=>p.id===net?.id);
+ const sc=state.score,hasScore=Array.isArray(sc)&&sc.length===2&&sc.every(Number.isFinite);
+ const ours=local?.team===1?1:0;
+ const outcome=!hasScore?'closed':sc[0]===sc[1]?'draw':sc[ours]>sc[1-ours]?'win':'loss';
+ const title={closed:'Partida encerrada',draw:'Empate',win:'Vitória',loss:'Derrota'}[outcome];
+ const summary=hasScore?'<div class="result-score"><div><small>SUA EQUIPE</small><strong>'+sc[ours]+'</strong></div><span>×</span><div><small>RIVAIS</small><strong>'+sc[1-ours]+'</strong></div></div>':'';
+ const stats=Number.isFinite(local?.kills)?'<dl class="result-stats">'+[['Eliminações',local.kills],['Mortes',local.deaths],['Assistências',local.assists],['Precisão',local.shots?Math.round(100*local.hits/local.shots)+'%':'—']]
+   .map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')+'</dl>':'';
+ home();
+ dialog('result',title,'<div class="match-result '+outcome+'">'+summary+stats+'<p>'+escapeHTML(state.reason||'Partida concluída.')+'</p></div>'+
+   '<div class="btnrow">'+(online?(net?.isHost&&!room?.closed?btn('again','Voltar à sala',true):''):btn('again','Treinar novamente',true))+btn('out','Menu principal')+'</div>');
+ if($('again'))$('again').onclick=online?()=>run(()=>net.rematch()):()=>openDeployment();
+ $('out').onclick=online?leaveRoom:home;
+}
 function onlineMenu(invite='',format='standard') {
   const versus=format==='versus', title=versus?'TREINO VERSUS 3v3':'SALA PRIVADA';
   if(versus&&location.hostname.endsWith('.github.io')){directMenu();return;}
@@ -298,7 +380,7 @@ function shortPair(host,code=''){
  if(!globalThis.RTCPeerConnection){notify('Este navegador não oferece WebRTC.');return;}
  const client=new ShortVersus({
   onLobby(data){if(net!==client)return;room=data;if(!data.matchId&&!playing&&!data.closed){if(currentDialog==='direct-menu')directMenu();else if(['short-room','lobby','result'].includes(currentDialog))lobby(data);}},
-  onStart(roster){if(net!==client)return;rememberMatch(client,roster);isTraining=false;try{enter();game.online(roster,client,client.id);}catch(e){leaveRoom();notify('Falha ao abrir a arena: '+e.message);}},
+  onStart(roster){if(net!==client)return;rememberMatch(client,roster);launchOnline(roster,client);},
   onInput:(id,input)=>game.receiveInput(id,input),onState:state=>game.receiveState(state),
   onCommand:(id,input)=>game.receiveCommand(id,input),onLink:healthy=>game.peerLink(healthy),onEffects:packet=>game.receiveEffects(packet),
   onStatus:msg=>notify(msg),onResult:r=>{if(net===client){room=client.room;result(r,true);}},
@@ -318,7 +400,7 @@ function directPair(host,initialCode=''){
  if(!globalThis.RTCPeerConnection){notify('Este navegador não oferece WebRTC.');return;}
  const client=new DirectVersus({
   onLobby(data){if(net!==client)return;room=data;if(!data.matchId&&!playing&&!data.closed){if(currentDialog==='direct-menu')directMenu();else if(currentDialog==='direct-pair'||currentDialog==='lobby'||currentDialog==='result')lobby(data);}},
-  onStart(roster){if(net!==client)return;rememberMatch(client,roster);isTraining=false;try{enter();game.online(roster,client,client.id);}catch(e){leaveRoom();notify('Falha ao abrir a arena: '+e.message);}},
+  onStart(roster){if(net!==client)return;rememberMatch(client,roster);launchOnline(roster,client);},
   onInput:(id,input)=>game.receiveInput(id,input),onState:state=>game.receiveState(state),
   onCommand:(id,input)=>game.receiveCommand(id,input),onLink:healthy=>game.peerLink(healthy),onEffects:packet=>game.receiveEffects(packet),
   onStatus:msg=>notify(msg),onResult:r=>{if(net===client){room=client.room;result(r,true);}},
@@ -354,7 +436,7 @@ async function connect(create,code='',format='standard'){
  for(const b of $('modalContent').querySelectorAll('button,input'))b.disabled=true;
  const client=new RoomNet({
   onLobby(data){if(net!==client)return;room=data;if(!data.matchId&&!playing&&!data.closed)lobby(data);},
-  onStart(roster){if(net!==client)return;isTraining=false;try{enter();game.online(roster,client,client.id);}catch(e){leaveRoom();notify('Falha ao abrir a arena: '+e.message);}},
+  onStart(roster){if(net!==client)return;launchOnline(roster,client);},
   onInput:(id,input)=>game.receiveInput(id,input),onState:s=>game.receiveState(s),onDisconnect:id=>game.disconnect(id),onRejoin:id=>game.rejoin(id),
   onStatus:s=>{if(s)notify(s);},onResult:r=>{if(net===client)result(r,true);},
   onEnd:s=>{if(net!==client||currentDialog==='result')return;leaveRoom();notify(s);}
@@ -399,6 +481,7 @@ function lobby(data){
    '</p><p class="formerr" role="status" id="formErr"></p>');
  if($('browseP2P'))$('browseP2P').onclick=directMenu;if($('leaveP2P'))$('leaveP2P').onclick=leaveRoom;if($('invite'))$('invite').onclick=copyInvite;if($('copyCode'))$('copyCode').onclick=copyInvite;$('ready').onclick=()=>run(()=>net.ready(!me.ready));if($('swap'))$('swap').onclick=()=>run(()=>net.chooseTeam(1-me.team));$('modalContent').querySelectorAll('[data-room-agent]').forEach(b=>b.onclick=()=>run(()=>net.chooseHero(b.dataset.roomAgent)));if($('startRoom'))$('startRoom').onclick=()=>run(()=>net.start());
 }
+document.documentElement.classList.toggle('reduce-interface-motion',options.reduceMotion);
 paintHead();paintCards();paintSetup();paintSelected();
 const params=new URLSearchParams(location.search),invitation=params.get('sala');
 if(location.hash.startsWith('#p2p-code=')){

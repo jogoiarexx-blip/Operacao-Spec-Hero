@@ -52,7 +52,11 @@ for (const site of SITES) {
     assert.deepEqual(s.feed.map(p => [p.cause, p.victim, p.killer]), [['core', near.id, undefined]]);
     const hosts = [0,1].map(team => JSON.parse(JSON.stringify(publicState(s,team))));
     assert.deepEqual(hosts[0].detonation, hosts[1].detonation);
-    assert.deepEqual(hosts[0].players, hosts[1].players);
+    assert.deepEqual(...hosts.map(view=>view.players.map(({damageDirection,...player})=>player)));
+    for(const [team,view] of hosts.entries()){
+      assert.ok(view.players.filter(p=>p.team!==team).every(p=>!Object.hasOwn(p,'damageDirection')));
+      assert.ok(view.players.some(p=>p.team===team&&Number.isFinite(p.damageDirection)));
+    }
     assert.ok(hosts[1].detonation.impacts.every(impact => !('vx' in impact)));
     assert.equal(hosts[1].objective, null);
     assert.ok(blastFeedback(hosts[0],near).shake > blastFeedback(hosts[0],far).shake);

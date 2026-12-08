@@ -1,4 +1,4 @@
-import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, DEATHMATCH, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, RANGE_TARGET_BODY, RANGE_TARGET_HEAD, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CATWALK_NAV, STAIR_REACH, STEP_HEIGHT, walkSurface, isAirborne, itemDistance, mapSector } from './world.js?v=cp08';
+import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, DEATHMATCH, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, RANGE_TARGET_BODY, RANGE_TARGET_HEAD, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CATWALK_NAV, STAIR_REACH, STEP_HEIGHT, walkSurface, isAirborne, itemDistance, mapSector } from './world.js?v=cp09';
 
 // Difficulty applies symmetrically to both teams in solo training.
 // Versus stays on normal so the host cannot select a unilateral advantage.
@@ -107,7 +107,7 @@ function livingHero(s, p, hero) {
   Object.assign(p, { hero, hp: HEROES[hero].hp, ammo: weaponOf(p).ammo, cd1: 0, cd2: 0,
     slot:1,sidearmAmmo:WEAPONS.service.ammo,holsteredWeapon:null,holsteredAmmo:0,aim: false, recoilPitch:0, combatMove:0, crouchAmount:0, sprintBlend:0, stamina:100, stair:0, sprintLock:false, moveMode:'normal', slideLeft:0, slideCooldown:0, slideX:0, slideZ:0, landingLeft:0, landTick:-1000, footTick:-1000, footDistance:0, footKind:'walk', vault:null, vaultLeft:0, reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
     yaw: p.team === s.attackTeam ? 0 : Math.PI, pressed: {}, pingLeft: 0,
-    contributors: {}, shotTick: -1000, equipTick:-1000, inspectTick:-1000, coverHitTick:-1000, hitTick: -1000, critTick: -1000, damageTick: -1000, route: null, respawnLeft: 0 });
+    contributors: {}, shotTick: -1000, equipTick:-1000, inspectTick:-1000, coverHitTick:-1000, hitTick: -1000, critTick: -1000, damageTick: -1000, damageDirection:null, route: null, respawnLeft: 0 });
 }
 function spawn(s, p) {
   const side = p.team === s.attackTeam ? 0 : 1;
@@ -693,7 +693,7 @@ function shoot(s, p, eye, yaw, pitch, damages, extra = {}) {
       critical||=eye.y+dir.y*hit.range>=RANGE_TARGET_HEAD.y-RANGE_TARGET_HEAD.h/2;
     }else if(hit.target&&typeof hit.target.hp==='number'&&!(hit.target.protectedUntil>s.tick)){
       const crit=!hit.target.kind&&eye.y+dir.y*hit.range>=(hit.target.y||0)+HEAD_HEIGHT*stanceScale(hit.target);
-      damages.push({target:hit.target,from:p,amount:cfg.damage*(crit?cfg.crit:1)*attenuation,crit});
+      damages.push({target:hit.target,from:p,amount:cfg.damage*(crit?cfg.crit:1)*attenuation,crit,origin:eye,weaponId:extra.echo?'carbine':p.weaponId});
       if(hit.target.alive){confirmed=true;critical||=crit;coverHit||=!!entry;}
     }
     if(!pellet){
@@ -741,7 +741,7 @@ function echo(s, damages, dt) {
 
 function applyDamage(s, damages) {
   const killedBy = new Map();
-  for (const { target, from, amount, crit } of damages) {
+  for (const { target, from, amount, crit, origin=from, weaponId=from.weaponId } of damages) {
     if (target.hp <= 0) continue;
     if (target.alive) {
       const dealt = Math.min(target.hp, amount);
@@ -751,15 +751,16 @@ function applyDamage(s, damages) {
     target.hp = Math.max(0, target.hp - amount);
     if (target.alive) {
       target.damageTick = s.tick;
+      target.damageDirection=Math.round(toward(target,origin)*4/Math.PI);
       target.contributors[from.id] = s.tick;
-      if (!target.hp) killedBy.set(target, { killer: from, crit: !!crit });
+      if (!target.hp) killedBy.set(target, { killer: from, crit: !!crit, weaponId });
     }
   }
-  for (const [p, { killer, crit }] of killedBy) {
+  for (const [p, { killer, crit, weaponId }] of killedBy) {
     p.alive = false; p.deaths++; killer.kills++; award(killer,ECONOMY.kill);
     if(s.mode==='ruptura'){dropWeapon(s,p);resetLoadout(p);}
     if(s.mode==='matamata')s.score[killer.team]=Math.min(MODE_LIMITS.matamata,s.score[killer.team]+1);
-    s.feed = [...s.feed.slice(-5), { id: ++s.feedSeq, tick: s.tick, killer: killer.id, victim: p.id, crit }];
+    s.feed = [...s.feed.slice(-5), { id: ++s.feedSeq, tick: s.tick, killer: killer.id, victim: p.id, crit, weaponId }];
     for (const a of s.players) {
       if (a !== killer && a.team !== p.team && s.tick - (p.contributors[a.id] ?? -Infinity) <= 600) a.assists++;
     }
@@ -879,6 +880,7 @@ function detonateCore(s) {
     impacts.push({ id: p.id, strength, vx, vz });
     p.hp = Math.max(0, p.hp - damage);
     p.damageTick = s.tick;
+    p.damageDirection=Math.round(toward(p,origin)*4/Math.PI);
     if (p.hp) continue;
     p.alive = false;
     p.deaths++;
@@ -1669,7 +1671,7 @@ export function publicState(s,team) {
     core: hidden ? { x:null, z:null, carrier:null, site:null } : s.core && { ...s.core },
     interact: s.interact && !(hidden && s.interact.kind === 'plant') ? { ...s.interact } : null,
     effects:s.effects.filter(e => e.kind !== 'ping' || e.team === team).map(e => ({ ...e })),
-    players:s.players.map(({ route, pressed, contributors, burst, fireLeft, pingLeft, vy, slideX,slideZ,slideCooldown,footDistance,sprintLock,vault, ...p }) => ({ ...p })) };
+    players:s.players.map(({ route, pressed, contributors, burst, fireLeft, pingLeft, vy, slideX,slideZ,slideCooldown,footDistance,sprintLock,vault, damageDirection, ...p }) => ({...p,...(p.team===team&&{damageDirection})})) };
   if (control) {
     const zone = CONTROL_ZONES[control.index];
     const owner = control.occupancy;

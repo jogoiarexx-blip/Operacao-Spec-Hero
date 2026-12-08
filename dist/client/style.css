@@ -407,3 +407,154 @@ body.command-lobby{background:#0d121a}
 
 /* Static tactical map, small canvas and no enemy tracking. */
 .tactical-map{position:absolute;top:clamp(75px,12vh,115px);left:var(--hud-inset,16px);width:clamp(95px,10vw,145px);background:#101c29de;border:1px solid #69828e85;padding:5px;box-shadow:0 3px 12px #07101955;pointer-events:none}.tactical-map span{display:block;font:700 10px/1.3 var(--head);letter-spacing:.06em;text-transform:uppercase;color:#d7eadc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:2px 1px 5px}.tactical-map canvas{width:100%;height:auto;display:block}.tactical-map[hidden]{display:none}#game.scope-active .tactical-map{visibility:hidden}@media(max-width:650px),(max-height:480px){.tactical-map{width:70px;top:70px;padding:3px}.tactical-map span{font-size:8px}}
+
+/* CP09 — Station interface and accessible combat controls. */
+.arena-loading{position:fixed;inset:0;z-index:11;display:grid;align-items:end;color:#fff;
+  background:linear-gradient(0deg,#080e18 0%,#080e18ba 40%,#080e1825),url(keyart.webp) center/cover}
+.arena-loading>div{width:min(680px,100%);padding:clamp(24px,6vw,96px)}
+.arena-loading small{font:700 15px var(--mono);color:#ffb785;text-transform:uppercase}
+.arena-loading h1{margin:8px 0 17px;font:clamp(37px,8.5vw,94px)/.94 var(--display);text-transform:uppercase}
+.arena-loading p{font:700 18px var(--head);color:#e2eaf0}
+.arena-loading progress{width:100%;height:5px;display:block;accent-color:#ffa76f}
+.settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-block:14px}
+.settings-grid fieldset{min-width:0;border:1px solid #637583;padding:12px 14px;background:#0a1622}
+.settings-grid legend{color:#ffd2a9;font:700 18px var(--head)}
+.settings-grid label{margin-top:9px}
+.settings-grid output{float:right;color:#ffc494}
+.settings-grid :is(select,input[type=range]){width:100%;margin:5px 0}
+.settings-grid select{min-height:35px;color:#f4f8fa;background:#142334;border:1px solid #67808f;padding:2px 8px}
+.settings-grid .setting-check,.buy-filter{display:flex;align-items:center;gap:8px;text-transform:none;color:#edf5fa;font-size:14px;cursor:pointer}
+:is(.settings-grid,.buy-filter) input[type=checkbox]{width:16px;min-height:16px;accent-color:#ffad7a}
+.control-help summary{cursor:pointer;color:#ffd2a9;font:700 16px var(--head)}
+.aim-preview{height:52px;display:grid;place-items:center;border:1px solid #65808b;background:linear-gradient(135deg,#273e4b,#4f5e66)}
+.aim-preview i,#game:not(.scope-active):not(.ads-active) #cross{
+  --ink:var(--reticle-color,#f7fff8);
+  background:linear-gradient(var(--ink),var(--ink)) left center/5px 2px no-repeat,
+    linear-gradient(var(--ink),var(--ink)) right center/5px 2px no-repeat,
+    linear-gradient(var(--ink),var(--ink)) top center/2px 5px no-repeat,
+    linear-gradient(var(--ink),var(--ink)) bottom center/2px 5px no-repeat;
+  scale:var(--reticle-scale,1);filter:drop-shadow(0 0 2px #000);
+}
+.aim-preview i{width:20px;height:20px}
+.aim-preview[data-reticle=dot] i,#game[data-reticle=dot]:not(.scope-active):not(.ads-active) #cross{
+  width:5px;height:5px;border-radius:50%;background:var(--reticle-color)
+}
+.aim-preview[data-reticle=gap] i,#game[data-reticle=gap]:not(.scope-active):not(.ads-active) #cross{
+  background:none;border:1px solid var(--reticle-color);border-radius:50%;
+}
+#game.ads-active:not(.scope-active) .game-ui #cross{background:var(--reticle-color);scale:var(--reticle-scale,1)}
+#game .game-ui{zoom:var(--hud-scale,1);--glass:#091624ed;--hud-edge:#7899ac7d;--ally:#c9f38d;--rival:#ffaf9f}
+#game.contrast-hud .game-ui{--glass:#050d17;--hud-edge:#cbdde7;--ally:#ddffb5;--rival:#ffbcae}
+.match-actions{position:absolute;z-index:4;right:max(12px,env(safe-area-inset-right));top:max(9px,env(safe-area-inset-top));
+  display:flex;gap:5px}
+.match-actions button{position:static;min-width:39px;min-height:37px;border:1px solid #829dac;background:#0d1c28ee;
+  color:#f3f7f9;font:700 13px var(--mono);padding:5px}
+.match-actions button:is(:hover,:focus-visible),.match-actions button[aria-expanded=true]{border-color:#ffba88;color:#ffba88}
+#game.scope-active .match-actions{z-index:4}
+#game.taking-damage .game-ui{box-shadow:inset 0 0 34px #ff624b49}
+#damageDirection{position:absolute;inset:0;display:grid;place-items:center}
+#damageDirection i{display:block;width:clamp(75px,11vmin,112px);height:clamp(75px,11vmin,112px);
+  transform:rotate(var(--damage-angle,0rad));position:relative}
+#damageDirection i::before{content:"";position:absolute;top:0;left:50%;translate:-50% -28%;
+  width:25px;height:10px;background:#ff7d6d;clip-path:polygon(0 100%,50% 0,100% 100%,50% 50%)}
+#game .match-hud{width:min(400px,calc(100% - 104px))}
+#game .team-score{border-bottom-color:#416071}
+#game .match-clock{border-top:2px solid var(--side,#9cb3c1)}
+#game .match-clock.armed{background:#3e211cf7}
+#game .match-clock strong{font-variant-numeric:tabular-nums}
+#game #status{flex-wrap:wrap;gap:3px 7px}
+#game .squad-hud{position:absolute;top:clamp(78px,12vh,112px);left:var(--hud-inset);width:clamp(91px,11vw,151px);display:grid;gap:5px}
+#game .squad-hud .tactical-map{position:static;width:100%;padding:4px;border-color:var(--hud-edge);background:var(--glass)}
+#game .squad-hud .tactical-map span{font-size:11px;padding:3px 3px 5px}
+#game .squad-hud .tactical-map canvas{max-height:min(25vh,208px);object-fit:contain}
+#allies{display:grid;gap:4px}
+.squad-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;align-items:center;
+  padding:4px 6px 6px;background:linear-gradient(90deg,var(--agent) var(--hp),#364a5d 0) left bottom/100% 2px no-repeat,var(--glass);
+  border:1px solid var(--hud-edge);color:#f2f7fc;font:700 13px var(--head)}
+.squad-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.squad-row b{color:var(--agent);font:700 10px var(--mono)}
+.squad-row.down b{color:#c1ced9}
+#game.scope-active .squad-hud{visibility:hidden}
+#game #feed{top:59px;width:min(25vw,286px)}
+#game #feed div{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);padding:5px 8px;background:var(--glass);width:max-content}
+#game #feed div.mine{border-right-color:#ffb685;background:#1c2937}
+#feed small{grid-column:1/-1;text-align:right;color:#c6d8e5;font-size:10px;line-height:1;letter-spacing:.025em}
+#game .vitals-box,#game .ammo{padding:9px 11px;box-shadow:0 4px 12px #06101c55}
+#game .skill{border-top:2px solid var(--hero)}
+#game .skill.cooling{border-top-color:#64808e}
+#game .ultring.ready{outline:1px solid var(--hero);outline-offset:2px}
+#game .objective-hud #interaction{border-bottom-color:#ffb581}
+#game .objective-hud #interaction strong{color:#ffd5aa}
+#matchBoard{position:absolute;inset:50% auto auto 50%;translate:-50% -50%;width:min(600px,calc(100% - 24px));
+  max-height:75%;overflow:auto;background:#091522fa;border-block:2px solid #ffb180;padding:14px 20px;box-shadow:0 10px 40px #0008;z-index:4}
+#matchBoard h2{font:700 24px var(--head);margin:0 0 7px;color:#ffd0ae}
+#matchBoard h3{font:700 14px var(--mono);margin:10px 0 3px;display:flex;justify-content:space-between;color:var(--ally)}
+#matchBoard section:last-child:not(:nth-child(2)) h3{color:var(--rival)}
+#matchBoard table{width:100%;border-collapse:collapse;text-align:right;font:700 14px var(--head)}
+#matchBoard th:first-child{text-align:left}
+#matchBoard td,#matchBoard th{padding:4px 7px;border-bottom:1px solid #4d657b}
+#matchBoard tr.own{background:#285064}
+#matchBoard small{color:#d6e5ef}
+.buy-filter{width:fit-content;margin:0 0 12px}
+.buy-panel .buy-card{border-radius:2px;background:linear-gradient(#122332,#0c1824);border-left:2px solid #647d91}
+.buy-panel .buy-card:not(:disabled):hover,.buy-panel .buy-card:focus-visible{border-color:#ffb780}
+.buy-panel .buy-card.equipped{border-left-color:#bce892}
+.buy-panel .buy-card b{color:#ffca93}
+.pause-context{color:#ffd2a9}
+.pause-actions{display:grid;gap:8px;margin-top:12px}
+.pause-actions button:last-child{justify-self:start}
+.result-score{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;text-align:center;gap:14px;
+  margin-block:12px;padding:12px;background:#0b1928;border:1px solid #738c9b}
+.result-score div{display:grid;gap:4px;color:#c9f38d}
+.result-score div:last-child{color:#ffaf9f}
+.result-score strong{font:clamp(40px,9vw,70px)/1 var(--display)}
+.match-result.win{border-top:2px solid #c9f38d}
+.match-result.loss{border-top:2px solid #ff9b89}
+.match-result.draw{border-top:2px solid #ffc589}
+.result-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin:0}
+.result-stats div{padding:4px;color:#d6e8ef;text-align:center}
+.result-stats dd{margin:2px 0;font:700 21px var(--head);color:#ffceaa}
+@media(max-width:620px),(max-height:480px){
+  #game .squad-hud{width:clamp(64px,17vw,106px);top:83px}
+  #game .squad-hud .tactical-map span{font-size:8px}
+  #game .squad-hud .tactical-map canvas{max-height:19vh}
+  .squad-row{padding:3px 3px 4px;font-size:10px}
+  .squad-row b{font-size:9px}
+  #game #feed{top:91px;width:min(34vw,190px)}
+  #game #feed div{padding:2px 4px}
+  #game #feed small{display:none}
+  .match-actions{gap:3px;right:5px}
+  .match-actions button{min-width:31px;min-height:33px;padding:3px}
+  #game .match-hud{width:min(365px,calc(100% - 126px))}
+  #game .team-score{padding-inline:2px;gap:4px}
+  #game .team-score span{font-size:8px}
+  #game .team-score b{font-size:21px}
+}
+@media(max-width:500px){
+  .settings-grid{grid-template-columns:1fr}
+  .result-stats{grid-template-columns:repeat(2,1fr)}
+}
+@media(max-height:490px){
+  #game .objective-hud{top:55%}
+  #game .combat-hud{gap:5px}
+  #game .skill{min-height:35px;padding-block:3px}
+  #game .ultring{width:40px;height:40px}
+  #game .vitals-box,#game .ammo{padding:5px 7px}
+}
+@media(prefers-reduced-motion:no-preference){
+  :root:not(.reduce-interface-motion) :is(.overlay .modal,.arena-loading>div,#deploymentScreen:not([hidden]),#homeScreen:not([hidden])){
+    animation:interface-enter .22s ease-out both;
+  }
+  @keyframes interface-enter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+}
+#game.reduce-hud-motion :is(#feed div,#banner span){animation:none}
+#game.reduce-hud-motion #hitmark:is(.hit,.cover,.crit,.kill){animation:hit-static .24s step-end}
+@keyframes hit-static{0%{opacity:1}100%{opacity:0}}
+@media(max-width:620px){
+  #game .skill{width:clamp(70px,19vw,92px)}
+  #game .skill b{font-size:9px}
+}
+@media(max-width:350px){
+  #game .team-score span{letter-spacing:0}
+  #game .team-life{gap:2px}
+}

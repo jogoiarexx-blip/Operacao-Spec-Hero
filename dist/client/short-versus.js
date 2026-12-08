@@ -1,4 +1,4 @@
-import { DirectVersus } from './direct-versus.js?v=cp08';
+import { DirectVersus } from './direct-versus.js?v=cp09';
 // Optional signaling only: PeerJS Cloud connects the browsers; game packets travel via WebRTC.
 const ALPHABET='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const PREFIX='spec-hero-v3-';

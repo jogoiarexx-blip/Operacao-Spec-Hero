@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><base href="./dist/client/"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0c1019"><title>Operação Spec Hero</title><meta name="description" content="Escolha seu operador e dispute Ruptura, Controle de Setor, Extração ou Mata-Mata em equipes de dois ou três na Estação Maré Alta."><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=cp08"><link rel="stylesheet" href="menu-tactical.css?v=1"></head>
+<html lang="pt-BR"><head><meta charset="utf-8"><base href="./dist/client/"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0c1019"><title>Operação Spec Hero</title><meta name="description" content="Escolha seu operador e dispute Ruptura, Controle de Setor, Extração ou Mata-Mata em equipes de dois ou três na Estação Maré Alta."><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=cp09"><link rel="stylesheet" href="menu-tactical.css?v=cp09"></head>
 <body class="command-lobby">
 <header id="top"><div class="wrap topbar"><button class="brand" id="brand" aria-label="Operação Spec Hero, início"><i class="emblem"></i><span><small>OPERAÇÃO</small><b>SPEC HERO</b></span></button><nav aria-label="Menu principal"><button data-nav="play" class="active"><i data-i="play"></i>JOGAR</button><button data-nav="operators"><i data-i="ops"></i>AGENTES</button><button data-nav="arsenal"><i data-i="layers"></i>ARSENAL</button><button data-nav="controls"><i data-i="sliders"></i>OPÇÕES</button></nav><div class="headright"><button id="sound" class="iconbtn" aria-label="Ativar ou desativar áudio"></button><span class="split"></span><button id="profile" class="avatar" aria-label="Alterar indicativo do jogador">S</button></div></div></header>
 <main class="wrap" id="launcher">
@@ -36,12 +36,18 @@
 </section>
 </main>
 <div id="overlay" class="overlay" hidden><section role="dialog" aria-modal="true" aria-labelledby="modalTitle" class="modal"><button class="close iconbtn" id="closeDialog" aria-label="Fechar">×</button><div id="modalContent"></div></section></div>
+<section id="loadingScreen" class="arena-loading" hidden aria-labelledby="loadingTitle">
+  <div><small id="loadingMode"></small><h1 id="loadingTitle">Estação Maré Alta</h1><p role="status">Preparando a arena…</p><progress aria-label="Preparação da arena"></progress></div>
+</section>
 <div id="game" hidden>
   <canvas id="arena" tabindex="0" aria-label="Arena da Estação Maré Alta"></canvas>
   <div id="coreFlash" aria-hidden="true"></div>
   <div class="game-ui">
     <div class="match-hud"><div id="score"></div><div id="status"></div><div id="coreAlert" role="status" hidden></div></div>
     <div id="cross" aria-hidden="true"></div><div id="hitmark" aria-hidden="true"></div>
+    <div id="damageDirection" aria-hidden="true" hidden><i></i></div>
+    <aside class="squad-hud"><div id="allies" aria-label="Sua equipe"></div></aside>
+    <section id="matchBoard" aria-label="Placar detalhado" hidden></section>
     <div class="objective-hud"><div id="interaction"></div><div id="brief"></div></div>
     <div class="combat-hud">
       <div id="vitals"></div>
@@ -50,6 +56,9 @@
     </div>
     <div id="feed" aria-live="polite"></div><div id="banner" aria-live="polite"></div>
   </div>
-  <button id="pauseBtn" class="game-pause" aria-label="Menu de partida">☰</button>
+  <div class="match-actions">
+    <button id="boardBtn" aria-controls="matchBoard" aria-expanded="false" aria-label="Placar detalhado">Tab</button>
+    <button id="pauseBtn" class="game-pause" aria-label="Menu de partida">Ⅱ</button>
+  </div>
 </div>
-<div id="toast" role="status"></div><script src="vendor/three.min.js"></script><script src="vendor/GLTFLoader.js"></script><script src="vendor/SkeletonUtils.js"></script><script type="module" src="app.js?v=cp08"></script></body></html>
+<div id="toast" role="status"></div><script src="vendor/three.min.js"></script><script src="vendor/GLTFLoader.js"></script><script src="vendor/SkeletonUtils.js"></script><script type="module" src="app.js?v=cp09"></script></body></html>

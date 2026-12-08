@@ -61,6 +61,13 @@ A sinalização usa HTTP. O jogo inclui STUN. Em redes que precisam de retransmi
 
 ## Changelog
 
+### V0.5 CP09 — HUD e interface
+
+- O menu mostra a proposta de cada modo. A seleção de agente apresenta as regras de retorno e compra do modo escolhido. A arena tem uma tela de carregamento própria.
+- Em partida, o minimapa mostra aliados, marcações da equipe e objetivos visíveis. O painel da equipe mostra PV e tempo de retorno. Use o botão **Tab** ou segure **Tab** com o mouse capturado para ver eliminações, mortes e assistências.
+- O HUD indica de onde veio o dano, diferencia munição baixa de recarga, mostra o relógio do Núcleo e identifica a arma no feed de eliminações. O mercado pode filtrar armas pelo saldo. O resultado destaca vitória, derrota ou empate e as estatísticas do jogador.
+- As opções incluem escala do HUD, alto contraste, formato, cor e tamanho da mira, sensibilidade, volume, qualidade gráfica e movimento reduzido.
+
 ### V0.5 CP08 — Multiplayer P2P V3 e Mata-Mata
 
 - Em Ruptura, os atacantes saem do local de instalação e cobrem o Núcleo de posições distintas. A defesa escolhe um responsável pelo desarme, reatribui a função quando ele sai de combate e recua quando o pavio é curto demais. O HUD mostra o tempo restante do desarme.
