@@ -2,6 +2,36 @@
 
 Hero shooter em primeira pessoa para navegador desktop. Na Estação Maré Alta, Duna abre caminho com cobertura, Risco usa mobilidade e engano e Íris mantém o esquadrão de pé. Escolha o formato **3×3** ou **2×2**.
 
+## Contágio · Zumbis
+
+No menu, defina a dificuldade do treino e clique em **Contágio · Zumbis**. A missão é solo e usa um mapa próprio, a Usina Cinza. Escolha qualquer operador. Você leva o fuzil Sentinela AR e uma pistola de reserva.
+
+1. Siga o marcador laranja até o Forno 03 em até dois minutos. O radar indica os infectados a menos de 14 metros.
+2. Limpe a área e segure **E** por três segundos no círculo. Permaneça no chão, sem atirar, recarregar ou usar habilidades. Se interromper, a instalação recomeça.
+3. Volte ao sul e entre no círculo verde do abrigo. Ao chegar, você fica protegido e o jogo mostra a destruição da usina. Se o tempo acabar fora do abrigo, você perde.
+
+| Dificuldade | Tempo de fuga | Limite de zumbis vivos |
+| --- | ---: | ---: |
+| Fácil | 34 s | 10 |
+| Normal | 26 s | 15 |
+| Difícil | 22 s | 19 |
+| Especialista | 18 s | 23 |
+
+Corredores são rápidos. Colossos resistem a mais tiros e batem mais forte. Um acerto crítico interrompe o ataque. Duna bloqueia a passagem com escudos, Risco distrai os infectados com o holograma, Nexo marca alvos visíveis e Íris pode se curar. Você tem uma vida por tentativa.
+
+## Precisão e assistências
+
+Depois de correr ou saltar, espere as duas marcas abaixo da mira se fecharem. Usar a mira ou se agachar acelera a recuperação no chão. Agachado e imóvel, você também controla melhor o recuo. Experimente rajadas curtas no campo de tiro.
+
+Uma assistência por habilidade rende até 5 pontos de carga da ultimate. A mesma eliminação conta uma única vez, mesmo se você também causou dano. Em Ruptura, a carga continua bloqueada após usar a ultimate na rodada.
+
+| Operador | Como ajudar um aliado a eliminar um rival |
+| --- | --- |
+| Duna | O rival acerta seu escudo e um aliado o elimina em até 2 segundos. |
+| Risco | O rival acerta seu holograma e um aliado o elimina em até 2 segundos. |
+| Nexo | Um aliado elimina o rival até 3 segundos após a Varredura. |
+| Íris | O aliado elimina um rival até 3 segundos após recuperar vida com sua cura. |
+
 ## Jogar agora
 
 Extraia o ZIP e abra **Jogar-Treino.html** no Chrome ou Edge. Esse arquivo inclui o jogo, os operadores e a arena. O treino funciona offline. Escolha modo, formato e operador, depois clique em **Iniciar treino**. Os bots ocupam as outras vagas.
@@ -210,3 +240,9 @@ A pasta **docs** inclui o GDD e a especificação de design. Eles descrevem tamb
 ## Verificação
 
 Execute `npm test` para os testes de regras e rede. Execute `npm run build` para gerar a versão de hospedagem. Para gerar uma nova cópia portátil do treino, execute `node build-training.mjs Jogar-Treino.html`.
+
+### Verificar as texturas da Estação Maré Alta
+
+Na raiz do projeto, execute `python -m http.server 8102 --bind 127.0.0.1` e abra [o teste da arena](http://127.0.0.1:8102/tests/arena-textures.html) em um navegador com WebGL. A página percorre os quatro perfis gráficos e recria a arena. O resultado esperado é **OK**. Os números medem o cenário isolado, sem operadores e HUD.
+
+As placas e as faixas da escada usam um atlas com margens. Os canais vermelho e verde da textura de detalhes servem ao cenário e à água. O azul define juntas de painéis e o alfa modula o desgaste. A cada partida, o jogo pode reutilizar as imagens do piso, das rotas e do atlas enquanto o navegador as mantiver em memória.

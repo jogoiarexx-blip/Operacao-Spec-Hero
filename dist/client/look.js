@@ -15,10 +15,10 @@ float dHash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return
 float dNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(dHash(i),dHash(i+vec2(1,0)),f.x),mix(dHash(i+vec2(0,1)),dHash(i+1.),f.x),f.y);}`;
 
-// Periodic noise baked once per arena so the lower presets avoid procedural
+// Periodic noise baked once per page so the lower presets avoid procedural
 // octaves for every fragment of the scenery and the water.
-export function detailTexture() {
-  const size=128, pixels=new Uint8Array(size*size*4);
+function detailPixels(size) {
+  const pixels=new Uint8Array(size*size*4);
   const noise=(x,y,n)=>{
     const ix=Math.floor(x),iy=Math.floor(y),dx=x-ix,dy=y-iy;
     const fx=dx*dx*(3-2*dx),fy=dy*dy*(3-2*dy);
@@ -34,9 +34,20 @@ export function detailTexture() {
     const u=x/size,v=y/size,i=(y*size+x)*4;
     pixels[i]=255*(.52*noise(u*9,v*9,9)+.31*noise(u*28,v*28,28)+.17*noise(u*59,v*59,59));
     pixels[i+1]=255*(.7*noise(u*5,v*5,5)+.3*noise(u*13,v*13,13));
-    pixels[i+2]=pixels[i];pixels[i+3]=255;
+    // Blue stores recessed cladding joints, alpha stores worn paint. R/G remain shared with water.
+    const seam=x%64===0||y%32===0;
+    const rim=x%64===1||y%32===1;
+    const fastener=(x%64===4||x%64===60)&&(y%32===4||y%32===28);
+    pixels[i+2]=seam?80:fastener?38:rim?255:198;
+    pixels[i+3]=255*(.48*noise(u*17,v*17,17)+.52*noise(u*60,v*60,60));
   }
-  const tile=new T.DataTexture(pixels,size,size,T.RGBAFormat);
+  return pixels;
+}
+let sharedPixels;
+export function detailTexture(){
+  const size=128;
+  sharedPixels??=detailPixels(size);
+  const tile=new T.DataTexture(sharedPixels,size,size,T.RGBAFormat);
   tile.wrapS=tile.wrapT=T.RepeatWrapping;
   tile.magFilter=T.LinearFilter;tile.minFilter=T.LinearMipmapLinearFilter;
   tile.generateMipmaps=true;tile.needsUpdate=true;
@@ -45,8 +56,9 @@ export function detailTexture() {
 
 // World-space triplanar wear: albedo breakup, roughness variation, rain streaks and contact darkening.
 // It works on instanced unit boxes, whose UVs would otherwise stretch with every scale.
-export function weathered(material, { scale = 1, wear = 1, detail } = {}) {
+export function weathered(material, { scale = 1, wear = 1, detail, panel = false } = {}) {
   material.onBeforeCompile = shader => {
+    shader.uniforms.panelFinish={value:panel};
     shader.uniforms.detailScale = { value: scale };
     shader.uniforms.detailWear = { value: wear };
     shader.uniforms.bakedDetail=detail?.enabled||{value:false};
@@ -60,20 +72,24 @@ export function weathered(material, { scale = 1, wear = 1, detail } = {}) {
         #endif
         dWorld=modelMatrix*dWorld;vDetailPos=dWorld.xyz;vDetailN=normalize(mat3(modelMatrix)*dNormal);`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float detailScale;uniform float detailWear;uniform bool bakedDetail;uniform sampler2D detailTile;varying vec3 vDetailPos;varying vec3 vDetailN;' + NOISE)
+      .replace('#include <common>', '#include <common>\nuniform bool panelFinish;uniform float detailScale;uniform float detailWear;uniform bool bakedDetail;uniform sampler2D detailTile;varying vec3 vDetailPos;varying vec3 vDetailN;' + NOISE)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 dAxis=abs(vDetailN);
         bool dTop=dAxis.y>max(dAxis.x,dAxis.z);
         vec2 dUv=(dTop?vDetailPos.xz:(dAxis.x>dAxis.z?vDetailPos.zy:vDetailPos.xy))*detailScale;
-        float dN=bakedDetail?texture2D(detailTile,dUv*.12).r:
+        vec4 dTex=texture2D(detailTile,dUv*.12);
+        float dN=bakedDetail?dTex.r:
           dNoise(dUv*1.3)*.5+dNoise(dUv*5.1)*.3+dNoise(dUv*21.)*.2;
         float dSide=dTop?0.:1.;
         float dStreak=(bakedDetail?texture2D(detailTile,vec2(dUv.x*.31,vDetailPos.y*.06)).g:
           dNoise(vec2(dUv.x*7.,vDetailPos.y*.6)))*(1.-smoothstep(.3,5.5,vDetailPos.y))*dSide;
         float dContact=mix(1.,.62+.38*smoothstep(0.,.9,vDetailPos.y),dSide);
-        diffuseColor.rgb*=mix(1.,(.86+.24*dN)*(1.-.16*dStreak),detailWear)*dContact;`)
+        float patina=(dTex.a-.5)*detailWear;
+        float cladding=panelFinish?texture2D(detailTile,dUv*.26).b-.775:0.;
+        diffuseColor.rgb*=mix(1.,(.76+.42*dN)*(1.-.24*dStreak),detailWear)*dContact;
+        diffuseColor.rgb*=1.+patina*.37+cladding*.72;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor=clamp(roughnessFactor+(dN-.5)*.34*detailWear+dStreak*.08,.04,1.);`);
+        roughnessFactor=clamp(roughnessFactor+(dN-.5)*.43*detailWear+dStreak*.09+patina*.24-cladding*.18,.04,1.);`);
   };
   material.customProgramCacheKey = () => 'weathered';
   return material;

@@ -1,6 +1,6 @@
-import { Game, MODE_NAMES, RETICLES, RETICLE_COLORS, hudOptions } from './game.js?v=cp09';
-import { botDifficultyOf } from './sim.js?v=cp09';
-import { makeOperatorPreviewActor } from './arena.js?v=cp09';
+import { Game, MODE_NAMES, RETICLES, RETICLE_COLORS, hudOptions } from './game.js?v=cp12';
+import { botDifficultyOf } from './sim.js?v=cp12';
+import { makeOperatorPreviewActor } from './arena.js?v=cp12';
 import { IRIS_MOTIONS, OPERATOR_MOTIONS, OPERATOR_GESTURES, mountOperatorPreview } from './iris-model.js?v=cp09';
 let closeOperatorPreview=null;
 import { weaponArt } from './weapon-art.js?v=cp09';
@@ -9,7 +9,7 @@ import { DirectVersus } from './direct-versus.js?v=cp09';
 import { ShortVersus, normalizeCode } from './short-versus.js?v=cp09';
 import { readSocial,saveSocial,rememberOpponent,toggleFriend,inviteLink,unpackInvite,roomLabel } from './p2p-social.js?v=cp09';
 import { HEROES, WEAPONS, combatOf } from './world.js?v=cp09';
-import { QUALITY, qualityOf } from './look.js?v=cp09';
+import { QUALITY, qualityOf } from './look.js?v=cp11';
 
 const $ = id => document.getElementById(id);
 const paths = {
@@ -102,12 +102,16 @@ function paintSelected(){
  $('selectedName').textContent=h.name.toLocaleUpperCase('pt-BR');
  $('selectedRole').textContent=x.role;
  $('selectedHP').textContent=h.hp;
- $('selectedAmmo').textContent=WEAPONS.service.ammo;
+ $('selectedAmmo').textContent=deployment?.mode==='contagio'?WEAPONS.assault.ammo:WEAPONS.service.ammo;
  $('selectedWeapon').textContent='Arma inicial gratuita · compre no mercado';
  const skills=$('deploymentSkills');if(skills){skills.innerHTML=h.skills.map((sk,i)=>'<article><kbd>'+(i===0?'Shift':'Q')+'</kbd><div><strong>'+escapeHTML(sk)+'</strong><p>'+escapeHTML(x.skills[i])+' · Recarga: '+h.cooldowns[i]+' s</p></div></article>').join('')+(h.ultimate?'<article><kbd>X</kbd><div><strong>'+escapeHTML(h.ultimate)+'</strong><p>'+escapeHTML(x.ultimate||'Habilidade suprema')+'</p></div></article>':'');}
  $('confirmAgent').textContent='Jogar com '+h.name;
  $('selectedWeapon').textContent=deployment?.mode==='matamata'?'Renascimento em 3 s · mantenha seu equipamento':
    deployment?.mode==='ruptura'?'Uma vida por rodada · compre na preparação':'Compre na preparação ou antes de renascer';
+ if(deployment?.mode==='contagio'){
+   $('selectedWeapon').textContent='Fuzil + pistola · Uma vida. Plante no Forno 03 e volte ao abrigo.';
+   if(hero==='iris'&&skills)skills.querySelector('article').innerHTML='<kbd>Shift</kbd><div><strong>Autocura</strong><p>Recupera até 66 PV em 3 segundos.</p></div>';
+ }
  $('inspectAgent').hidden=false;
  $('inspectAgent').textContent='Ver animações · '+h.name;
 }
@@ -250,6 +254,7 @@ let launchId=0;
 function launch(mode,start,onFailure){
  const id=++launchId;
  hide();$('launcher').hidden=true;$('top').hidden=true;playing=true;
+ $('loadingTitle').textContent=mode==='contagio'?'Usina Cinza':'Estação Maré Alta';
  $('loadingMode').textContent=MODE_NAMES[mode]||'Campo de tiro';
  $('loadingScreen').hidden=false;
  requestAnimationFrame(()=>requestAnimationFrame(()=>{
@@ -265,13 +270,18 @@ function train(mode,start){
  launch(mode,start,e=>{home();notify('Falha ao abrir a arena: '+e.message);});
 }
 function training(){const match={...setup};train(match.mode,()=>game.training(hero,name,match));}
+function startOutbreak(){
+ deployment={mode:'contagio',teamSize:1,botDifficulty:setup.botDifficulty,previousHero:hero};
+ openDeployment();
+}
+$('outbreak').onclick=startOutbreak;
 function openDeployment(){
  if(playing)return;
  if(!$('deploymentScreen')){training();return;}
  hide();
  if(!deployment)deployment={mode:setup.mode,teamSize:setup.teamSize,botDifficulty:setup.botDifficulty,previousHero:hero};
  $('homeScreen').hidden=true;$('deploymentScreen').hidden=false;
- $('deploymentMeta').textContent=modes[deployment.mode].name.toUpperCase()+' · '+deployment.teamSize+'v'+deployment.teamSize+' · ESTAÇÃO MARÉ ALTA';
+ $('deploymentMeta').textContent=deployment.mode==='contagio'?'CONTÁGIO · SOLO · USINA CINZA':modes[deployment.mode].name.toUpperCase()+' · '+deployment.teamSize+'v'+deployment.teamSize+' · ESTAÇÃO MARÉ ALTA';
  paintCards();paintSelected();window.scrollTo({top:0,behavior:'auto'});
  $('deploymentTitle').focus({preventScroll:true});
 }
@@ -298,7 +308,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&deployment&&!curren
 function pauseMenu(){
  if(!playing)return;
  const mode=game.state?.range?'Campo de tiro':MODE_NAMES[game.state?.mode];
- dialog('pause',isTraining?'Pausa':'Menu da partida','<p class="pause-context">'+escapeHTML(mode)+' · Estação Maré Alta</p>'+
+ dialog('pause',isTraining?'Pausa':'Menu da partida','<p class="pause-context">'+escapeHTML(mode)+(game.state?.outbreak?' · Usina Cinza':' · Estação Maré Alta')+'</p>'+
    (isTraining?'':'<p class="smallnote">A partida continua enquanto o menu estiver aberto.</p>')+
    '<div class="pause-actions">'+btn('resume','Retomar partida',true)+btn('keyhelp','Opções')+btn('exitMatch','Sair da partida')+'</div>');
  $('resume').onclick=()=>{hide();game.resume();};
@@ -310,14 +320,14 @@ function result(state,online){
  const sc=state.score,hasScore=Array.isArray(sc)&&sc.length===2&&sc.every(Number.isFinite);
  const ours=local?.team===1?1:0;
  const outcome=!hasScore?'closed':sc[0]===sc[1]?'draw':sc[ours]>sc[1-ours]?'win':'loss';
- const title={closed:'Partida encerrada',draw:'Empate',win:'Vitória',loss:'Derrota'}[outcome];
- const summary=hasScore?'<div class="result-score"><div><small>SUA EQUIPE</small><strong>'+sc[ours]+'</strong></div><span>×</span><div><small>RIVAIS</small><strong>'+sc[1-ours]+'</strong></div></div>':'';
- const stats=Number.isFinite(local?.kills)?'<dl class="result-stats">'+[['Eliminações',local.kills],['Mortes',local.deaths],['Assistências',local.assists],['Precisão',local.shots?Math.round(100*local.hits/local.shots)+'%':'—']]
+ const title=state.outbreak?(state.winner===0?'Extração concluída':'Missão fracassada'):{closed:'Partida encerrada',draw:'Empate',win:'Vitória',loss:'Derrota'}[outcome];
+ const summary=state.outbreak?'<p>CONTÁGIO · USINA CINZA</p>':hasScore?'<div class="result-score"><div><small>SUA EQUIPE</small><strong>'+sc[ours]+'</strong></div><span>×</span><div><small>RIVAIS</small><strong>'+sc[1-ours]+'</strong></div></div>':'';
+ const stats=Number.isFinite(local?.kills)?'<dl class="result-stats">'+[['Eliminações',local.kills],['Mortes',local.deaths],state.outbreak?['Bombas instaladas',local.plants]:['Assistências',local.assists],['Precisão',local.shots?Math.round(100*local.hits/local.shots)+'%':'—']]
    .map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')+'</dl>':'';
  home();
  dialog('result',title,'<div class="match-result '+outcome+'">'+summary+stats+'<p>'+escapeHTML(state.reason||'Partida concluída.')+'</p></div>'+
-   '<div class="btnrow">'+(online?(net?.isHost&&!room?.closed?btn('again','Voltar à sala',true):''):btn('again','Treinar novamente',true))+btn('out','Menu principal')+'</div>');
- if($('again'))$('again').onclick=online?()=>run(()=>net.rematch()):()=>openDeployment();
+   '<div class="btnrow">'+(online?(net?.isHost&&!room?.closed?btn('again','Voltar à sala',true):''):btn('again',state.outbreak?'Jogar novamente':'Treinar novamente',true))+btn('out','Menu principal')+'</div>');
+ if($('again'))$('again').onclick=online?()=>run(()=>net.rematch()):state.outbreak?startOutbreak:()=>openDeployment();
  $('out').onclick=online?leaveRoom:home;
 }
 function onlineMenu(invite='',format='standard') {
