@@ -1,17 +1,18 @@
+import { MILL } from './outbreak.js?v=cp12';
 import { cleanInput } from './p2p-protocol.js?v=cp09';
-import { RuptureAudio } from './rupture-audio.js?v=cp09';
-import { blastAge, blastFeedback } from './rupture-fx.js?v=cp09';
-import { Arena } from './arena.js?v=cp11';
+import { RuptureAudio } from './rupture-audio.js?v=cp12';
+import { blastAge, blastFeedback } from './rupture-fx.js?v=cp12';
+import { Arena } from './arena.js?v=cp12';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
 import { weaponArt, WEAPON_MOTION } from './weapon-art.js?v=cp09';
-import { createMatch, createRange, step, predictWalk, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=cp10';
+import { createOutbreak, createMatch, createRange, step, predictWalk, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=cp12';
 import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread, BOUNDS, BLOCKS, GATE, MAP_SECTORS, mapSector, tacticalMapPlayers, INTERIORS, interiorAt, CATWALK, STAIR_REACH, walkSurface, itemDistance } from './world.js?v=cp09';
 
 const STEP = 1 / 60;
 const SEND_RATE = 1 / 30;
 const SNAPSHOT_RATE = 1 / 20;
 const HERO_KEYS = Object.keys(HEROES);
-export const MODE_NAMES = { ruptura: 'Ruptura', controle: 'Controle de Setor', extracao: 'Extração', matamata:'Mata-Mata' };
+export const MODE_NAMES = { contagio:'Contágio', ruptura: 'Ruptura', controle: 'Controle de Setor', extracao: 'Extração', matamata:'Mata-Mata' };
 export const RETICLES={cross:'Cruz dinâmica',dot:'Ponto',gap:'Vazado'};
 export const RETICLE_COLORS={white:'#f7fff8',mint:'#94ffb6',cyan:'#7deaff',amber:'#ffdb85'};
 export function hudOptions(value={}){
@@ -48,6 +49,7 @@ function keyName(code) {
   return escape(names[code] || String(code).replace(/^(Key|Digit)/,''));
 }
 const tones = {
+  growl:[114,39,.38,'sawtooth'],
   footWalk:[105,53,.055,'triangle'],footRun:[128,49,.075,'triangle'],footLand:[82,32,.12,'triangle'],footSlide:[150,48,.24,'sawtooth'],
   smg:[360,120,0.065,"square"],assault:[240,65,0.09,"sawtooth"],marksman:[110,36,0.23,"triangle"],heavy:[180,48,0.1,"sawtooth"],
   service:[430,125,.08,'triangle'], arc:[780,190,.12,'triangle'], fragment:[125,39,.16,'sawtooth'], carbine:[290,75,.075,'square'],
@@ -92,8 +94,8 @@ export class Game {
     this.net = net;
     this.localId = localId;
     this.host = !net || net.isHost;
-    this.state = options?.range&&!net?createRange(roster[0]):createMatch(roster, {training:!net, format:options?.format??'standard',mode:options?.mode,teamSize:options?.teamSize,botDifficulty:options?.botDifficulty});
-    this.ui.arena.setAttribute('aria-label', this.state.range?'Campo de tiro':'Estação Maré Alta · '+(MODE_NAMES[this.state.mode] || MODE_NAMES.ruptura));
+    this.state = !net&&options?.mode==='contagio'?createOutbreak(roster[0],options.botDifficulty):options?.range&&!net?createRange(roster[0]):createMatch(roster, {training:!net, format:options?.format??'standard',mode:options?.mode,teamSize:options?.teamSize,botDifficulty:options?.botDifficulty});
+    this.ui.arena.setAttribute('aria-label', this.state.outbreak?'Contágio · Usina Cinza':this.state.range?'Campo de tiro':'Estação Maré Alta · '+(MODE_NAMES[this.state.mode] || MODE_NAMES.ruptura));
     this.running = true;
     this.gotSnapshot = this.host;
     this.paused = false;
@@ -120,7 +122,7 @@ export class Game {
     this.beginAt = performance.now();
     this.ui.arena.focus({preventScroll:true});
     try {
-      this.renderer = new Arena(this.ui.arena,{quality:this.quality});
+      this.renderer = new Arena(this.ui.arena,{quality:this.quality,mill:!!this.state.outbreak});
       this.draw(0);
     } catch (error) {
       this.stop();
@@ -704,6 +706,16 @@ export class Game {
     }
     if (!this.paused) {
       this.footAudio(s,p);
+      if(s.outbreak){
+        if(this.phase==='live'&&s.phase==='armed'){this.tone('armed');this.announce('BOMBA ATIVA · VOLTE AO ABRIGO','ready');}
+        if(s.tick>=(f.growl||0)){
+          const close=s.outbreak.enemies.find(z=>distance(z,p)<5);
+          if(close){
+            const side=((close.x-p.x)*Math.cos(this.yaw)-(close.z-p.z)*Math.sin(this.yaw))/Math.max(1,distance(close,p));
+            this.tone('growl',.053,clamp(side,-1,1));f.growl=s.tick+50;
+          }
+        }
+      }
       if(s.gate?.remaining>0 && Math.ceil(s.gate.remaining)!==f.gateSecond)this.tone('armed',.035);
       f.gateSecond=Math.ceil(s.gate?.remaining||0);
       if (p.shotTick>f.shot) this.tone(combatOf(p).sound);
@@ -721,7 +733,7 @@ export class Game {
         if (k.killer===p.id) {
           const victim=s.players.find(a=>a.id===k.victim);
           this.tone('kill',.08); this.marker('kill');
-          this.announce((k.crit?'CRÍTICO · ':'')+'ELIMINOU '+escape(victim?.name||'rival').toUpperCase(),'kill');
+          this.announce((k.crit?'CRÍTICO · ':'')+'ELIMINOU '+escape(k.infected||victim?.name||'rival').toUpperCase(),'kill');
         } else if (k.assists?.some(a=>a.id===p.id)) {
           const assist=k.assists.find(a=>a.id===p.id);
           const reason={scan:'VARREDURA',heal:'CURA',shield:'COBERTURA',hologram:'ENGANO',damage:'DANO'};
@@ -805,6 +817,7 @@ export class Game {
       const a=find(k.killer),b=find(k.victim);
       if (k.cause==='core' && b) return '<div><b class="core-cause">NÚCLEO</b><i>›</i><b class="'+
         (b.team===me.team?'ally':'rival')+'">'+escape(b.name)+'</b></div>';
+      if(k.infected)return '<div class="mine"><b class="ally">VOCÊ</b><i>'+(k.crit?'✛':'›')+'</i><b class="rival">'+escape(k.infected)+'</b></div>';
       if (!a || !b) return '';
       const side=p=>p.team===me.team?'ally':'rival', mine=k.killer===me.id||k.victim===me.id;
       return '<div class="'+(mine?'mine':'')+'"><b class="'+side(a)+'" style="--hero:'+HERO_INK[a.hero]+'">'+escape(a.name)+'</b>'+
@@ -815,6 +828,10 @@ export class Game {
 
   drawBoard(s,me){
     if(!s||!me||this.ui.matchBoard.hidden)return;
+    if(s.outbreak){
+      this.write('matchBoard','<h2>CONTÁGIO · USINA CINZA</h2><p>'+me.kills+' eliminações · '+me.crits+' críticos · '+me.shots+' disparos</p>');
+      return;
+    }
     const team=side=>s.players.filter(p=>p.team===side).sort((a,b)=>b.kills-a.kills||a.deaths-b.deaths);
     const render=side=>'<section><h3>'+(side===me.team?'Sua equipe':'Rivais')+' <b>'+s.score[side]+'</b></h3>'+
       '<table><thead><tr><th scope="col">Operador</th><th scope="col" title="Eliminações">E</th><th scope="col" title="Mortes">M</th><th scope="col" title="Assistências">A</th></tr></thead><tbody>'+
@@ -846,7 +863,14 @@ export class Game {
       heading.textContent='MARÉ ALTA';panel.append(heading,canvas);parent.querySelector('.squad-hud').prepend(panel);
       const base=document.createElement('canvas');base.width=204;base.height=300;
       const ctx=base.getContext('2d'),sx=x=>(x+BOUNDS.x)*3,sz=z=>(z+BOUNDS.z)*3;
-      if(ctx){
+      if(s.outbreak&&ctx){
+        ctx.fillStyle='#16171d';ctx.fillRect(0,0,204,300);
+        for(const b of MILL){
+          ctx.fillStyle=b.kind==='furnace'?'#ce7044':'#61585a';
+          ctx.fillRect(102+(b.x-b.w/2)*4.8,228+(b.z-b.d/2)*4.8,b.w*4.8,b.d*4.8);
+        }
+        canvas.setAttribute('aria-label','Usina Cinza, objetivo e zumbis próximos');
+      }else if(ctx){
         ctx.fillStyle='#111f2a';ctx.fillRect(0,0,204,300);
         const colors={lime:'#8dbb62',coral:'#c88a6d',aqua:'#6ca9b5'};
         for(const a of MAP_SECTORS){
@@ -866,12 +890,18 @@ export class Game {
     }
     const m=this.tacticalMap;
     m.panel.hidden=!me.alive||s.phase==='finished'||s.phase==='roundEnd';
-    const label=walkSurface(me.x,me.z,me.y)>.18?CATWALK.name:interiorAt(me)?.name||sector?.name||'Maré Alta';
+    const label=s.outbreak?'Usina Cinza':walkSurface(me.x,me.z,me.y)>.18?CATWALK.name:interiorAt(me)?.name||sector?.name||'Maré Alta';
     if(m.heading.textContent!==label)m.heading.textContent=label;
     const now=performance.now();
     if(m.panel.hidden||!m.ctx||now-m.last<100)return;
-    m.last=now;const g=m.ctx,x=v=>(v+BOUNDS.x)*3,z=v=>(v+BOUNDS.z)*3;
+    m.last=now;const g=m.ctx,x=v=>s.outbreak?102+v*4.8:(v+BOUNDS.x)*3,z=v=>s.outbreak?228+v*4.8:(v+BOUNDS.z)*3;
     g.clearRect(0,0,204,300);g.drawImage(m.base,0,0);
+    if(s.outbreak){
+      for(const enemy of s.outbreak.enemies)if(distance(me,enemy)<14){
+        g.fillStyle=enemy.wind?'#fff2a9':'#ff5949';
+        g.beginPath();g.arc(x(enemy.x),z(enemy.z),3.6,0,Math.PI*2);g.fill();
+      }
+    }
     if(!s.gate?.open){g.fillStyle='#f0b878';g.fillRect(x(GATE.x-GATE.w/2),z(GATE.z-GATE.d/2),GATE.w*3,GATE.d*3);}
     if(s.mode==='ruptura'&&!s.range){
       g.textAlign='center';g.textBaseline='middle';g.font='bold 12px sans-serif';
@@ -882,8 +912,8 @@ export class Game {
       }
     }
     if(s.objective&&Number.isFinite(s.objective.x)&&Number.isFinite(s.objective.z)){
-      g.strokeStyle=s.phase==='armed'?'#ff997c':'#ffe49b';g.lineWidth=2;g.beginPath();
-      g.arc(x(s.objective.x),z(s.objective.z),Math.max(5,(s.objective.radius||2)*3),0,Math.PI*2);g.stroke();}
+      g.strokeStyle=s.outbreak?(s.phase==='armed'?'#b9ff62':'#ff9861'):s.phase==='armed'?'#ff997c':'#ffe49b';g.lineWidth=2;g.beginPath();
+      g.arc(x(s.objective.x),z(s.objective.z),Math.max(5,(s.objective.radius||2)*(s.outbreak?4.8:3)),0,Math.PI*2);g.stroke();}
     for(const e of s.effects||[])if(e.kind==='ping'&&e.team===me.team){
       g.strokeStyle='#83e4ff';g.lineWidth=1.5;g.save();g.translate(x(e.x),z(e.z));g.rotate(Math.PI/4);g.strokeRect(-3.5,-3.5,7,7);g.restore();}
     // No rival positions or hidden objective coordinates are drawn.
@@ -900,7 +930,7 @@ export class Game {
     const mode=s.mode || 'ruptura', rupture=mode==='ruptura';
     const phase=s.phase;
     if(this.ui.game.dataset.phase!==phase)this.ui.game.dataset.phase=phase;
-    const imminent=rupture && phase==='armed' && s.timeLeft<=CORE_BLAST.warning;
+    const imminent=(rupture||s.outbreak) && phase==='armed' && s.timeLeft<=CORE_BLAST.warning;
     const teamCard=(team,label,side)=>{
       const members=s.players.filter(p=>p.team===team);
       const alive=members.filter(p=>p.alive && p.connected!==false).length;
@@ -908,22 +938,26 @@ export class Game {
       return '<div class="team-score '+side+'"><div><span>'+label+'</span><span class="team-life" aria-label="'+
         alive+' de '+members.length+' vivos">'+pips+'</span></div><b>'+s.score[team]+'</b></div>';
     };
-    const timerLabel={prep:'PREPARAÇÃO',live:rupture?(attack?'ATAQUE':'DEFESA'):'EM DISPUTA',
+    const timerLabel=s.outbreak?(phase==='armed'?'EXPLOSÃO':phase==='live'?'INSTALAÇÃO':'FIM'):{prep:'PREPARAÇÃO',live:rupture?(attack?'ATAQUE':'DEFESA'):'EM DISPUTA',
       armed:'NÚCLEO '+(s.core?.site||''),roundEnd:'FIM DA RODADA',finished:'ENCERRADA'}[phase]||'INICIANDO';
     const clockClass=imminent?' danger':phase==='armed'?' armed':'';
     const timerBar=phase==='armed'?'<i class="timer-bar" aria-hidden="true" style="--fill:'+
-      Math.ceil(clamp(s.timeLeft/CORE_BLAST.fuse,0,1)*100)+'%"></i>':'';
+      Math.ceil(clamp(s.timeLeft/(s.outbreak?.fuse||CORE_BLAST.fuse),0,1)*100)+'%"></i>':'';
     const range=s.range;
     const accuracy=(hits,shots)=>shots?Math.round(100*hits/shots)+'%':'—';
     if(range)this.write('score','<div class="team-score allies"><span>ACERTOS</span><b>'+me.hits+'</b></div>'+
       '<div class="match-clock"><span>PRECISÃO</span><strong>'+accuracy(me.hits,me.shots)+'</strong></div>'+
       '<div class="team-score rivals"><span>DISPAROS</span><b>'+me.shots+'</b></div>');
+    else if(s.outbreak)this.write('score','<div class="team-score allies"><span>ABATES</span><b>'+me.kills+'</b></div>'+
+      '<div class="match-clock'+clockClass+'"><span>'+timerLabel+'</span><strong>'+(phase==='roundEnd'?'—':clock(s.timeLeft))+'</strong>'+timerBar+'</div>'+
+      '<div class="team-score rivals"><span>HORDA</span><b>'+s.outbreak.enemies.length+'</b></div>');
     else this.write('score',teamCard(me.team,'ALIADOS','allies')+'<div class="match-clock'+clockClass+'"><span>'+
       escape(timerLabel)+'</span><strong>'+clock(s.timeLeft)+'</strong>'+timerBar+'</div>'+teamCard(enemy,'RIVAIS','rivals'));
     const teamSize=s.teamSize || s.players.filter(p=>p.team===me.team).length;
     const matchInfo=rupture?'RODADA '+s.round+'/6':mode==='controle'?'120 PONTOS':mode==='matamata'?'30 ELIMINAÇÕES':'3 ENTREGAS';
     const sector=mapSector(me);
-    if(range)this.write('status','<span>CAMPO DE TIRO</span><span>'+me.crits+' críticos</span>');
+    if(s.outbreak)this.write('status','<span>CONTÁGIO</span><span>USINA CINZA</span><span>SOLO</span>');
+    else if(range)this.write('status','<span>CAMPO DE TIRO</span><span>'+me.crits+' críticos</span>');
     else {
       const net=this.net,lag=net?.unstable?'Reconectando':Number.isFinite(net?.ping)?net.ping+' ms'+
         (Number.isFinite(net.loss)?' · '+net.loss+'% de perda':''):'';
@@ -945,7 +979,7 @@ export class Game {
     const low=hp/hero.hp<.35?' low':'';
     this.write('vitals','<div class="vitals-box'+low+'" style="--hero:'+color+'">'+
       (p.id!==me.id?'<span class="observing" title="'+escape(p.name)+'">OBSERVANDO · '+escape(p.name)+'</span>':'')+
-      '<div class="vitals-meta"><b>'+hero.name.toUpperCase()+'</b><span class="credit-label">'+(me.credits??0)+' CR</span></div>'+
+      '<div class="vitals-meta"><b>'+hero.name.toUpperCase()+'</b><span class="credit-label">'+(s.outbreak?'SOLO':(me.credits??0)+' CR')+'</span></div>'+
       '<div class="vitals-value"><strong>'+hp+'</strong><span>/ '+hero.hp+' PV</span></div>'+
       '<div class="pips" aria-hidden="true">'+bar+'</div></div>');
     const skill=(i,label)=>{
@@ -955,7 +989,7 @@ export class Game {
         '%;--hero:'+color+'"><div><kbd>'+key('skill'+i)+'</kbd><b>'+(left>0?Math.ceil(left)+'s':'PRONTA')+
         '</b></div><span>'+escape(label)+'</span></div>';
     };
-    this.write('skills',range?'':skill(1,hero.skills[0])+skill(2,hero.skills[1]));
+    this.write('skills',range?'':skill(1,s.outbreak&&p.hero==='iris'?'Autocura':hero.skills[0])+skill(2,hero.skills[1]));
     const reloading=p.reloadLeft>0, ammo=Number(p.ammo)||0;
     const ammoState=reloading?' reloading':!ammo?' empty':ammo<=Math.ceil(weapon.ammo*.25)?' low':'';
     const ammoFill=Math.round((reloading?1-clamp(p.reloadLeft/weapon.reload,0,1):clamp(ammo/weapon.ammo,0,1))*20)*5;
@@ -974,14 +1008,24 @@ export class Game {
     const site=SITES.find(site=>distance(site,me)<=2);
     const detonated=phase==='roundEnd' && !!s.detonation;
     const showResult=detonated && blastAge(s)>=.88;
-    const alert=imminent?'DETONAÇÃO IMINENTE':showResult?'NÚCLEO DETONADO':'';
+    const alert=imminent?'DETONAÇÃO IMINENTE':showResult?(s.outbreak?'USINA DESTRUÍDA':'NÚCLEO DETONADO'):'';
     this.ui.coreAlert.hidden=!alert;
     this.write('coreAlert',alert);
     let interaction='',brief='';
     const held=this.keys.has(this.bindings.interact);
-    const value=interactionProgress(s,me,held);
+    const value=s.outbreak?(phase==='live'&&s.outbreak.plant>0?s.outbreak.plant/3:null):interactionProgress(s,me,held);
     const progress=value===null?null:Math.round(value*100);
-    if(range){
+    if(s.outbreak){
+      if(!s.objective)interaction=escape(s.reason);
+      else if(phase==='armed'){
+        interaction='<strong>FUJA ATÉ A EXTRAÇÃO</strong> · '+bearing(me,s.objective,this.yaw);
+        brief='Entre no círculo verde antes da explosão';
+      }else{
+        const near=distance(me,s.objective)<=s.objective.radius;
+        interaction=near?'Segure '+use+' por 3 s para plantar a bomba':'<strong>VÁ AO FORNO 03</strong> · '+bearing(me,s.objective,this.yaw);
+        brief=near?'Fique no círculo, sem atirar nem recarregar':'Elimine os zumbis e plante a bomba no círculo laranja';
+      }
+    }else if(range){
       const stats=range.byWeapon[me.weaponId];
       interaction='<kbd>B</kbd> Trocar ou reabastecer arma · <kbd>'+key('inspect')+'</kbd> Inspecionar';
       brief=stats?escape(weapon.name)+' · '+stats.hits+'/'+stats.shots+' · '+accuracy(stats.hits,stats.shots):'Acerte os alvos móveis';
@@ -1053,7 +1097,7 @@ export class Game {
       else brief+=(brief?' · ':'')+reloadHint;
     }
     const intro=performance.now()-this.beginAt<18000 && s.round===1;
-    if (intro && me.alive && !['finished','roundEnd'].includes(phase)) {
+    if (intro && !s.outbreak && me.alive && !['finished','roundEnd'].includes(phase)) {
       const movement=['forward','left','back','right'].map(key).join('');
       const aim=this.locked?'Mouse para mirar':'Clique para mirar · Arraste ou use as setas';
       brief+=(brief?'<br>':'')+movement+' move · '+aim+' · '+key('aim')+' mira de precisão · Esc menu';

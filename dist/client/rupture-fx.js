@@ -84,7 +84,7 @@ export class BlastParticles {
   }
   sample(state, viewer, quality) {
     this.count = 0;
-    if (state.mode !== 'ruptura') return;
+    if (state.mode !== 'ruptura'&&!state.outbreak) return;
     const armed = state.phase === 'armed';
     const origin = armed ? state.core : state.detonation;
     const age = blastAge(state);
@@ -141,6 +141,9 @@ export class BlastParticles {
           y = .59 + Math.max(.02, lift * t - 6 * t * t);
           size = .074 + .055 * variation;
           alpha = clamp(1 - t / (1.18 + variation * 1.2)) * (.63 + .37 * Math.cos(t * 21 + i));
+        }
+        if(state.outbreak){
+          radius*=3.4;y*=2.7;size*=3.4;
         }
         if (alpha > .008) this.put(origin.x + Math.cos(angle) * radius, y,
           origin.z + Math.sin(angle) * radius, size, alpha, kind === 4 && i % 4 === 0 ? 6 : kind, i);
@@ -249,7 +252,7 @@ export class WebGLBlast {
     if (this.sprites.visible) center.needsUpdate = ink.needsUpdate = appearance.needsUpdate = true;
 
     const age = blastAge(state), event = state.detonation;
-    const armed = state.mode === 'ruptura' && state.phase === 'armed';
+    const armed = (state.mode === 'ruptura'||state.outbreak) && state.phase === 'armed';
     const origin = armed ? state.core : event;
     const nearby = origin && Math.hypot(local.x - origin.x, local.z - origin.z) < 85;
     this.surface.visible = !!nearby && age < CORE_BLAST.aftermath;

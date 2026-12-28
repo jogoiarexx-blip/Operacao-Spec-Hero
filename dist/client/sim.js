@@ -1,3 +1,4 @@
+import { MILL, initOutbreak, updateOutbreak, outbreakGoal, wound } from './outbreak.js?v=cp12';
 import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, DEATHMATCH, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, RANGE_TARGET_BODY, RANGE_TARGET_HEAD, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CATWALK_NAV, STAIR_REACH, STEP_HEIGHT, walkSurface, isAirborne, itemDistance, mapSector } from './world.js?v=cp09';
 
 // Difficulty applies symmetrically to both teams in solo training.
@@ -238,6 +239,12 @@ export function createMatch(roster, { training = false, mode = 'ruptura', teamSi
   return s;
 }
 
+export function createOutbreak(operator,difficulty){
+  const s=createMatch([{...operator,team:0}],{botDifficulty:difficulty});
+  initOutbreak(s);
+  return s;
+}
+
 export function createRange(operator){
   const state=createMatch([{...operator,team:0}],{});
   const [player]=state.players;
@@ -259,7 +266,7 @@ function effect(s, kind, p, ttl, extra = {}) {
   return e;
 }
 function obstacles(s) {
-  const map=s.gate.open?BLOCKS:CLOSED_MAP;
+  const map=s.outbreak?MILL:s.gate.open?BLOCKS:CLOSED_MAP;
   let solids=map;
   for(const e of s.effects){
     if(e.kind!=='shield'||e.hp<=0)continue;
@@ -489,12 +496,13 @@ function ability(s, p, which, input) {
   if (p[cd] > 0) return;
   const dir = direction(p.yaw), solids = obstacles(s);
   if (p.hero === 'nexo' && which === 1) {
-    const targets=s.players.filter(a=>a.team!==p.team && a.alive && a.connected &&
+    const targets=(s.outbreak?.enemies||s.players).filter(a=>a.team!==p.team && a.alive && a.connected!==false &&
       distance(p,a)<=14 && visible(p,a,solids));
     if(!targets.length)return;
     for(const a of targets){
       effect(s,'ping',p,3,{x:a.x,y:a.y+.35,z:a.z});
-      recordSupport(a,p.id,'scan',3);
+      if(a.zombie)a.markedUntil=s.tick+180;
+      else recordSupport(a,p.id,'scan',3);
     }
   } else if (p.hero === 'duna' && which === 1) {
     const x = p.x + dir.x * 1.6, z = p.z + dir.z * 1.6;
@@ -519,7 +527,7 @@ function ability(s, p, which, input) {
     effect(s,'hologram',p,3,{x:valid?x:p.x,y:valid?y:walkSurface(p.x,p.z,p.y),
       z:valid?z:p.z,hp:55,yaw:p.yaw});
   } else if (which === 1) {
-    const ally = s.players.filter(a => a !== p && a.alive && a.team === p.team && distance(p, a) <= 13 &&
+    const ally = s.outbreak?(p.hp<HEROES[p.hero].hp?p:null):s.players.filter(a => a !== p && a.alive && a.team === p.team && distance(p, a) <= 13 &&
       visible(p, a, solids)).sort((a,b) => a.hp / HEROES[a.hero].hp - b.hp / HEROES[b.hero].hp)[0];
     if (!ally) return;
     effect(s, 'heal', p, 3, { target: ally.id });
@@ -577,7 +585,7 @@ function move(s, p, i, dt) {
   p.landingLeft=down(p.landingLeft,dt);
   const solids=obstacles(s);
   if(p.vault){advanceVault(p,solids,dt,s);return;}
-  if(!p.bot&&i.jump===true&&!p.pressed.jump&&grounded&&p.y<=EPS&&!p.slideLeft&&!i.crouch&&!i.interact&&!i.fire&&!i.aim&&!p.reloadLeft&&!p.burst&&startVault(p,solids,mx,mz)){advanceVault(p,solids,dt,s);return;}
+  if(!s.outbreak&&!p.bot&&i.jump===true&&!p.pressed.jump&&grounded&&p.y<=EPS&&!p.slideLeft&&!i.crouch&&!i.interact&&!i.fire&&!i.aim&&!p.reloadLeft&&!p.burst&&startVault(p,solids,mx,mz)){advanceVault(p,solids,dt,s);return;}
   if(i.crouch===true&&!p.pressed.crouch&&grounded&&p.sprintBlend>.7&&mz>.15&&p.stamina>=22&&!p.slideCooldown&&!p.slideLeft&&!i.fire&&!i.aim&&!i.interact&&!i.reload&&!p.reloadLeft&&!p.burst){
     const length=Math.hypot(mx,mz);
     p.slideX=(Math.cos(p.yaw)*mx-Math.sin(p.yaw)*mz)/length;
@@ -645,7 +653,7 @@ function shotImpact(target,x,y,z){
 }
 function shoot(s, p, eye, yaw, pitch, damages, extra = {}) {
   const cfg = extra.echo ? WEAPONS.carbine : weaponOf(p), solids = obstacles(s);
-  const targets = [...s.players.filter(a => a.alive && a.team !== p.team),
+  const targets = [...s.players.filter(a => a.alive && a.team !== p.team),...(s.outbreak?.enemies||[]),
     ...s.effects.filter(e => e.kind === 'hologram' && e.team !== p.team),...(s.range?.targets||[])];
   const scatter=extra.echo?0:combatSpread(p);
   // Reproducible spread per shot; never trust a client-provided hit or random value.
@@ -733,7 +741,7 @@ function echo(s, damages, dt) {
     e.echoLeft = down(e.echoLeft || 0, dt);
     if (e.echoLeft) continue;
     const eye = { x: e.x, y: EYE, z: e.z };
-    const foe = s.players.filter(a => a.alive && a.team !== e.team && distance(e, a) < 40 &&
+    const foe = (s.outbreak?.enemies||s.players).filter(a => a.alive && a.team !== e.team && distance(e, a) < 40 &&
       visible({ x: e.x, y: 0, z: e.z }, a, obstacles(s))).sort((a, b) => distance(e, a) - distance(e, b))[0];
     const yaw = foe ? toward(e, foe) : e.yaw || 0;
     const pitch = foe ? Math.atan2((foe.y || 0) + 1.15*stanceScale(foe) - EYE, Math.max(.01, distance(e, foe))) : 0;
@@ -764,6 +772,7 @@ function applyDamage(s, damages) {
   const killedBy = new Map();
   for (const { target, from, amount, crit, origin=from, weaponId=from.weaponId } of damages) {
     if (target.hp <= 0) continue;
+    if(target.zombie){wound(s,from,target,amount,crit);continue;}
     if (target.alive) {
       const dealt = Math.min(target.hp, amount);
       gainCharge(from, dealt);
@@ -1566,6 +1575,10 @@ export function step(s, inputs = {}, dt = 1 / 60) {
   for (const e of s.effects) e.ttl = down(e.ttl, dt);
   s.effects = s.effects.filter(e => e.ttl > 0);
   if (s.phase === 'roundEnd') {
+    if(s.outbreak){
+      if(!s.timeLeft||(s.detonation&&s.timeLeft<=CORE_BLAST.aftermath-3.4))s.phase='finished';
+      return;
+    }
     if (s.detonation) advanceBlast(s, dt);
     if (!s.timeLeft) nextRound(s);
     return;
@@ -1685,6 +1698,7 @@ export function step(s, inputs = {}, dt = 1 / 60) {
   }
   s.effects = s.effects.filter(e => e.ttl > 0);
   if(s.range)return;
+  if(s.outbreak)return updateOutbreak(s,commands.get(s.players[0])||{},dt,obstacles(s),visible);
   if (s.mode === 'ruptura') {
     advanceGate(s,order,commands,dt);
     resolveObjective(s,order,commands,objectiveDt);
@@ -1727,6 +1741,10 @@ export function publicState(s,team) {
     }
   } else if (!hidden && s.core && !detonation) {
     result.objective = { x: s.core.x, z: s.core.z, radius: 2, label: s.core.site ? 'Núcleo ativo' : 'Núcleo' };
+  }
+  if(s.outbreak){
+    result.objective=active(s)?{...outbreakGoal(s)}:null;
+    result.outbreak={...s.outbreak,enemies:s.outbreak.enemies.map(z=>({...z}))};
   }
   return result;
 }

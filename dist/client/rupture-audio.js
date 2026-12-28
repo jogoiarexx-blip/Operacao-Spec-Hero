@@ -1,5 +1,5 @@
 import { CORE_BLAST } from './world.js?v=cp09';
-import { blastAge, corePulse } from './rupture-fx.js?v=rupture01';
+import { blastAge, corePulse } from './rupture-fx.js?v=cp12';
 
 export class RuptureAudio {
   constructor(ctx) {

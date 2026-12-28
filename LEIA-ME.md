@@ -2,6 +2,23 @@
 
 Hero shooter em primeira pessoa para navegador desktop. Na Estação Maré Alta, Duna abre caminho com cobertura, Risco usa mobilidade e engano e Íris mantém o esquadrão de pé. Escolha o formato **3×3** ou **2×2**.
 
+## Contágio · Zumbis
+
+No menu, defina a dificuldade do treino e clique em **Contágio · Zumbis**. A missão é solo e usa um mapa próprio, a Usina Cinza. Escolha qualquer operador. Você leva o fuzil Sentinela AR e uma pistola de reserva.
+
+1. Siga o marcador laranja até o Forno 03 em até dois minutos. O radar indica os infectados a menos de 14 metros.
+2. Limpe a área e segure **E** por três segundos no círculo. Permaneça no chão, sem atirar, recarregar ou usar habilidades. Se interromper, a instalação recomeça.
+3. Volte ao sul e entre no círculo verde do abrigo. Ao chegar, você fica protegido e o jogo mostra a destruição da usina. Se o tempo acabar fora do abrigo, você perde.
+
+| Dificuldade | Tempo de fuga | Limite de zumbis vivos |
+| --- | ---: | ---: |
+| Fácil | 34 s | 10 |
+| Normal | 26 s | 15 |
+| Difícil | 22 s | 19 |
+| Especialista | 18 s | 23 |
+
+Corredores são rápidos. Colossos resistem a mais tiros e batem mais forte. Um acerto crítico interrompe o ataque. Duna bloqueia a passagem com escudos, Risco distrai os infectados com o holograma, Nexo marca alvos visíveis e Íris pode se curar. Você tem uma vida por tentativa.
+
 ## Precisão e assistências
 
 Depois de correr ou saltar, espere as duas marcas abaixo da mira se fecharem. Usar a mira ou se agachar acelera a recuperação no chão. Agachado e imóvel, você também controla melhor o recuo. Experimente rajadas curtas no campo de tiro.
