@@ -1,5 +1,5 @@
-import { Game, MODE_NAMES, RETICLES, RETICLE_COLORS, hudOptions } from './game.js?v=cp09';
-import { botDifficultyOf } from './sim.js?v=cp09';
+import { Game, MODE_NAMES, RETICLES, RETICLE_COLORS, hudOptions } from './game.js?v=cp10';
+import { botDifficultyOf } from './sim.js?v=cp10';
 import { makeOperatorPreviewActor } from './arena.js?v=cp09';
 import { IRIS_MOTIONS, OPERATOR_MOTIONS, OPERATOR_GESTURES, mountOperatorPreview } from './iris-model.js?v=cp09';
 let closeOperatorPreview=null;

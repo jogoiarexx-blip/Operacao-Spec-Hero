@@ -4,7 +4,7 @@ import { blastAge, blastFeedback } from './rupture-fx.js?v=cp09';
 import { Arena } from './arena.js?v=cp09';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
 import { weaponArt, WEAPON_MOTION } from './weapon-art.js?v=cp09';
-import { createMatch, createRange, step, predictWalk, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=cp09';
+import { createMatch, createRange, step, predictWalk, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=cp10';
 import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread, BOUNDS, BLOCKS, GATE, MAP_SECTORS, mapSector, tacticalMapPlayers, INTERIORS, interiorAt, CATWALK, STAIR_REACH, walkSurface, itemDistance } from './world.js?v=cp09';
 
 const STEP = 1 / 60;
@@ -722,6 +722,10 @@ export class Game {
           const victim=s.players.find(a=>a.id===k.victim);
           this.tone('kill',.08); this.marker('kill');
           this.announce((k.crit?'CRÍTICO · ':'')+'ELIMINOU '+escape(victim?.name||'rival').toUpperCase(),'kill');
+        } else if (k.assists?.some(a=>a.id===p.id)) {
+          const assist=k.assists.find(a=>a.id===p.id);
+          const reason={scan:'VARREDURA',heal:'CURA',shield:'COBERTURA',hologram:'ENGANO',damage:'DANO'};
+          this.announce('ASSISTÊNCIA · '+(reason[assist.kind]||'EQUIPE'),'ready');
         } else if (k.victim===p.id) {
           const killer=s.players.find(a=>a.id===k.killer);
           this.announce(k.cause==='core'?'ELIMINADO PELA DETONAÇÃO':'ELIMINADO POR '+escape(killer?.name||'rival').toUpperCase(),'dead');
@@ -1070,7 +1074,16 @@ export class Game {
       meter.innerHTML='<span>'+({normal:'ENERGIA',sprint:'CORRIDA',quiet:'SILENCIOSO',crouch:'AGACHADO',slide:'DESLIZANDO',vault:'TRANSPONDO'}[motion]||'ENERGIA')+'</span><i style="--energy:'+stamina+'%"></i><b>'+stamina+'%</b>';
     }
     meter.hidden=!me.alive||phase==='prep'||phase==='roundEnd'||phase==='finished'||(stamina===100&&motion==='normal');
-    const gap=Math.round(18+Math.min(.12,combatSpread(me))*320);
+    const spread=combatSpread(me);
+    const gap=Math.round(18+Math.min(.12,spread)*320);
+    // Short bars converge under the reticle even with a fixed ADS dot.
+    const drift=Math.min(24,Math.ceil(spread*520+(me.recoilPitch||0)*100));
+    const offset=me.alive&&!me.reloadLeft&&(phase==='live'||phase==='armed')?drift:0;
+    if(this.hud.get('drift')!==offset){
+      this.hud.set('drift',offset);
+      this.ui.cross.classList.toggle('recovering',offset>0);
+      this.ui.cross.style.setProperty('--drift',offset+'px');
+    }
     if(this.hud.get('crossGap')!==gap){this.hud.set('crossGap',gap);this.ui.cross.style.setProperty('--combat-cross',gap+'px');}
     this.ui.cross.hidden=!me.alive || phase==='roundEnd' || phase==='finished';
     this.ui.ult.hidden=!!range||phase==='roundEnd' || phase==='finished';

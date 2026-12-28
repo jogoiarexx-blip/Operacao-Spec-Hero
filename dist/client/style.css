@@ -558,3 +558,12 @@ body.command-lobby{background:#0d121a}
   #game .team-score span{letter-spacing:0}
   #game .team-life{gap:2px}
 }
+
+/* Indicador de recuperação da precisão */
+#game .game-ui #cross.recovering::after{
+  content:"";position:absolute;left:50%;top:calc(50% + 26px);
+  width:5px;height:2px;margin-left:-2.5px;pointer-events:none;
+  color:var(--reticle-color,#fff);
+  box-shadow:calc(-4px - var(--drift)) 0 currentColor,calc(4px + var(--drift)) 0 currentColor;
+  filter:drop-shadow(0 1px 1px #111);
+}

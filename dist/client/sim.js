@@ -107,7 +107,7 @@ function livingHero(s, p, hero) {
   Object.assign(p, { hero, hp: HEROES[hero].hp, ammo: weaponOf(p).ammo, cd1: 0, cd2: 0,
     slot:1,sidearmAmmo:WEAPONS.service.ammo,holsteredWeapon:null,holsteredAmmo:0,aim: false, recoilPitch:0, combatMove:0, crouchAmount:0, sprintBlend:0, stamina:100, stair:0, sprintLock:false, moveMode:'normal', slideLeft:0, slideCooldown:0, slideX:0, slideZ:0, landingLeft:0, landTick:-1000, footTick:-1000, footDistance:0, footKind:'walk', vault:null, vaultLeft:0, reloadLeft: 0, fireLeft: 0, burst: 0, vy: 0, alive: p.connected, y: 0, pitch: 0,
     yaw: p.team === s.attackTeam ? 0 : Math.PI, pressed: {}, pingLeft: 0,
-    contributors: {}, shotTick: -1000, equipTick:-1000, inspectTick:-1000, coverHitTick:-1000, hitTick: -1000, critTick: -1000, damageTick: -1000, damageDirection:null, route: null, respawnLeft: 0 });
+    support: new Map(), contributors: {}, shotTick: -1000, equipTick:-1000, inspectTick:-1000, coverHitTick:-1000, hitTick: -1000, critTick: -1000, damageTick: -1000, damageDirection:null, route: null, respawnLeft: 0 });
 }
 function spawn(s, p) {
   const side = p.team === s.attackTeam ? 0 : 1;
@@ -492,7 +492,10 @@ function ability(s, p, which, input) {
     const targets=s.players.filter(a=>a.team!==p.team && a.alive && a.connected &&
       distance(p,a)<=14 && visible(p,a,solids));
     if(!targets.length)return;
-    for(const a of targets)effect(s,'ping',p,3,{x:a.x,y:a.y+.35,z:a.z});
+    for(const a of targets){
+      effect(s,'ping',p,3,{x:a.x,y:a.y+.35,z:a.z});
+      recordSupport(a,p.id,'scan',3);
+    }
   } else if (p.hero === 'duna' && which === 1) {
     const x = p.x + dir.x * 1.6, z = p.z + dir.z * 1.6;
     const horizontal = Math.abs(dir.z) >= Math.abs(dir.x);
@@ -717,7 +720,8 @@ function fire(s, p, damages) {
     stats.shots++;
     stats.hits+=p.hits-before;
   }
-  p.recoilPitch=Math.min(c.cap,p.recoilPitch+c.recoil*(p.aim?.72:1));
+  const braced=p.crouchAmount>.9&&!isAirborne(p)&&p.combatMove<.05;
+  p.recoilPitch=Math.min(c.cap,p.recoilPitch+c.recoil*(p.aim?.72:1)*(braced?.85:1));
   p.ammo--; p.shots++; p.shotTick = s.tick;
 }
 function echo(s, damages, dt) {
@@ -739,6 +743,23 @@ function echo(s, damages, dt) {
   }
 }
 
+// Store help on the affected life only. No live tracking data goes to clients.
+function recordSupport(player,owner,kind,seconds){
+  if(player.id!==owner)player.support.set(owner,{kind,left:seconds});
+}
+function resolveAssists(s,victim,killer){
+  const assists=[];
+  for(const a of s.players){
+    if(a===killer||a.team!==killer.team||!a.connected)continue;
+    const help=victim.support.get(a.id)||killer.support.get(a.id);
+    if(!help&&s.tick-(victim.contributors[a.id]??-Infinity)>600)continue;
+    a.assists++;
+    if(help&&!a.ultimateUsed)a.charge=Math.min(100,a.charge+5);
+    assists.push({id:a.id,kind:help?.kind||'damage'});
+  }
+  return assists;
+}
+
 function applyDamage(s, damages) {
   const killedBy = new Map();
   for (const { target, from, amount, crit, origin=from, weaponId=from.weaponId } of damages) {
@@ -747,6 +768,10 @@ function applyDamage(s, damages) {
       const dealt = Math.min(target.hp, amount);
       gainCharge(from, dealt);
       from.dealt += dealt;
+    }
+    // An enemy who spent a shot on cover or a decoy is vulnerable to a teammate's follow-up.
+    if(target.team!==from.team&&(target.kind==='shield'||target.kind==='hologram')){
+      recordSupport(from,target.owner,target.kind,2);
     }
     target.hp = Math.max(0, target.hp - amount);
     if (target.alive) {
@@ -760,10 +785,8 @@ function applyDamage(s, damages) {
     p.alive = false; p.deaths++; killer.kills++; award(killer,ECONOMY.kill);
     if(s.mode==='ruptura'){dropWeapon(s,p);resetLoadout(p);}
     if(s.mode==='matamata')s.score[killer.team]=Math.min(MODE_LIMITS.matamata,s.score[killer.team]+1);
-    s.feed = [...s.feed.slice(-5), { id: ++s.feedSeq, tick: s.tick, killer: killer.id, victim: p.id, crit, weaponId }];
-    for (const a of s.players) {
-      if (a !== killer && a.team !== p.team && s.tick - (p.contributors[a.id] ?? -Infinity) <= 600) a.assists++;
-    }
+    const assists=resolveAssists(s,p,killer);
+    s.feed = [...s.feed.slice(-5), { id: ++s.feedSeq, tick: s.tick, killer: killer.id, victim: p.id, crit, weaponId, assists }];
     drop(s, p);
     if(s.mode!=='ruptura')p.respawnLeft=s.mode==='matamata'?DEATHMATCH.respawn:5;
     if (s.interact?.id === p.id) s.interact = null;
@@ -1561,6 +1584,12 @@ export function step(s, inputs = {}, dt = 1 / 60) {
   const rank = new Map(Object.keys(inputs).map((k, i) => [k,i]));
   const order = [...s.players].sort((a,b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity) ||
     String(a.id).localeCompare(String(b.id)));
+  for(const p of order){
+    for(const [id,help] of p.support){
+      help.left=down(help.left,dt);
+      if(!help.left)p.support.delete(id);
+    }
+  }
   for (const p of order) {
     if (!p.alive && p.connected && p.respawnLeft > 0) {
       if(p.bot&&s.mode!=='ruptura')botPurchase(s,p);
@@ -1591,8 +1620,6 @@ export function step(s, inputs = {}, dt = 1 / 60) {
     p.stair=stair||p.stair*Math.max(0,1-dt*8);
     if(p.moveMode==='vault'){i={...i,fire:false,aim:false,interact:false,skill1:false,skill2:false,ultimate:false,reload:false,ping:false};commands.set(p,i);}
     recordFootstep(s,p,oldX,oldZ);
-    p.combatMove=clamp(Math.hypot(p.x-oldX,p.z-oldZ)/Math.max(.001,5.5*dt),0,1);
-    p.recoilPitch=Math.max(0,(p.recoilPitch||0)-combatOf(p).settle*dt);
     if (i.skill1 && !p.pressed.skill1) ability(s,p,1,i);
     if (i.skill2 && !p.pressed.skill2) ability(s,p,2,i);
     if(i.ultimate&&!p.pressed.ultimate){
@@ -1603,6 +1630,14 @@ export function step(s, inputs = {}, dt = 1 / 60) {
     if (i.reload && !p.slideLeft && !p.reloadLeft && !p.burst && p.ammo < weaponOf(p).ammo)
       p.reloadLeft = weaponOf(p).reload;
     p.aim=!p.reloadLeft && !p.slideLeft && p.sprintBlend<=.25 && i.aim===true;
+    // Include dashes and landings. Braking affects accuracy only, never movement or prediction.
+    const speed=clamp(Math.hypot(p.x-oldX,p.z-oldZ)/Math.max(.001,MOVEMENT.walk*dt),0,1);
+    const stable=!isAirborne(p)&&!p.landingLeft;
+    const brace=stable&&p.crouchAmount>.9;
+    const recovery=brace?12:p.aim&&stable?10:7;
+    p.combatMove=Math.max(speed,down(p.combatMove,recovery*dt),p.landingLeft>0?.45:0);
+    const settle=combatOf(p).settle*(brace?1.25:1);
+    p.recoilPitch=down(p.recoilPitch,settle*dt);
     const canInspect=p.moveMode==='normal'&&!isAirborne(p)&&!p.fireLeft&&!p.burst&&!p.aim&&!p.reloadLeft&&
       !i.fire&&!i.interact&&!i.skill1&&!i.skill2&&!i.ultimate;
     if(!canInspect)p.inspectTick=-1000;
@@ -1629,6 +1664,7 @@ export function step(s, inputs = {}, dt = 1 / 60) {
   const mend = (p, a, amount) => {
     const healed = Math.min(HEROES[a.hero].hp - a.hp, amount);
     if (healed <= 0) return;
+    recordSupport(a,p.id,'heal',3);
     a.hp += healed; p.healed += healed; gainCharge(p, healed);
   };
   for (const e of s.effects.filter(e => e.kind === 'heal')) {
@@ -1671,7 +1707,7 @@ export function publicState(s,team) {
     core: hidden ? { x:null, z:null, carrier:null, site:null } : s.core && { ...s.core },
     interact: s.interact && !(hidden && s.interact.kind === 'plant') ? { ...s.interact } : null,
     effects:s.effects.filter(e => e.kind !== 'ping' || e.team === team).map(e => ({ ...e })),
-    players:s.players.map(({ route, pressed, contributors, burst, fireLeft, pingLeft, vy, slideX,slideZ,slideCooldown,footDistance,sprintLock,vault, damageDirection, ...p }) => ({...p,...(p.team===team&&{damageDirection})})) };
+    players:s.players.map(({ route, pressed, support, contributors, burst, fireLeft, pingLeft, vy, slideX,slideZ,slideCooldown,footDistance,sprintLock,vault, damageDirection, ...p }) => ({...p,...(p.team===team&&{damageDirection})})) };
   if (control) {
     const zone = CONTROL_ZONES[control.index];
     const owner = control.occupancy;
