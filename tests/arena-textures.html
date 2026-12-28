@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Maré Alta | Teste de texturas</title>
+<canvas style="width:640px;height:360px"></canvas>
+<pre id="report">Testando…</pre>
+<script src="../dist/client/vendor/three.min.js"></script>
+<script type="module">
+import { Arena } from '../dist/client/arena.js';
+const canvas=document.querySelector('canvas'), report=document.querySelector('#report');
+function check(ok,msg){if(!ok)throw Error(msg);}
+function resources(arena){
+  const maps=new Set(), signs=new Set();
+  let normal;
+  arena.scene.traverse(({material:m})=>{
+    if(m?.map)maps.add(m.map);
+    if(m?.normalMap)normal=m.normalMap;
+    if(m?.map?.name==='Maré Alta / placas')signs.add(m);
+  });
+  check(signs.size===1,'As placas devem compartilhar um material');
+  check(maps.size<=7,'Orçamento excedido para mapas de cor do cenário');
+  return [...maps,normal,arena.detail.tile.value];
+}
+try{
+  const arena=new Arena(canvas,{quality:'baixo'});
+  check(!arena.software,'O teste exige WebGL');
+  const textures=resources(arena), rows=[];
+  arena.camera.position.set(0,1.6,36);
+  arena.camera.rotation.x=-.07;
+  for(const quality of ['baixo','medio','alto','ultra','baixo','alto','baixo']){
+    arena.setQuality(quality);arena.resize();
+    const gl=arena.renderer;
+    if(arena.post){
+      arena.post.setSize(640,360);
+      gl.setRenderTarget(arena.post.scene);
+    }
+    gl.clear();gl.render(arena.scene,arena.camera);
+    const calls=gl.info.render.calls;
+    arena.post?.finish();
+    if(quality==='baixo')check(!arena.post&&!arena.sun.shadow.map,'Sombras ou pós-processamento retidos no Baixo');
+    check(resources(arena).every((t,i)=>t===textures[i]),'Texturas recriadas ao trocar qualidade');
+    check(gl.getContext().getError()===0,'Erro WebGL em '+quality);
+    rows.push(quality+' · chamadas '+calls+' · texturas '+gl.info.memory.textures);
+  }
+  const disposed=textures.map(()=>0);
+  textures.forEach((t,i)=>t.addEventListener('dispose',()=>disposed[i]++));
+  arena.dispose();
+  check(disposed.every(n=>n===1),'Cada textura deve ser liberada uma vez');
+  const next=new Arena(canvas,{quality:'baixo'});
+  const again=resources(next);
+  check(again.every((t,i)=>t!==textures[i]),'Objetos de GPU compartilhados após descarte');
+  if(typeof WeakRef==='function'){
+    const source=t=>t.isDataTexture?t.image.data:t.image;
+    for(const t of textures.filter(t=>t.image.width>=512||t.isDataTexture)){
+      check(again.some(u=>source(u)===source(t)),'Fonte de textura estática recriada');
+    }
+  }
+  next.dispose();
+  report.textContent=['OK',...rows].join('\n');
+}catch(err){report.textContent=err.stack;throw err;}
+</script>
+</html>

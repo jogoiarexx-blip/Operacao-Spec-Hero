@@ -1,6 +1,6 @@
-import { Game, MODE_NAMES, RETICLES, RETICLE_COLORS, hudOptions } from './game.js?v=cp10';
+import { Game, MODE_NAMES, RETICLES, RETICLE_COLORS, hudOptions } from './game.js?v=cp11';
 import { botDifficultyOf } from './sim.js?v=cp10';
-import { makeOperatorPreviewActor } from './arena.js?v=cp09';
+import { makeOperatorPreviewActor } from './arena.js?v=cp11';
 import { IRIS_MOTIONS, OPERATOR_MOTIONS, OPERATOR_GESTURES, mountOperatorPreview } from './iris-model.js?v=cp09';
 let closeOperatorPreview=null;
 import { weaponArt } from './weapon-art.js?v=cp09';
@@ -9,7 +9,7 @@ import { DirectVersus } from './direct-versus.js?v=cp09';
 import { ShortVersus, normalizeCode } from './short-versus.js?v=cp09';
 import { readSocial,saveSocial,rememberOpponent,toggleFriend,inviteLink,unpackInvite,roomLabel } from './p2p-social.js?v=cp09';
 import { HEROES, WEAPONS, combatOf } from './world.js?v=cp09';
-import { QUALITY, qualityOf } from './look.js?v=cp09';
+import { QUALITY, qualityOf } from './look.js?v=cp11';
 
 const $ = id => document.getElementById(id);
 const paths = {

@@ -1,7 +1,7 @@
 import { cleanInput } from './p2p-protocol.js?v=cp09';
 import { RuptureAudio } from './rupture-audio.js?v=cp09';
 import { blastAge, blastFeedback } from './rupture-fx.js?v=cp09';
-import { Arena } from './arena.js?v=cp09';
+import { Arena } from './arena.js?v=cp11';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
 import { weaponArt, WEAPON_MOTION } from './weapon-art.js?v=cp09';
 import { createMatch, createRange, step, predictWalk, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=cp10';

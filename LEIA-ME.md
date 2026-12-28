@@ -223,3 +223,9 @@ A pasta **docs** inclui o GDD e a especificação de design. Eles descrevem tamb
 ## Verificação
 
 Execute `npm test` para os testes de regras e rede. Execute `npm run build` para gerar a versão de hospedagem. Para gerar uma nova cópia portátil do treino, execute `node build-training.mjs Jogar-Treino.html`.
+
+### Verificar as texturas da Estação Maré Alta
+
+Na raiz do projeto, execute `python -m http.server 8102 --bind 127.0.0.1` e abra [o teste da arena](http://127.0.0.1:8102/tests/arena-textures.html) em um navegador com WebGL. A página percorre os quatro perfis gráficos e recria a arena. O resultado esperado é **OK**. Os números medem o cenário isolado, sem operadores e HUD.
+
+As placas e as faixas da escada usam um atlas com margens. Os canais vermelho e verde da textura de detalhes servem ao cenário e à água. O azul define juntas de painéis e o alfa modula o desgaste. A cada partida, o jogo pode reutilizar as imagens do piso, das rotas e do atlas enquanto o navegador as mantiver em memória.
