@@ -1,11 +1,11 @@
-import { MILL } from './outbreak.js?v=cp12';
+import { MILL, SUPPLY_INK, IMPACT_RADIUS } from './outbreak.js?v=cp13';
 import { cleanInput } from './p2p-protocol.js?v=cp09';
 import { RuptureAudio } from './rupture-audio.js?v=cp12';
 import { blastAge, blastFeedback } from './rupture-fx.js?v=cp12';
-import { Arena } from './arena.js?v=cp12';
+import { Arena } from './arena.js?v=cp13';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
 import { weaponArt, WEAPON_MOTION } from './weapon-art.js?v=cp09';
-import { createOutbreak, createMatch, createRange, step, predictWalk, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=cp12';
+import { createOutbreak, createMatch, createRange, step, predictWalk, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=cp13';
 import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread, BOUNDS, BLOCKS, GATE, MAP_SECTORS, mapSector, tacticalMapPlayers, INTERIORS, interiorAt, CATWALK, STAIR_REACH, walkSurface, itemDistance } from './world.js?v=cp09';
 
 const STEP = 1 / 60;
@@ -708,6 +708,21 @@ export class Game {
       this.footAudio(s,p);
       if(s.outbreak){
         if(this.phase==='live'&&s.phase==='armed'){this.tone('armed');this.announce('BOMBA ATIVA · VOLTE AO ABRIGO','ready');}
+        const {pickup,interruptTick,impact,enemies}=s.outbreak;
+        const zone=enemies.find(z=>z.shock)?.shock;
+        if(zone&&zone.tick!==f.zone){
+          this.tone([274,830,.46,'triangle'],.08);f.zone=zone.tick;
+        }
+        if(impact&&impact.tick!==f.slam){
+          this.tone([130,31,.34,'sawtooth'],.07);f.slam=impact.tick;
+        }
+        if(interruptTick&&interruptTick!==f.interrupt){
+          this.announce('VIGIA ATORDOADO','ready');f.interrupt=interruptTick;
+        }
+        if(pickup&&pickup.tick!==f.pickup){
+          this.tone('ready',.04);f.pickup=pickup.tick;
+          this.announce(pickup.kind==='med'?'KIT MÉDICO · +'+pickup.amount+' PV':'FUZIL RECARREGADO','ready');
+        }
         if(s.tick>=(f.growl||0)){
           const close=s.outbreak.enemies.find(z=>distance(z,p)<5);
           if(close){
@@ -897,7 +912,24 @@ export class Game {
     m.last=now;const g=m.ctx,x=v=>s.outbreak?102+v*4.8:(v+BOUNDS.x)*3,z=v=>s.outbreak?228+v*4.8:(v+BOUNDS.z)*3;
     g.clearRect(0,0,204,300);g.drawImage(m.base,0,0);
     if(s.outbreak){
-      for(const enemy of s.outbreak.enemies)if(distance(me,enemy)<14){
+      for(const item of s.outbreak.supplies){
+        const u=x(item.x),v=z(item.z);
+        g.fillStyle=SUPPLY_INK[item.kind];
+        if(item.kind==='med'){
+          g.fillRect(u-5,v-1.5,10,3);g.fillRect(u-1.5,v-5,3,10);
+        }else for(const offset of [-4,0,4])g.fillRect(u+offset-1,v-4,2,8);
+      }
+      for(const enemy of s.outbreak.enemies)if(distance(me,enemy)<14||enemy.shock){
+        if(enemy.shock){
+          const a=enemy.shock;
+          g.beginPath();g.arc(x(a.x),z(a.z),IMPACT_RADIUS*4.8,0,Math.PI*2);
+          g.fillStyle='#ff553575';g.fill();g.strokeStyle='#ffb35c';g.stroke();
+        }
+        if(enemy.type==='warden'){
+          g.fillStyle='#ff7d34';g.fillRect(x(enemy.x)-5,z(enemy.z)-5,10,10);
+          g.strokeStyle='#fff4cd';g.strokeRect(x(enemy.x)-5,z(enemy.z)-5,10,10);
+          continue;
+        }
         g.fillStyle=enemy.wind?'#fff2a9':'#ff5949';
         g.beginPath();g.arc(x(enemy.x),z(enemy.z),3.6,0,Math.PI*2);g.fill();
       }
@@ -956,7 +988,14 @@ export class Game {
     const teamSize=s.teamSize || s.players.filter(p=>p.team===me.team).length;
     const matchInfo=rupture?'RODADA '+s.round+'/6':mode==='controle'?'120 PONTOS':mode==='matamata'?'30 ELIMINAÇÕES':'3 ENTREGAS';
     const sector=mapSector(me);
-    if(s.outbreak)this.write('status','<span>CONTÁGIO</span><span>USINA CINZA</span><span>SOLO</span>');
+    const boss=s.outbreak?.enemies.find(z=>z.type==='warden');
+    const bossVisible=boss&&(boss.shock||distance(boss,me)<19||s.tick-boss.damageTick<90);
+    if(s.outbreak){
+      const health=bossVisible?Math.ceil(boss.hp/boss.maxHp*100):0;
+      this.write('status',bossVisible&&me.alive?
+        '<span class="warden">VIGIA <i style="--life:'+health+'%"></i> '+health+'%</span>':
+        '<span>CONTÁGIO</span><span>USINA CINZA</span><span>SOLO</span>');
+    }
     else if(range)this.write('status','<span>CAMPO DE TIRO</span><span>'+me.crits+' críticos</span>');
     else {
       const net=this.net,lag=net?.unstable?'Reconectando':Number.isFinite(net?.ping)?net.ping+' ms'+
@@ -1023,7 +1062,11 @@ export class Game {
       }else{
         const near=distance(me,s.objective)<=s.objective.radius;
         interaction=near?'Segure '+use+' por 3 s para plantar a bomba':'<strong>VÁ AO FORNO 03</strong> · '+bearing(me,s.objective,this.yaw);
-        brief=near?'Fique no círculo, sem atirar nem recarregar':'Elimine os zumbis e plante a bomba no círculo laranja';
+        brief=near?'Fique no círculo, sem atirar nem recarregar':bossVisible?'Dois críticos durante a carga interrompem o Vigia':'Elimine os zumbis e plante a bomba no círculo laranja';
+      }
+      if(s.objective&&boss?.shock){
+        const danger=distance(me,boss.shock)<=IMPACT_RADIUS;
+        brief='<b class="impact-warning">'+(danger?'SAIA DO CÍRCULO VERMELHO':'FORA DO ALCANCE')+' · '+boss.shock.left.toFixed(1).replace('.',',')+' s</b>';
       }
     }else if(range){
       const stats=range.byWeapon[me.weaponId];

@@ -567,3 +567,7 @@ body.command-lobby{background:#0d121a}
   box-shadow:calc(-4px - var(--drift)) 0 currentColor,calc(4px + var(--drift)) 0 currentColor;
   filter:drop-shadow(0 1px 1px #111);
 }
+
+#game #status .warden{display:inline-flex;align-items:center;gap:8px;color:#ffbd83}
+#game #status .warden i{display:block;width:clamp(88px,12vw,180px);height:7px;background:linear-gradient(90deg,#ff753e var(--life),#492f31 var(--life));transform:skewX(-16deg)}
+#game .impact-warning{color:#ffb38a;letter-spacing:.06em}

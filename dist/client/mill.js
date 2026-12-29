@@ -1,4 +1,4 @@
-import { MILL,PLANT,EXIT } from './outbreak.js?v=cp12';
+import { MILL,PLANT,EXIT,IMPACT_RADIUS,SUPPLY_INK } from './outbreak.js?v=cp13';
 const T=window.THREE;
 
 // Structural geometry shared with the software fallback.
@@ -100,21 +100,69 @@ export function hordeRenderer(a){
     mesh.setColorAt(0,new T.Color());
     mesh.count=0;a.scene.add(mesh);return mesh;
   };
-  const bodies=batch(new T.MeshStandardMaterial({roughness:.85}),24*25),eyes=batch(new T.MeshBasicMaterial({toneMapped:false}),24*2);
+  const bodies=batch(new T.MeshStandardMaterial({roughness:.85}),24*25),eyes=batch(new T.MeshBasicMaterial({toneMapped:false}),128);
   const pose=new T.Object3D(),root=new T.Object3D(),world=new T.Matrix4(),ink=new T.Color();
   const part=(color,x,y,z,w,h,d,rx=0,rz=0,mesh=bodies)=>{
     pose.position.set(x,y,z);pose.rotation.set(rx,0,rz);pose.scale.set(w,h,d);pose.updateMatrix();
     world.multiplyMatrices(root.matrix,pose.matrix);
     mesh.setMatrixAt(mesh.count,world);mesh.setColorAt(mesh.count++,ink.set(color).convertSRGBToLinear());
   };
+  const zones=[0xff3626,0xffd96b].map(color=>{
+    const mesh=new T.Mesh(a.ring,new T.MeshBasicMaterial({color,transparent:true,depthWrite:false,toneMapped:false}));
+    mesh.rotation.x=-Math.PI/2;mesh.visible=false;a.scene.add(mesh);
+    return mesh;
+  });
   return (state,reduced)=>{
     bodies.count=eyes.count=0;
-    for(const z of state.outbreak.enemies){
+    const m=state.outbreak;
+    const shock=m.enemies.find(z=>z.shock)?.shock;
+    const aftermath=m.impact?(state.tick-m.impact.tick)/24:Infinity;
+    const area=shock||(aftermath<1?m.impact:null);
+    for(const [i,zone] of zones.entries()){
+      zone.visible=!!area&&!state.detonation;
+      if(!zone.visible)continue;
+      const fraction=shock?1-shock.left/shock.duration:aftermath;
+      zone.position.set(area.x,.09+i*.01,area.z);
+      zone.scale.setScalar(IMPACT_RADIUS*(i===0?1:Math.max(.02,fraction)));
+      zone.material.opacity=shock?1:1-aftermath;
+    }
+    if(!state.detonation)for(const item of m.supplies){
+      const med=item.kind==='med',glow=SUPPLY_INK[item.kind];
+      root.position.set(item.x,0,item.z);root.scale.setScalar(1);
+      root.rotation.y=reduced?0:state.tick*.012;root.updateMatrix();
+      part('#263946',0,.24,0,.72,.44,.46);
+      part('#718288',0,.46,0,.78,.09,.5);
+      part(glow,0,.13,0,.74,.05,.48,0,0,eyes);
+      const y=.88+(reduced?0:Math.sin(state.tick*.05)*.048);
+      if(med){
+        part(glow,0,y,0,.45,.13,.13,0,0,eyes);
+        part(glow,0,y,0,.13,.45,.13,0,0,eyes);
+        part(glow,0,y,0,.13,.13,.45,0,0,eyes);
+      }else for(const x of [-.15,0,.15]){
+        part(glow,x,y,0,.085,.32,.12,0,-.18,eyes);
+      }
+    }
+    for(const z of m.enemies){
+      const boss=z.type==='warden';
+      root.scale.setScalar(z.scale||1);
       const heavy=z.type==='brute',fast=z.type==='runner',hit=state.tick-z.damageTick<6;
-      const skin=hit?'#ffbe96':z.markedUntil>state.tick?'#56f7ff':'#91ad83',cloth=hit?'#df6648':heavy?'#a64828':fast?'#c58734':'#536460';
-      const walk=reduced?0:Math.sin(z.stride),reach=z.wind?.22:0;
+      const skin=hit?'#ffbe96':z.markedUntil>state.tick?'#56f7ff':'#91ad83',cloth=hit?'#df6648':boss?'#412d3b':heavy?'#a64828':fast?'#c58734':'#536460';
+      const walk=reduced?0:Math.sin(z.stride),reach=z.shock?.45:z.wind?.22:0;
       root.position.set(z.x,.035*Math.abs(walk),z.z);root.rotation.y=z.yaw;root.updateMatrix();
-      const width=heavy?.7:fast?.4:.49;
+      const width=boss?.74:heavy?.7:fast?.4:.49;
+      if(boss){
+        const hot=z.shock?'#fff681':'#ff601a';
+        part('#292938',0,1.21,.05,.79,.55,.48,.16);
+        part('#b35320',0,1.8,.14,.45,.18,.48,.12);
+        part('#2e2224',0,1.69,.36,.47,.064,.12);
+        for(const side of [-1,1]){
+          part('#a24b24',side*.46,1.35,.08,.35,.3,.47,.07,side*.16);
+          part('#393239',side*.33,1.49,-.27,.18,.86,.18,0,-side*.13);
+          part(hot,side*.38,1.92,-.27,.17,.11,.17,0,0,eyes);
+          part(hot,side*.46,1.4,.32,.29,.06,.034,0,side*.16,eyes);
+        }
+        for(let n=0;n<3;n++)part(hot,0,1.05+n*.105,.32,.36,.048,.035,0,0,eyes);
+      }
       part('#292936',0,.72,0,width,.26,.31);
       part(cloth,0,1.09,.055,width,.63,.35,.21,.06);
       part('#39282b',-.05,1.15,.24,width*.45,.25,.04,.19,-.3);

@@ -96,3 +96,68 @@ test('rota completa no Normal sem teleporte ou alterações de vida, munição e
   }
   assert.ok(p.kills>0);assert.equal(p.plants,1);assert.equal(s.winner,0);
 });
+
+test('kits só são consumidos com dano e restauram até 60 PV uma vez',()=>{
+  const s=quiet(),p=s.players[0],m=s.outbreak;
+  const kit=m.supplies.find(a=>a.kind==='med');
+  Object.assign(p,{x:kit.x,z:kit.z});ticks(s,1);
+  assert.ok(m.supplies.includes(kit));
+  p.hp-=80;ticks(s,2);
+  assert.equal(p.hp,HEROES.risco.hp-20);assert.equal(m.pickup.amount,60);
+  assert.ok(!m.supplies.includes(kit));
+  const other=m.supplies.find(a=>a.kind==='med');
+  Object.assign(p,{x:other.x,z:other.z});ticks(s,1);
+  assert.equal(p.hp,HEROES.risco.hp);assert.equal(m.pickup.amount,20);
+  const view=publicState(s,0).outbreak;
+  view.supplies[0].x=200;view.pickup.amount=0;
+  assert.notEqual(m.supplies[0].x,200);assert.equal(m.pickup.amount,20);
+});
+
+test('caixa só completa o fuzil com meio carregador ou menos, inclusive com a pistola na mão',()=>{
+  for(const slot of [1,2]){
+    const s=quiet(),p=s.players[0],m=s.outbreak;
+    const ammo=m.supplies.find(a=>a.kind==='ammo');
+    Object.assign(p,{x:ammo.x,z:ammo.z,ammo:16});ticks(s,1);
+    assert.ok(m.supplies.includes(ammo));
+    p.ammo=15;p.sidearmAmmo=4;ticks(s,1,{slot,reload:slot===1});
+    assert.ok(!m.supplies.includes(ammo));assert.equal(m.pickup.amount,15);
+    assert.equal(p.slot,slot);assert.equal(p.reloadLeft,0);
+    if(slot===2){assert.equal(p.ammo,4);ticks(s,1,{slot:1});}
+    assert.equal(p.ammo,30);
+  }
+});
+
+function challenge(){
+  const s=start('duna'),p=s.players[0],m=s.outbreak;
+  const boss=m.enemies.find(a=>a.type==='warden');
+  m.enemies=[boss];m.next=Infinity;
+  Object.assign(p,{x:-2,z:-31});ticks(s,1);
+  assert.ok(boss.shock);
+  return {s,p,m,boss};
+}
+test('Vigia fixa o impacto, deixa tempo para esquiva e respeita o escudo da Duna',()=>{
+  for(const action of ['stay','dodge','shield']){
+    const {s,p,m,boss}=challenge();
+    const view=publicState(s,0).outbreak;
+    view.enemies[0].shock.left=0;
+    assert.ok(boss.shock.left>1.6);
+    ticks(s,44,{moveX:action==='dodge'?1:0,skill1:action==='shield'});
+    assert.equal(p.hp,HEROES.duna.hp);
+    ticks(s,57);
+    assert.equal(m.impact.x,-2);assert.equal(m.impact.z,-31);
+    assert.equal(p.hp,HEROES.duna.hp-(action==='stay'?45:0));
+  }
+});
+
+test('dois críticos cancelam o impacto e a eliminação do Vigia deixa um kit',()=>{
+  const {s,p,m,boss}=challenge(),shoot={fire:true,aim:true,pitch:.068,yaw:0};
+  ticks(s,1,shoot);assert.equal(boss.shock.crits,1);
+  ticks(s,11,shoot);assert.equal(boss.shock,null);assert.ok(boss.stun>0);
+  const hp=boss.hp;
+  ticks(s,10,shoot);assert.ok(boss.hp<hp);assert.ok(boss.stun>0);
+  const count=m.supplies.length;
+  ticks(s,100,shoot);
+  assert.ok(!m.impact);assert.ok(m.wardenDown);assert.equal(p.kills,1);
+  assert.equal(m.supplies.length,count+1);assert.equal(m.supplies.at(-1).kind,'med');
+  assert.equal(s.phase,'live');
+});

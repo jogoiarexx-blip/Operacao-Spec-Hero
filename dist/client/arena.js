@@ -1,5 +1,5 @@
-import { buildMill, hordeRenderer, millParts, millBlast } from './mill.js?v=cp12';
-import { MILL } from './outbreak.js?v=cp12';
+import { buildMill, hordeRenderer, millParts, millBlast } from './mill.js?v=cp13';
+import { MILL, SUPPLY_INK, IMPACT_RADIUS } from './outbreak.js?v=cp13';
 import { OperatorRetarget } from './operator-rig.js?v=cp09';
 import { blastAge, blastFeedback, WebGLBlast, CanvasBlast, CORE_MODEL, CAPSULE_MODEL, objectiveVisual } from './rupture-fx.js?v=cp12';
 import { BLOCKS, RANGE_TARGET_BODY, RANGE_TARGET_HEAD, GATE, TERMINAL, BOUNDS, REACTOR_DIVIDER, SITES, HEROES, weaponOf, combatOf, stanceScale, eyeHeight, SECTOR_MARKS, INTERIORS, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CONTROL_TOWER } from './world.js?v=cp09';
@@ -1845,7 +1845,26 @@ class DeckView {
     }
     if(!state.gate?.open)this.box({...GATE,y:GATE.h/2+(state.gate?.remaining?(1-state.gate.remaining/2)*GATE.h:0),col:'#eb9859'});
     for(const b of this.fixed)this.box(b);
+    if(state.outbreak&&!state.detonation){
+      for(const item of state.outbreak.supplies){
+        this.box({x:item.x,z:item.z,y:.25,w:.74,h:.45,d:.48,col:'#35475b'});
+        this.box({x:item.x,z:item.z,y:.51,w:.76,h:.11,d:.5,col:SUPPLY_INK[item.kind]});
+        this.floorRing(item.x,item.z,.72,SUPPLY_INK[item.kind]);
+      }
+      const area=state.outbreak.enemies.find(z=>z.shock)?.shock;
+      if(area)this.floorRing(area.x,area.z,IMPACT_RADIUS,'#ff3e24',.1);
+    }
     for(const z of state.outbreak?.enemies||[]){
+      if(z.type==='warden'){
+        this.box({x:z.x,y:1.24,z:z.z,w:1.04,h:1.28,d:.77,col:'#913b26'});
+        this.box({x:z.x,y:2.1,z:z.z,w:.56,h:.59,d:.53,col:'#a3ab77'});
+        this.box({x:z.x,y:2.12,z:z.z,w:.58,h:.09,d:.55,col:z.shock?'#fff794':'#ff5825'});
+        for(const i of [-1,1]){
+          this.box({x:z.x+i*.21,y:.36,z:z.z,w:.27,h:.72,d:.32,col:'#302431'});
+          this.box({x:z.x+i*.61,y:z.shock?2:1.46,z:z.z,w:.3,h:.38,d:.86,col:'#582638'});
+        }
+        continue;
+      }
       this.box({x:z.x,y:1,z:z.z,w:.52,h:.77,d:.36,col:z.type==='runner'?'#d38632':z.type==='brute'?'#9b4228':'#526558'});
       this.box({x:z.x,y:1.6,z:z.z,w:.37,h:.38,d:.34,col:'#9ab883'});
       for(const i of [-1,1]){

@@ -3,6 +3,16 @@ import { CORE_BLAST, HEROES, WEAPONS } from './world.js?v=cp09';
 export const PLANT={x:0,z:-39,radius:2.5,label:'INSTALAR',color:'coral'};
 export const EXIT={x:12,z:8,radius:3,label:'EXTRAÇÃO',color:'lime'};
 export const outbreakGoal=s=>s.phase==='armed'?EXIT:PLANT;
+export const WARDEN_SCALE=1.32;
+export const IMPACT_RADIUS=2.7;
+export const SUPPLY_INK={med:'#69ffb3',ammo:'#ffd05e'};
+function supplies(){
+  return [
+    {x:-5,z:-5,kind:'med'},{x:4.6,z:-14,kind:'ammo'},
+    {x:-3,z:-23,kind:'ammo'},{x:6,z:-25,kind:'med'},
+    {x:-5,z:-36,kind:'med'},{x:4,z:-35,kind:'ammo'}
+  ];
+}
 const block=(kind,x,z,w,d,h)=>({kind,x,z,w,d,h});
 export const MILL=[
   ...[-1,1].map(i=>block('wall',18.5*i,-16,1,60,5)),
@@ -28,16 +38,17 @@ const inside=(x,z,b,r)=>Math.abs(x-b.x)<b.w/2+r&&Math.abs(z-b.z)<b.d/2+r;
 const clear=(x,z,walls,r=.34)=>!walls.some(b=>inside(x,z,b,r));
 function spawn(m,x,z,type){
   const runner=type==='runner',brute=type==='brute';
-  const hp=brute?195:runner?58:86;
+  const hp=type==='warden'?m.wardenHP:brute?195:runner?58:86;
   m.enemies.push({id:'z'+(++m.serial),zombie:true,type,x,z,y:0,team:1,alive:true,hp,maxHp:hp,
-    speed:runner?4.65:brute?1.78:2.75,yaw:0,stride:0,delay:.45,wind:0,stun:0,damageTick:-100});
+    ...(type==='warden'&&{shockLeft:0,scale:WARDEN_SCALE}),
+    speed:type==='warden'?1.95:runner?4.65:brute?1.78:2.75,yaw:0,stride:0,delay:.45,wind:0,stun:0,damageTick:-100});
 }
 export function initOutbreak(s){
   const cfg=levels[s.botDifficulty],p=s.players[0];
   s.mode='contagio';s.phase='live';s.timeLeft=120;s.core=null;s.gate.open=true;
   Object.assign(p,{x:0,z:9,yaw:0,weaponId:'assault',ammo:WEAPONS.assault.ammo,credits:0});
-  const m=s.outbreak={serial:0,enemies:[],plant:0,fuse:cfg.fuse,next:3,elapsed:0};
-  for(const [x,z,type] of [[0,-1],[-6,-6],[5,-12],[0,-20,'runner'],[-4,-31],[4,-34],[-2,-40,'brute']])
+  const m=s.outbreak={serial:0,enemies:[],supplies:supplies(),wardenHP:{easy:290,normal:390,hard:470,expert:550}[s.botDifficulty],plant:0,fuse:cfg.fuse,next:3,elapsed:0};
+  for(const [x,z,type] of [[0,-1],[-6,-6],[5,-12],[0,-20,'runner'],[-4,-31],[4,-34],[-2,-40,'warden']])
     spawn(m,x,z,type||'walker');
 }
 
@@ -87,14 +98,25 @@ function steer(z,p,cost){
 }
 export function wound(s,attacker,z,amount,critical){
   const dealt=Math.min(z.hp,amount);
-  z.hp-=dealt;z.damageTick=s.tick;z.stun=critical?.19:.075;
+  z.hp-=dealt;z.damageTick=s.tick;
   if(critical)z.wind=0;
+  if(z.type==='warden'){
+    // Heavy armour resists repeated body-shot stun. Two critical hits break the charge.
+    if(critical&&z.shock&&++z.shock.crits>=2){
+      z.shock=null;z.shockLeft=4.5;z.stun=1.15;
+      s.outbreak.interruptTick=s.tick;
+    }
+  }else z.stun=critical?.19:.075;
   attacker.dealt+=dealt;
   attacker.charge=Math.min(100,attacker.charge+dealt/HEROES[attacker.hero].ultRate);
   if(z.hp>0)return;
   z.alive=false;attacker.kills++;
+  if(z.type==='warden'){
+    s.outbreak.wardenDown=true;
+    s.outbreak.supplies.push({x:z.x,z:z.z,kind:'med'});
+  }
   s.feed=[...s.feed.slice(-4),{id:++s.feedSeq,tick:s.tick,killer:attacker.id,victim:z.id,crit:critical,weaponId:attacker.weaponId,
-    infected:z.type==='runner'?'Corredor':z.type==='brute'?'Colosso':'Zumbi'}];
+    infected:z.type==='warden'?'Vigia':z.type==='runner'?'Corredor':z.type==='brute'?'Colosso':'Zumbi'}];
 }
 function finish(s,win,reason,blast=false){
   const p=s.players[0];
@@ -105,6 +127,55 @@ function finish(s,win,reason,blast=false){
   s.detonation={round:1,tick:s.tick,site:'USINA',x:PLANT.x,z:PLANT.z,impacts:[{id:p.id,strength:win?.3:1}]};
   s.outbreak.enemies.length=0;s.effects.length=0;
 }
+function collect(s,p,walls,visible){
+  const m=s.outbreak;
+  for(let i=m.supplies.length-1;i>=0;i--){
+    const item=m.supplies[i];
+    if(dist(p,item)>1.35||!visible(p,item,walls))continue;
+    let amount;
+    if(item.kind==='med'){
+      amount=Math.min(60,HEROES[p.hero].hp-p.hp);
+      if(amount<=0)continue;
+      p.hp+=amount;
+    }else{
+      const slot=p.slot===2?'holsteredAmmo':'ammo';
+      amount=WEAPONS.assault.ammo-p[slot];
+      if(amount<WEAPONS.assault.ammo/2)continue;
+      p[slot]+=amount;
+      if(p.slot===1)p.reloadLeft=0;
+    }
+    m.supplies.splice(i,1);
+    m.pickup={tick:s.tick,kind:item.kind,amount:Math.ceil(amount)};
+  }
+}
+
+// The impact point is fixed when the warning starts. Cover is checked again on impact.
+function warden(s,z,p,target,cfg,walls,visible,dt){
+  const m=s.outbreak;
+  z.shockLeft=Math.max(0,z.shockLeft-dt);
+  if(z.shock){
+    const area=z.shock;
+    area.left-=dt;
+    if(area.left<=1e-7){
+      z.shock=null;z.shockLeft=4.5;z.delay=.75;
+      m.impact={x:area.x,z:area.z,tick:s.tick};
+      if(dist(p,area)<=IMPACT_RADIUS&&visible(z,p,walls)){
+        p.hp=Math.max(0,p.hp-Math.round(cfg.damage*2.5));
+        p.damageTick=s.tick;
+        p.damageDirection=Math.round(Math.atan2(p.x-z.x,p.z-z.z)*4/Math.PI);
+      }
+    }
+    return true;
+  }
+  if(!z.wind&&!z.shockLeft&&!z.stun&&dist(z,target)<=12&&visible(z,target,walls)){
+    z.yaw=Math.atan2(target.x-z.x,target.z-z.z);
+    const duration=1.65/cfg.speed;
+    z.shock={x:target.x,z:target.z,tick:s.tick,crits:0,left:duration,duration};
+    return true;
+  }
+  return false;
+}
+
 export function updateOutbreak(s,input,dt,walls,visible){
   const m=s.outbreak,p=s.players[0],cfg=levels[s.botDifficulty],armed=s.phase==='armed';
   m.elapsed+=dt;
@@ -115,6 +186,7 @@ export function updateOutbreak(s,input,dt,walls,visible){
   }
   if(armed&&dist(p,EXIT)<=EXIT.radius)
     return finish(s,true,'Extração concluída. A usina foi destruída.',true);
+  collect(s,p,walls,visible);
   if(!armed){
     const planting=dist(p,PLANT)<=PLANT.radius&&p.y===0&&input.interact&&!input.fire&&!input.skill1&&!input.skill2&&!input.ultimate&&!p.reloadLeft&&!p.slideLeft;
     m.plant=planting?Math.min(3,m.plant+dt):0;
@@ -139,8 +211,12 @@ export function updateOutbreak(s,input,dt,walls,visible){
   for(const z of m.enemies){
     z.delay=Math.max(0,z.delay-dt);
     z.stun=Math.max(0,z.stun-dt);
-    if(z.stun||(!armed&&dist(z,p)>19&&z.hp===z.maxHp))continue;
+    if(z.stun||(!z.shock&&!armed&&dist(z,p)>19&&z.hp===z.maxHp))continue;
     const target=decoy&&decoy.hp>0&&dist(z,decoy)<10&&visible(z,decoy,walls)?decoy:p;
+    if(z.type==='warden'&&warden(s,z,p,target,cfg,walls,visible,dt)){
+      if(!p.hp)return finish(s,false,'O impacto do Vigia alcançou você.');
+      continue;
+    }
     const d=dist(z,target),sight=visible(z,target,walls);
     const shield=walls.find(b=>b.kind==='shield'&&inside(z.x,z.z,b,.85));
     if(z.wind>0){
@@ -149,7 +225,7 @@ export function updateOutbreak(s,input,dt,walls,visible){
         z.delay=z.type==='brute'?1.25:.82;
         if(shield&&!sight)shield.hp=Math.max(0,shield.hp-38);
         else if(sight&&d<1.65){
-          target.hp=Math.max(0,target.hp-cfg.damage*(z.type==='brute'?2:1));
+          target.hp=Math.max(0,target.hp-cfg.damage*(z.type==='brute'||z.type==='warden'?2:1));
           target.damageTick=s.tick;
           target.damageDirection=Math.round(Math.atan2(target.x-z.x,target.z-z.z)*4/Math.PI);
           if(!p.hp)return finish(s,false,'A horda alcançou você.');
@@ -161,7 +237,7 @@ export function updateOutbreak(s,input,dt,walls,visible){
     let dx=goal.x-z.x,dz=goal.z-z.z;
     z.yaw=Math.atan2(dx,dz);
     if((sight&&d<1.29)||(shield&&!sight)){
-      if(!z.delay)z.wind=z.type==='brute'?.58:.32;
+      if(!z.delay)z.wind=z.type==='brute'||z.type==='warden'?.58:.32;
       continue;
     }
     const len=Math.hypot(dx,dz)||1;dx/=len;dz/=len;

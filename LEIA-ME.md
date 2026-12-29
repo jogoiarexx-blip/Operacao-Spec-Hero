@@ -17,7 +17,11 @@ No menu, defina a dificuldade do treino e clique em **Contágio · Zumbis**. A m
 | Difícil | 22 s | 19 |
 | Especialista | 18 s | 23 |
 
-Corredores são rápidos. Colossos resistem a mais tiros e batem mais forte. Um acerto crítico interrompe o ataque. Duna bloqueia a passagem com escudos, Risco distrai os infectados com o holograma, Nexo marca alvos visíveis e Íris pode se curar. Você tem uma vida por tentativa.
+Corredores são rápidos. Colossos resistem a mais tiros e batem mais forte. Um acerto crítico interrompe o ataque corpo a corpo. Duna bloqueia a passagem com escudos, Risco distrai os infectados com o holograma, Nexo marca alvos visíveis e Íris pode se curar. Você tem uma vida por tentativa.
+
+O **Vigia** protege o Forno 03. Quando o círculo vermelho aparecer, saia dele ou se proteja atrás de uma barreira antes do impacto. Dois tiros na cabeça durante a preparação cancelam o golpe e atordoam o Vigia. Eliminá-lo é opcional e rende um kit médico extra.
+
+No minimapa, a cruz verde indica um kit médico e as barras amarelas indicam munição. Passe perto para recolher cada caixa uma vez. O kit recupera até 60 PV e fica no mapa se a vida estiver cheia. A munição completa o carregador do fuzil quando restam 15 tiros ou menos, mesmo com a pistola na mão.
 
 ## Precisão e assistências
 

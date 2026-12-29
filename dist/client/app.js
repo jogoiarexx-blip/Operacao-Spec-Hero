@@ -1,6 +1,6 @@
-import { Game, MODE_NAMES, RETICLES, RETICLE_COLORS, hudOptions } from './game.js?v=cp12';
-import { botDifficultyOf } from './sim.js?v=cp12';
-import { makeOperatorPreviewActor } from './arena.js?v=cp12';
+import { Game, MODE_NAMES, RETICLES, RETICLE_COLORS, hudOptions } from './game.js?v=cp13';
+import { botDifficultyOf } from './sim.js?v=cp13';
+import { makeOperatorPreviewActor } from './arena.js?v=cp13';
 import { IRIS_MOTIONS, OPERATOR_MOTIONS, OPERATOR_GESTURES, mountOperatorPreview } from './iris-model.js?v=cp09';
 let closeOperatorPreview=null;
 import { weaponArt } from './weapon-art.js?v=cp09';
@@ -321,7 +321,7 @@ function result(state,online){
  const ours=local?.team===1?1:0;
  const outcome=!hasScore?'closed':sc[0]===sc[1]?'draw':sc[ours]>sc[1-ours]?'win':'loss';
  const title=state.outbreak?(state.winner===0?'Extração concluída':'Missão fracassada'):{closed:'Partida encerrada',draw:'Empate',win:'Vitória',loss:'Derrota'}[outcome];
- const summary=state.outbreak?'<p>CONTÁGIO · USINA CINZA</p>':hasScore?'<div class="result-score"><div><small>SUA EQUIPE</small><strong>'+sc[ours]+'</strong></div><span>×</span><div><small>RIVAIS</small><strong>'+sc[1-ours]+'</strong></div></div>':'';
+ const summary=state.outbreak?'<p>CONTÁGIO · USINA CINZA'+(state.outbreak.wardenDown?' · VIGIA ELIMINADO':'')+'</p>':hasScore?'<div class="result-score"><div><small>SUA EQUIPE</small><strong>'+sc[ours]+'</strong></div><span>×</span><div><small>RIVAIS</small><strong>'+sc[1-ours]+'</strong></div></div>':'';
  const stats=Number.isFinite(local?.kills)?'<dl class="result-stats">'+[['Eliminações',local.kills],['Mortes',local.deaths],state.outbreak?['Bombas instaladas',local.plants]:['Assistências',local.assists],['Precisão',local.shots?Math.round(100*local.hits/local.shots)+'%':'—']]
    .map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')+'</dl>':'';
  home();

@@ -1,4 +1,4 @@
-import { MILL, initOutbreak, updateOutbreak, outbreakGoal, wound } from './outbreak.js?v=cp12';
+import { MILL, initOutbreak, updateOutbreak, outbreakGoal, wound } from './outbreak.js?v=cp13';
 import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, DEATHMATCH, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, RANGE_TARGET_BODY, RANGE_TARGET_HEAD, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CATWALK_NAV, STAIR_REACH, STEP_HEIGHT, walkSurface, isAirborne, itemDistance, mapSector } from './world.js?v=cp09';
 
 // Difficulty applies symmetrically to both teams in solo training.
@@ -677,7 +677,7 @@ function shoot(s, p, eye, yaw, pitch, damages, extra = {}) {
         const body=a.kind==='range-target'?RANGE_TARGET_BODY:null;
         const t=body?Math.min(...[body,RANGE_TARGET_HEAD].map(part=>
           rayBox(eye,dir,a.x,a.z,part.w,part.d,a.y+part.y-part.h/2,a.y+part.y+part.h/2))):
-          rayBox(eye,dir,a.x,a.z,.77,.77,a.y||0,(a.y||0)+bodyHeight(a));
+          rayBox(eye,dir,a.x,a.z,.77*(a.scale||1),.77*(a.scale||1),a.y||0,(a.y||0)+bodyHeight(a)*(a.scale||1));
         if(t>=min&&t<hit.range){hit.range=t;hit.target=a;}
       }
     };
@@ -703,7 +703,7 @@ function shoot(s, p, eye, yaw, pitch, damages, extra = {}) {
       confirmed=true;
       critical||=eye.y+dir.y*hit.range>=RANGE_TARGET_HEAD.y-RANGE_TARGET_HEAD.h/2;
     }else if(hit.target&&typeof hit.target.hp==='number'&&!(hit.target.protectedUntil>s.tick)){
-      const crit=!hit.target.kind&&eye.y+dir.y*hit.range>=(hit.target.y||0)+HEAD_HEIGHT*stanceScale(hit.target);
+      const crit=!hit.target.kind&&eye.y+dir.y*hit.range>=(hit.target.y||0)+HEAD_HEIGHT*stanceScale(hit.target)*(hit.target.scale||1);
       damages.push({target:hit.target,from:p,amount:cfg.damage*(crit?cfg.crit:1)*attenuation,crit,origin:eye,weaponId:extra.echo?'carbine':p.weaponId});
       if(hit.target.alive){confirmed=true;critical||=crit;coverHit||=!!entry;}
     }
@@ -1744,7 +1744,10 @@ export function publicState(s,team) {
   }
   if(s.outbreak){
     result.objective=active(s)?{...outbreakGoal(s)}:null;
-    result.outbreak={...s.outbreak,enemies:s.outbreak.enemies.map(z=>({...z}))};
+    const {enemies,supplies,pickup,impact}=s.outbreak;
+    result.outbreak={...s.outbreak,supplies:supplies.map(item=>({...item})),
+      pickup:pickup&&{...pickup},impact:impact&&{...impact},
+      enemies:enemies.map(z=>({...z,...(z.shock&&{shock:{...z.shock}})}))};
   }
   return result;
 }
