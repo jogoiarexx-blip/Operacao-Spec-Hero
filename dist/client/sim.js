@@ -1,4 +1,4 @@
-import { MILL, initOutbreak, updateOutbreak, outbreakGoal, wound } from './outbreak.js?v=cp13';
+import { MILL, initOutbreak, updateOutbreak, outbreakGoal, wound } from './outbreak.js?v=cp14';
 import { BLOCKS, GATE, TERMINAL, BOUNDS, HEAD_HEIGHT, CAPSULE_SPAWN, CORE_SPAWN, CORE_BLAST, DEATHMATCH, CONTROL_ZONES, DELIVERY_BASES, HEROES, MODE_LIMITS, SITES, SPAWNS, ECONOMY, RANGE_TARGET_BODY, RANGE_TARGET_HEAD, WEAPONS, weaponOf, canBuy, combatOf, combatSpread, MOVEMENT, stanceScale, eyeHeight, bodyHeight, INTERIOR_OVERHEAD, CATWALK, CATWALK_SOLIDS, CATWALK_NAV, STAIR_REACH, STEP_HEIGHT, walkSurface, isAirborne, itemDistance, mapSector } from './world.js?v=cp09';
 
 // Difficulty applies symmetrically to both teams in solo training.
@@ -1011,10 +1011,10 @@ function grid() {
 }
 // Test the swept footprint once per block on the flat deck. This also catches
 // clipped corners between samples while retaining the same navigation clearance.
-function flatWalk(a,b,solids){
-  const r=.4, dx=b.x-a.x,dz=b.z-a.z;
+function flatWalk(a,b,solids,clearance){
+  const r=clearance??.4, dx=b.x-a.x,dz=b.z-a.z;
   if(Math.abs(b.x)>BOUNDS.x-r||Math.abs(b.z)>BOUNDS.z-r)return false;
-  const first=1/Math.max(1,Math.ceil(Math.hypot(dx,dz)/.4));
+  const first=clearance===undefined?1/Math.max(1,Math.ceil(Math.hypot(dx,dz)/.4)):0;
   const invX=dx?1/dx:0,invZ=dz?1/dz:0;
   for(const block of solids){
     const x=block.x-a.x,z=block.z-a.z,w=block.w/2+r,d=block.d/2+r;
@@ -1031,6 +1031,58 @@ function flatWalk(a,b,solids){
   }
   return true;
 }
+// Reverse shortest paths from the shelter. Rebuild only when a shield changes.
+// Keep the visibility graph private and copy just the chosen turns into the HUD.
+const escapeGraphs=new WeakMap();
+function shelterGraph(exit,solids){
+  const nodes=[];
+  function add(x,z,cost=Infinity){
+    if(open(x,z,solids,.4))nodes.push({x,z,cost,next:null,done:false});
+  }
+  for(let i=0;i<16;i++){
+    const t=i*Math.PI/8;
+    add(exit.x+(exit.radius-.15)*Math.cos(t),exit.z+(exit.radius-.15)*Math.sin(t),0);
+  }
+  for(const b of solids){
+    if(b.kind==='wall')continue;
+    for(const dx of [-1,1])for(const dz of [-1,1])
+      add(b.x+dx*(b.w/2+.68),b.z+dz*(b.d/2+.68));
+  }
+  for(;;){
+    let best=null;
+    for(const n of nodes)if(!n.done&&n.cost<(best?.cost??Infinity))best=n;
+    if(!best)break;
+    best.done=true;
+    for(const n of nodes){
+      if(n.done)continue;
+      const cost=best.cost+distance(best,n);
+      if(cost<n.cost&&flatWalk(best,n,solids,.4)){
+        n.cost=cost;n.next=best;
+      }
+    }
+  }
+  return {nodes,solids};
+}
+function escapeRoute(s,exit){
+  const p=s.players[0],solids=obstacles(s);
+  let graph=escapeGraphs.get(s.outbreak);
+  if(!graph||graph.solids.length!==solids.length||solids.some((b,i)=>graph.solids[i]!==b)){
+    graph=shelterGraph(exit,solids);
+    escapeGraphs.set(s.outbreak,graph);
+  }
+  let next=null,length=Infinity;
+  for(const n of graph.nodes){
+    const cost=n.cost+distance(p,n);
+    if(cost<length&&flatWalk(p,n,solids,RADIUS)){
+      length=cost;next=n;
+    }
+  }
+  if(!next)return null;
+  const points=[{x:p.x,z:p.z}];
+  for(let n=next;n;n=n.next)points.push({x:n.x,z:n.z});
+  return {points,length};
+}
+
 function clearWalk(a,b,solids) {
   const alongDeck=Math.min(a.z,b.z)<=CATWALK.z+STAIR_REACH+.5&&Math.max(a.z,b.z)>=CATWALK.z-STAIR_REACH-.5&&
     Math.min(a.x,b.x)<=CATWALK.w/2+.5&&Math.max(a.x,b.x)>=-CATWALK.w/2-.5;
@@ -1744,8 +1796,9 @@ export function publicState(s,team) {
   }
   if(s.outbreak){
     result.objective=active(s)?{...outbreakGoal(s)}:null;
-    const {enemies,supplies,pickup,impact}=s.outbreak;
-    result.outbreak={...s.outbreak,supplies:supplies.map(item=>({...item})),
+    const {enemies,supplies,pickup,impact,pulse}=s.outbreak;
+    const route=s.phase==='armed'?escapeRoute(s,result.objective):null;
+    result.outbreak={...s.outbreak,route,pulse:pulse&&{...pulse},supplies:supplies.map(item=>({...item})),
       pickup:pickup&&{...pickup},impact:impact&&{...impact},
       enemies:enemies.map(z=>({...z,...(z.shock&&{shock:{...z.shock}})}))};
   }

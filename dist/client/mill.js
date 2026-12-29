@@ -1,4 +1,4 @@
-import { MILL,PLANT,EXIT,IMPACT_RADIUS,SUPPLY_INK } from './outbreak.js?v=cp13';
+import { MILL,PLANT,EXIT,PULSE_RADIUS,IMPACT_RADIUS,SUPPLY_INK } from './outbreak.js?v=cp14';
 const T=window.THREE;
 
 // Structural geometry shared with the software fallback.
@@ -91,6 +91,22 @@ export function buildMill(a,yard){
   }
 }
 
+// Anchor chevrons to the shelter so they stay on the ground as the player runs.
+export function guideMarks(route,draw){
+  if(!route)return;
+  const {points,length}=route;
+  let remaining=length;
+  for(let i=1;i<points.length&&length-remaining<26;i++){
+    const a=points[i-1],b=points[i],len=Math.hypot(b.x-a.x,b.z-a.z);
+    const dx=(b.x-a.x)/len,dz=(b.z-a.z)/len;
+    for(let d=remaining%2.2;d<len;d+=2.2){
+      if(length-remaining+d>26)break;
+      if(length-remaining+d>1&&remaining-d>.6)draw(a.x+d*dx,a.z+d*dz,dx,dz,remaining-d);
+    }
+    remaining-=len;
+  }
+}
+
 // One animated batch for bodies and one for eyes, regardless of horde size.
 export function hordeRenderer(a){
   const batch=(mat,size)=>{
@@ -100,10 +116,10 @@ export function hordeRenderer(a){
     mesh.setColorAt(0,new T.Color());
     mesh.count=0;a.scene.add(mesh);return mesh;
   };
-  const bodies=batch(new T.MeshStandardMaterial({roughness:.85}),24*25),eyes=batch(new T.MeshBasicMaterial({toneMapped:false}),128);
+  const bodies=batch(new T.MeshStandardMaterial({roughness:.85}),24*25),eyes=batch(new T.MeshBasicMaterial({toneMapped:false}),192);
   const pose=new T.Object3D(),root=new T.Object3D(),world=new T.Matrix4(),ink=new T.Color();
-  const part=(color,x,y,z,w,h,d,rx=0,rz=0,mesh=bodies)=>{
-    pose.position.set(x,y,z);pose.rotation.set(rx,0,rz);pose.scale.set(w,h,d);pose.updateMatrix();
+  const part=(color,x,y,z,w,h,d,rx=0,rz=0,mesh=bodies,ry=0)=>{
+    pose.position.set(x,y,z);pose.rotation.set(rx,ry,rz);pose.scale.set(w,h,d);pose.updateMatrix();
     world.multiplyMatrices(root.matrix,pose.matrix);
     mesh.setMatrixAt(mesh.count,world);mesh.setColorAt(mesh.count++,ink.set(color).convertSRGBToLinear());
   };
@@ -112,9 +128,25 @@ export function hordeRenderer(a){
     mesh.rotation.x=-Math.PI/2;mesh.visible=false;a.scene.add(mesh);
     return mesh;
   });
+  const wave=new T.Mesh(a.ring,new T.MeshBasicMaterial({color:0x60eaff,transparent:true,depthWrite:false,toneMapped:false}));
+  wave.rotation.x=-Math.PI/2;wave.visible=false;a.scene.add(wave);
   return (state,reduced)=>{
     bodies.count=eyes.count=0;
     const m=state.outbreak;
+    const age=m.pulse?(state.tick-m.pulse.tick)/30:Infinity;
+    wave.visible=age<1&&state.phase==='armed';
+    if(wave.visible){
+      wave.position.set(m.pulse.x,.15,m.pulse.z);
+      wave.scale.setScalar(PULSE_RADIUS*(reduced?1:1-(1-age)**2));
+      wave.material.opacity=1-age;
+    }
+    guideMarks(m.route,(x,z,dx,dz,d)=>{
+      const bright=!reduced&&((Math.round(d/2.2)+Math.floor(state.tick/10))%4===0);
+      root.position.set(x,.065,z);root.scale.setScalar(1);
+      root.rotation.y=Math.atan2(dx,dz);root.updateMatrix();
+      for(const side of [-1,1])
+        part(bright?0xf5ffdb:0x88ff39,.195*side,0,0,.15,.035,.64,0,0,eyes,-side*.84);
+    });
     const shock=m.enemies.find(z=>z.shock)?.shock;
     const aftermath=m.impact?(state.tick-m.impact.tick)/24:Infinity;
     const area=shock||(aftermath<1?m.impact:null);
@@ -149,6 +181,13 @@ export function hordeRenderer(a){
       const skin=hit?'#ffbe96':z.markedUntil>state.tick?'#56f7ff':'#91ad83',cloth=hit?'#df6648':boss?'#412d3b':heavy?'#a64828':fast?'#c58734':'#536460';
       const walk=reduced?0:Math.sin(z.stride),reach=z.shock?.45:z.wind?.22:0;
       root.position.set(z.x,.035*Math.abs(walk),z.z);root.rotation.y=z.yaw;root.updateMatrix();
+      if(z.pulseUntil>state.tick){
+        const t=reduced?0:state.tick*.096;
+        for(let i=0;i<3;i++){
+          const angle=t+i*Math.PI*2/3;
+          part('#59edff',.33*Math.cos(angle),2.04,.33*Math.sin(angle),.15,.08,.15,0,0,eyes);
+        }
+      }
       const width=boss?.74:heavy?.7:fast?.4:.49;
       if(boss){
         const hot=z.shock?'#fff681':'#ff601a';

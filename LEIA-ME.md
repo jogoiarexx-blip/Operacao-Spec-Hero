@@ -8,7 +8,9 @@ No menu, defina a dificuldade do treino e clique em **Contágio · Zumbis**. A m
 
 1. Siga o marcador laranja até o Forno 03 em até dois minutos. O radar indica os infectados a menos de 14 metros.
 2. Limpe a área e segure **E** por três segundos no círculo. Permaneça no chão, sem atirar, recarregar ou usar habilidades. Se interromper, a instalação recomeça.
-3. Volte ao sul e entre no círculo verde do abrigo. Ao chegar, você fica protegido e o jogo mostra a destruição da usina. Se o tempo acabar fora do abrigo, você perde.
+3. Siga as setas verdes até o círculo do abrigo. O minimapa mostra o trajeto e o indicador aponta para a próxima curva. A distância é a do caminho até a entrada. A rota se ajusta a desvios e escudos. Ao chegar, você fica protegido e o jogo mostra a destruição da usina. Se o tempo acabar fora do abrigo, você perde.
+
+**Pulso de emergência** · Na fuga, solte **E** e aperte de novo quando estiver cercado. O pulso atordoa os infectados em um raio de 7 metros por 2,5 segundos, inclusive o Vigia. Paredes e escudos bloqueiam o efeito. Os alvos atingidos ficam marcados em azul. Todos os operadores têm uma carga por missão, consumida apenas se atingir algum inimigo.
 
 | Dificuldade | Tempo de fuga | Limite de zumbis vivos |
 | --- | ---: | ---: |

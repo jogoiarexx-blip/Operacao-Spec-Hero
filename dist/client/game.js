@@ -1,11 +1,11 @@
-import { MILL, SUPPLY_INK, IMPACT_RADIUS } from './outbreak.js?v=cp13';
+import { MILL, SUPPLY_INK, PULSE_RADIUS, IMPACT_RADIUS } from './outbreak.js?v=cp14';
 import { cleanInput } from './p2p-protocol.js?v=cp09';
 import { RuptureAudio } from './rupture-audio.js?v=cp12';
 import { blastAge, blastFeedback } from './rupture-fx.js?v=cp12';
-import { Arena } from './arena.js?v=cp13';
+import { Arena } from './arena.js?v=cp14';
 import { updateHudFX, clearHudFX, progress as interactionProgress } from './specfx.js?v=nexo01';
 import { weaponArt, WEAPON_MOTION } from './weapon-art.js?v=cp09';
-import { createOutbreak, createMatch, createRange, step, predictWalk, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=cp13';
+import { createOutbreak, createMatch, createRange, step, predictWalk, publicState, selectHero, disconnect as dropPlayer, rejoin as restorePlayer  , buyWeapon } from './sim.js?v=cp14';
 import { HEROES, SITES, TERMINAL, CORE_BLAST, WEAPONS, ECONOMY, weaponOf, canBuy, combatOf, combatSpread, BOUNDS, BLOCKS, GATE, MAP_SECTORS, mapSector, tacticalMapPlayers, INTERIORS, interiorAt, CATWALK, STAIR_REACH, walkSurface, itemDistance } from './world.js?v=cp09';
 
 const STEP = 1 / 60;
@@ -35,10 +35,10 @@ const ACTIONS = ['fire', 'reload', 'interact', 'skill1', 'skill2', 'ultimate', '
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[c]);
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-function bearing(from, to, yaw) {
+function bearing(from, to, yaw, meters=Math.round(distance(from,to))) {
   const dx = to.x - from.x, dz = to.z - from.z;
   const angle = Math.atan2(dx * Math.cos(yaw) - dz * Math.sin(yaw), -dx * Math.sin(yaw) - dz * Math.cos(yaw));
-  return DIRECTIONS[(Math.round(angle / (Math.PI / 4)) + 8) % 8] + ' ' + Math.round(distance(from, to)) + ' m';
+  return DIRECTIONS[(Math.round(angle / (Math.PI / 4)) + 8) % 8] + ' ' + meters + ' m';
 }
 const clock = seconds => {
   const total = Math.max(0, Math.ceil(seconds-1e-7));
@@ -707,8 +707,15 @@ export class Game {
     if (!this.paused) {
       this.footAudio(s,p);
       if(s.outbreak){
-        if(this.phase==='live'&&s.phase==='armed'){this.tone('armed');this.announce('BOMBA ATIVA · VOLTE AO ABRIGO','ready');}
-        const {pickup,interruptTick,impact,enemies}=s.outbreak;
+        if(this.phase==='live'&&s.phase==='armed'){this.tone('armed');this.announce('BOMBA ATIVA · SIGA AS SETAS VERDES','escape');}
+        const {pickup,interruptTick,impact,enemies,pulse,emptyTick}=s.outbreak;
+        if(pulse&&pulse.tick!==f.rescue){
+          this.tone([960,72,.45,'triangle'],.11);
+          this.announce('PULSO · '+pulse.count+(pulse.count===1?' ATORDOADO':' ATORDOADOS'),'escape');
+          f.rescue=pulse.tick;
+        }else if(emptyTick&&emptyTick!==f.emptyTick){
+          this.announce('SEM ALVO · PULSO DISPONÍVEL','escape');f.emptyTick=emptyTick;
+        }
         const zone=enemies.find(z=>z.shock)?.shock;
         if(zone&&zone.tick!==f.zone){
           this.tone([274,830,.46,'triangle'],.08);f.zone=zone.tick;
@@ -823,7 +830,7 @@ export class Game {
     if (!el) return;
     clearTimeout(this.bannerTimer);
     el.innerHTML='<span class="'+kind+'">'+text+'</span>';
-    this.bannerTimer=setTimeout(()=>{el.innerHTML='';},kind==='ready'?1600:2200);
+    this.bannerTimer=setTimeout(()=>{el.innerHTML='';},kind==='escape'?1400:kind==='ready'?1600:2200);
   }
 
   drawFeed(s,me) {
@@ -912,6 +919,12 @@ export class Game {
     m.last=now;const g=m.ctx,x=v=>s.outbreak?102+v*4.8:(v+BOUNDS.x)*3,z=v=>s.outbreak?228+v*4.8:(v+BOUNDS.z)*3;
     g.clearRect(0,0,204,300);g.drawImage(m.base,0,0);
     if(s.outbreak){
+      if(s.outbreak.route){
+        g.save();g.beginPath();
+        for(const pt of s.outbreak.route.points)g.lineTo(x(pt.x),z(pt.z));
+        g.strokeStyle='#b9ff62';g.lineWidth=3;g.setLineDash([6,4]);g.stroke();
+        g.restore();
+      }
       for(const item of s.outbreak.supplies){
         const u=x(item.x),v=z(item.z);
         g.fillStyle=SUPPLY_INK[item.kind];
@@ -926,11 +939,11 @@ export class Game {
           g.fillStyle='#ff553575';g.fill();g.strokeStyle='#ffb35c';g.stroke();
         }
         if(enemy.type==='warden'){
-          g.fillStyle='#ff7d34';g.fillRect(x(enemy.x)-5,z(enemy.z)-5,10,10);
+          g.fillStyle=enemy.pulseUntil>s.tick?'#59edff':'#ff7d34';g.fillRect(x(enemy.x)-5,z(enemy.z)-5,10,10);
           g.strokeStyle='#fff4cd';g.strokeRect(x(enemy.x)-5,z(enemy.z)-5,10,10);
           continue;
         }
-        g.fillStyle=enemy.wind?'#fff2a9':'#ff5949';
+        g.fillStyle=enemy.pulseUntil>s.tick?'#59edff':enemy.wind?'#fff2a9':'#ff5949';
         g.beginPath();g.arc(x(enemy.x),z(enemy.z),3.6,0,Math.PI*2);g.fill();
       }
     }
@@ -1057,8 +1070,11 @@ export class Game {
     if(s.outbreak){
       if(!s.objective)interaction=escape(s.reason);
       else if(phase==='armed'){
-        interaction='<strong>FUJA ATÉ A EXTRAÇÃO</strong> · '+bearing(me,s.objective,this.yaw);
-        brief='Entre no círculo verde antes da explosão';
+        const {route,pulse}=s.outbreak;
+        interaction=route?'<strong>EXTRAÇÃO</strong> · '+bearing(me,route.points[1],this.yaw,Math.ceil(route.length)):
+          '<strong>ROTA BLOQUEADA</strong> · Procure outra passagem';
+        brief=pulse?'Entre no círculo verde antes da explosão':
+          use+' Pulso · Atordoa em '+PULSE_RADIUS+' m · 1 uso';
       }else{
         const near=distance(me,s.objective)<=s.objective.radius;
         interaction=near?'Segure '+use+' por 3 s para plantar a bomba':'<strong>VÁ AO FORNO 03</strong> · '+bearing(me,s.objective,this.yaw);

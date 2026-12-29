@@ -161,3 +161,81 @@ test('dois críticos cancelam o impacto e a eliminação do Vigia deixa um kit',
   assert.equal(m.supplies.length,count+1);assert.equal(m.supplies.at(-1).kind,'med');
   assert.equal(s.phase,'live');
 });
+
+test('setas da fuga guiam o operador até o abrigo mesmo com desvio e escudo',()=>{
+  for(const shield of [false,true]){
+    const s=quiet(),p=s.players[0],m=s.outbreak;
+    assert.equal(publicState(s,0).outbreak.route,null);
+    arm(s);m.enemies=[];m.next=Infinity;
+    const base=publicState(s,0).outbreak.route;
+    assert.ok(base.points.length>2);
+    base.points[1].x=99;
+    if(shield)s.effects.push({kind:'shield',x:4.5,z:-10,w:2.9,d:.35,h:2,y:0,hp:200,ttl:20});
+    const first=publicState(s,0).outbreak.route;
+    assert.ok(first.points[1].x<18);
+    if(shield)assert.ok(first.length>base.length);
+    for(let i=0;i<1000&&s.phase==='armed';i++){
+      const {points}=publicState(s,0).outbreak.route;
+      const next=points[1];
+      const yaw=Math.atan2(p.x-next.x,p.z-next.z);
+      step(s,{me:{yaw,moveZ:1,sprint:true}});
+    }
+    assert.equal(s.winner,0);
+    assert.equal(publicState(s,0).outbreak.route,null);
+  }
+});
+
+test('rota é recalculada ao sair do caminho, remover ou reposicionar uma barreira',()=>{
+  const s=quiet();arm(s);
+  const pathOf=()=>publicState(s,0).outbreak.route;
+  const direct=pathOf();
+  const shield={kind:'shield',x:4.5,z:-10,w:2.9,d:.35,h:2,y:0,hp:200,ttl:5};
+  s.effects.push(shield);assert.ok(pathOf().length>direct.length);
+  s.effects[0]={...shield,x:-16};assert.deepEqual(pathOf(),direct);
+  s.effects[0]=shield;shield.hp=0;assert.deepEqual(pathOf(),direct);
+  for(const [x,z] of [[-16,-41],[16,-34],[-11,-12],[0,-14],[4,9]]){
+    Object.assign(s.players[0],{x,z});
+    const {points}=pathOf();
+    assert.deepEqual(points[0],{x,z});
+    const last=points.at(-1);
+    assert.ok(Math.hypot(last.x-EXIT.x,last.z-EXIT.z)<EXIT.radius);
+    for(let i=1;i<points.length;i++){
+      const a=points[i-1],b=points[i];
+      for(let k=0;k<=100;k++){
+        const x=a.x+(b.x-a.x)*k/100,z=a.z+(b.z-a.z)*k/100;
+        assert.ok(!MILL.some(o=>Math.abs(x-o.x)<o.w/2+.36&&Math.abs(z-o.z)<o.d/2+.36));
+      }
+    }
+  }
+});
+
+test('pulso não dispara ao segurar a instalação, preserva carga sem alvo e só funciona uma vez',()=>{
+  const s=quiet(),m=s.outbreak;
+  arm(s);m.enemies=[];m.next=Infinity;
+  ticks(s,10,{interact:true});assert.ok(!m.emptyTick&&!m.pulse);
+  ticks(s,1);ticks(s,1,{interact:true});assert.ok(m.emptyTick&&!m.pulse);
+  const boss=start().outbreak.enemies.at(-1);
+  m.enemies=[boss];
+  ticks(s,1);assert.ok(boss.shock);
+  ticks(s,1,{interact:true});
+  assert.equal(m.pulse.count,1);assert.ok(boss.stun>2.4);assert.equal(boss.shock,null);
+  const fired=m.pulse.tick;
+  publicState(s,0).outbreak.pulse.count=0;assert.equal(m.pulse.count,1);
+  ticks(s,151);ticks(s,1,{interact:true});
+  assert.equal(m.pulse.tick,fired);assert.equal(boss.stun,0);assert.ok(!m.impact);
+});
+
+test('pulso respeita raio e cobertura e tiros preservam o atordoamento',()=>{
+  const s=quiet(),p=s.players[0],m=s.outbreak;
+  arm(s);m.next=Infinity;
+  const [a,b,c]=start().outbreak.enemies;
+  m.enemies=[a,b,c];
+  Object.assign(p,{x:0,z:-7});
+  Object.assign(a,{x:0,z:-13});
+  Object.assign(b,{x:0,z:.5});
+  Object.assign(c,{x:0,z:-5});
+  ticks(s,1);ticks(s,1,{interact:true});
+  assert.equal(m.pulse.count,1);assert.ok(!a.stun&&!b.stun);
+  ticks(s,1,{fire:true,yaw:Math.PI,pitch:-.15});
+  assert.ok(c.hp<c.maxHp&&c.stun>2.4);assert.equal(p.kills,0);
+});

@@ -571,3 +571,9 @@ body.command-lobby{background:#0d121a}
 #game #status .warden{display:inline-flex;align-items:center;gap:8px;color:#ffbd83}
 #game #status .warden i{display:block;width:clamp(88px,12vw,180px);height:7px;background:linear-gradient(90deg,#ff753e var(--life),#492f31 var(--life));transform:skewX(-16deg)}
 #game .impact-warning{color:#ffb38a;letter-spacing:.06em}
+
+#game #banner .escape{
+  transform:translateY(-9vh);animation:none;text-shadow:none;letter-spacing:.06em;
+  font:700 clamp(11px,1.55vw,15px) var(--mono);padding:7px 12px;
+  color:#caff92;background:#081a28ed;border-inline:3px solid #adff63;
+}

@@ -5,6 +5,7 @@ export const EXIT={x:12,z:8,radius:3,label:'EXTRAÇÃO',color:'lime'};
 export const outbreakGoal=s=>s.phase==='armed'?EXIT:PLANT;
 export const WARDEN_SCALE=1.32;
 export const IMPACT_RADIUS=2.7;
+export const PULSE_RADIUS=7;
 export const SUPPLY_INK={med:'#69ffb3',ammo:'#ffd05e'};
 function supplies(){
   return [
@@ -106,7 +107,7 @@ export function wound(s,attacker,z,amount,critical){
       z.shock=null;z.shockLeft=4.5;z.stun=1.15;
       s.outbreak.interruptTick=s.tick;
     }
-  }else z.stun=critical?.19:.075;
+  }else z.stun=Math.max(z.stun,critical?.19:.075);
   attacker.dealt+=dealt;
   attacker.charge=Math.min(100,attacker.charge+dealt/HEROES[attacker.hero].ultRate);
   if(z.hp>0)return;
@@ -176,6 +177,25 @@ function warden(s,z,p,target,cfg,walls,visible,dt){
   return false;
 }
 
+// Releasing the plant key is mandatory. An empty pulse never spends the charge.
+function rescuePulse(s,p,walls,visible){
+  const m=s.outbreak;
+  let count=0;
+  for(const z of m.enemies){
+    if(dist(p,z)>PULSE_RADIUS||!visible(p,z,walls))continue;
+    count++;
+    z.wind=0;
+    z.stun=2.5;
+    z.pulseUntil=s.tick+150;
+    if(z.type==='warden'){
+      z.shock=null;
+      z.shockLeft=4.5;
+    }
+  }
+  if(count)m.pulse={x:p.x,z:p.z,tick:s.tick,count};
+  else m.emptyTick=s.tick;
+}
+
 export function updateOutbreak(s,input,dt,walls,visible){
   const m=s.outbreak,p=s.players[0],cfg=levels[s.botDifficulty],armed=s.phase==='armed';
   m.elapsed+=dt;
@@ -186,6 +206,8 @@ export function updateOutbreak(s,input,dt,walls,visible){
   }
   if(armed&&dist(p,EXIT)<=EXIT.radius)
     return finish(s,true,'Extração concluída. A usina foi destruída.',true);
+  if(armed&&!m.pulse&&input.interact&&!m.useHeld)rescuePulse(s,p,walls,visible);
+  m.useHeld=!!input.interact;
   collect(s,p,walls,visible);
   if(!armed){
     const planting=dist(p,PLANT)<=PLANT.radius&&p.y===0&&input.interact&&!input.fire&&!input.skill1&&!input.skill2&&!input.ultimate&&!p.reloadLeft&&!p.slideLeft;
